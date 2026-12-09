@@ -4,8 +4,8 @@ Porte para Rust do [Purple Pen](http://purple-pen.org), o programa de traçado d
 
 > **Atenção (licenças):** há pendências por resolver antes de qualquer distribuição, sem validação jurídica:
 > código derivado do DotSpatial (LGPL-2.1) em `crates/pp-map/src/projection/omerc_dotspatial.rs`;
-> PDFium chromium/8100 com licença por obter e binário não incluído;
-> licença do tipo de letra TeX Gyre Pagella por confirmar.
+> PDFium chromium/8100 (binário não incluído; licenças em `licenses/`, faltando as das bibliotecas internas);
+> as licenças dos tipos de letra estão junto deles (Roboto Apache-2.0, TeX Gyre Pagella GFL, Inter e Source Sans 3 OFL).
 > Ver [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Resumo em inglês (English summary)
@@ -49,7 +49,7 @@ O executável fica em `target/release/purple-pen.exe` (ou na pasta indicada por 
 
 ### PDFium
 
-A leitura e a rasterização de PDF (mapas em PDF, pré-visualização de impressão) usam a biblioteca PDFium, carregada em tempo de execução. A versão usada na migração é a **chromium/8100**. O binário **não vem no repositório**: obtenha-o por meios próprios e coloque-o em
+A leitura e a rasterização de PDF (mapas em PDF, pré-visualização de impressão) usam a biblioteca PDFium, carregada em tempo de execução. A versão usada na migração é a **chromium/8100**. O binário **não vem no repositório**: a migração usou o `pdfium.dll` (win-x64) do pacote NuGet `bblanchon.pdfium.win32` 157.0.8100 (https://github.com/bblanchon/pdfium-binaries; licenças em `licenses/`). Coloque-o em
 
 ```
 vendor/pdfium/win-x64/pdfium.dll

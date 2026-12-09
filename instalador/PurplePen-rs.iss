@@ -74,6 +74,8 @@ Source: "{#SamplesDir}\*"; DestDir: "{app}\Samples"; Flags: ignoreversion recurs
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\crates\pp-ui\assets\fonts\OFL.txt"; DestDir: "{app}\fonts"; DestName: "OFL-Inter-SourceSans3.txt"; Flags: ignoreversion
+Source: "{#FontsDir}\GUST-FONT-LICENSE.txt"; DestDir: "{app}\fonts"; Flags: ignoreversion
+Source: "..\licenses\*.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 ; Nota: symbols.xml, imagens da barra de ferramentas e ícone da janela estao embutidos no executável.
 
 [Icons]

@@ -9,7 +9,7 @@ Este ficheiro reúne os componentes de terceiros do porte para Rust do Purple Pe
 > **Atenção:** os pontos seguintes estão em aberto e não tiveram validação jurídica.
 
 1. **DotSpatial (LGPL-2.1):** o ficheiro `crates/pp-map/src/projection/omerc_dotspatial.rs` é derivado de `HotineObliqueMercatorAzimuthCenter.cs` da biblioteca DotSpatial.Projections. Na cópia usada pelo Purple Pen em C#, a biblioteca traz o texto da LGPL-2.1, mas os cabeçalhos dos ficheiros C# referem a licença MIT, com uma nota de histórico que diz ter passado a LGPL. O ficheiro Rust tem agora um aviso no cabeçalho a tratá-lo como LGPL-2.1 até a licença ser esclarecida; manter, isolar numa crate própria ou reescrever continua por decidir.
-2. **PDFium:** o programa carrega em tempo de execução uma biblioteca PDFium (versão chromium/8100; `pdfium.dll` no Windows). O binário **não vem neste repositório** e o texto da licença do próprio PDFium **está por obter** (nas fontes C# só se encontrou a licença do V8 e a do PdfiumViewer, que não são a do PDFium). A proveniência do binário usado na migração também não está documentada.
+2. **PDFium:** o programa carrega em tempo de execução uma biblioteca PDFium (versão chromium/8100; `pdfium.dll` no Windows). O binário **não vem neste repositório**. O `pdfium.dll` usado na migração é idêntico (mesmo MD5) ao do pacote NuGet `bblanchon.pdfium.win32` 157.0.8100 (projeto https://github.com/bblanchon/pdfium-binaries). Licenças, com os textos em `licenses/` (descarregados das fontes oficiais em 2026-12-09): PDFium, licença de tipo BSD, «Copyright 2014 The PDFium Authors» (`licenses/PDFium-LICENSE.txt`, de https://pdfium.googlesource.com/pdfium/+/refs/heads/main/LICENSE, que inclui também o texto da Apache 2.0); empacotamento pdfium-binaries, licença MIT (`licenses/pdfium-binaries-LICENSE.txt`; o pacote NuGet declara Apache-2.0). Por verificar: as licenças das bibliotecas de terceiros compiladas dentro do PDFium (zlib, FreeType, ICU e outras), que os arquivos do pdfium-binaries trazem numa pasta `licenses/`.
 3. **Tipos de letra da interface (SIL Open Font License 1.1):** `crates/pp-ui/assets/fonts/` contém Inter (Copyright 2020 The Inter Project Authors) e Source Sans 3 (Copyright 2023 Adobe, com o nome reservado «Source»). A licença OFL 1.1 consta da tabela «name» dos ficheiros; o texto integral está em `crates/pp-ui/assets/fonts/OFL.txt` (cópia do OFL.txt da crate epaint_default_fonts 0.37.0) e é instalado com o programa. Resolvido.
 4. **Anos de copyright do Purple Pen:** o `license.htm` original indica 2006-2007; os cabeçalhos dos ficheiros C# indicam sobretudo 2006-2008 (e outros anos em ficheiros isolados). O `LICENSE` deste repositório reproduz o texto do `license.htm`.
 
@@ -20,11 +20,11 @@ Este ficheiro reúne os componentes de terceiros do porte para Rust do Purple Pe
 | Purple Pen (C#), de Peter Golde | código de origem do porte | BSD de 3 cláusulas | Ver `LICENSE` |
 | Recursos do Purple Pen (ícones, imagens da barra de ferramentas e das picotagens, evento de exemplo) | `assets/` | BSD de 3 cláusulas (Purple Pen) | Copiados das fontes C# |
 | Roboto, Roboto Condensed | `assets/fonts/` | Apache-2.0 | Texto em `assets/fonts/LICENSE.txt` |
-| TeX Gyre Pagella | `assets/fonts/` | por confirmar | O `LICENSE.txt` da pasta é o da Apache-2.0 (Roboto); a licença própria deste tipo de letra não foi verificada |
+| TeX Gyre Pagella | `assets/fonts/` | GUST Font License (GFL) 1.0, equivalente à LPPL 1.3c ou posterior | Texto em `assets/fonts/GUST-FONT-LICENSE.txt` (de https://www.gust.org.pl/projects/e-foundry/licenses; licença indicada em https://ctan.org/pkg/tex-gyre-pagella) |
 | Inter, Source Sans 3 | `crates/pp-ui/assets/fonts/` | SIL OFL 1.1 | Texto em `OFL.txt` (pendência 3 resolvida) |
 | DotSpatial.Projections (derivado) | `crates/pp-map/src/projection/omerc_dotspatial.rs` | LGPL-2.1 ou MIT (por decidir) | Ver pendência 1 |
 | Tabelas de dados do Purple Pen (`symbols.xml`, `swopsamples.dat`, imagens do OCAD Toolbox, `AuthorityCodeToProj4.ds`) | `crates/pp-core/data/`, `crates/pp-map/data/` | Como o Purple Pen | Copiadas das fontes C# |
-| PDFium chromium/8100 | não incluído | por obter | Ver pendência 2 |
+| PDFium chromium/8100 | não incluído (instalador: sim) | BSD (PDFium); MIT (pdfium-binaries) | `licenses/`; ver pendência 2 |
 | Binários pré-compilados do Skia (via `skia-safe`) | descarregados pelo `cargo` na compilação | BSD de 3 cláusulas (Skia) | Não vêm no repositório |
 | Crates Rust (crates.io) | `Cargo.lock` | ver tabelas abaixo | 430 pacotes de registo |
 
