@@ -1,0 +1,23 @@
+[package]
+name = "pp-ui"
+description = "Semi theme (D40), fonts, icons, own controls and the map viewer of the Purple Pen user interface in egui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui.workspace = true
+# Batch 5.4 (the map viewer): the map display, the controller and its view model, and the Skia back end that draws
+# the map in the background (workspace crates only: no new package in Cargo.lock).
+pp-core.workspace = true
+pp-graphics.workspace = true
+pp-app-core = { path = "../pp-app-core" }
+pp-skia = { path = "../pp-skia" }
+
+[dev-dependencies]
+eframe.workspace = true
+# Batch 5.4: the reference tables of the C# oracle (rust/reference/out-fase5/mapviewer).
+serde_json.workspace = true
+
+[lints]
+workspace = true

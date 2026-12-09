@@ -1,0 +1,26 @@
+[package]
+name = "pp-terrain"
+description = "Terrain model of Purple Pen: contour network, levels, surfaces and climb measurement"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+geo.workspace = true
+rstar.workspace = true
+spade.workspace = true
+pp-dotnet.workspace = true
+# Phase 3 batch 13: reads the layers, the inventory and the ground transform directly from a map.
+pp-graphics.workspace = true
+pp-map.workspace = true
+
+[dev-dependencies]
+approx.workspace = true
+# Phase 3 batch 13: the Skia text metrics with which the C# reference tool read the map (no cycle: pp-skia does
+# not depend on pp-terrain).
+pp-skia = { path = "../pp-skia" }
+
+[lints]
+workspace = true

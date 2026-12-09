@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purple Pen (Rust)
+GenericName=Orienteering course designer
+Comment=Design orienteering courses
+Exec=purple-pen %f
+Icon=purple-pen
+Terminal=false
+Categories=Graphics;Education;Sports;
+MimeType=application/x-purplepen-event;
+StartupWMClass=purple-pen

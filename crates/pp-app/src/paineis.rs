@@ -1,0 +1,604 @@
+//! The panels of the main window (batch 5.5a): the description viewer and its popup (`DescriptionViewer`,
+//! `DescriptionPopup`), the selection panel (`SelectionPanel`), the Distance/Climb panel (`DistanceClimbPanel`) and
+//! the course part banner (`CoursePartBanner`).
+//!
+//! The panels draw from copies of their view models taken by the main window, so they can be drawn while the worker
+//! holds the view model; what the user does in them is returned as a [`AcaoPainel`], which the main window runs on
+//! the worker (the controller may answer with a dialog).
+
+use egui::{Color32, Pos2, Rect, RichText, Sense, TextureHandle, TextureOptions, Ui, Vec2};
+use pp_app_core::course_part_banner::CoursePartBannerViewModel;
+use pp_app_core::description_popup::{DescriptionPopupViewModel, PopupGridItemKind};
+use pp_app_core::description_viewer::{
+    DescriptionChangeCommandData, DescriptionData, DescriptionViewerViewModel, SelectedLines,
+};
+use pp_app_core::distance_climb::DistanceClimbViewModel;
+use pp_core::controller::{DescriptionValue, VariationDescriber};
+use pp_core::description_renderer::{DescriptionRenderer, HitTestKind, HitTestResult};
+use pp_core::event_db::DescriptionKind;
+use pp_core::geometry::{PointF, RectangleF};
+use pp_core::map_display::MapServices;
+use pp_core::selection_describer::{TextFormat, TextPart};
+use pp_graphics::graphics_target::GraphicsBitmapFormat;
+use pp_graphics::graphics_target::GraphicsTarget;
+use pp_skia::SkiaGraphicsTarget;
+use pp_skia::skia_safe as sk;
+
+/// What the user did in a panel.
+#[derive(Clone)]
+pub enum AcaoPainel {
+    /// A line of the description was selected (`SelectLineCommand`).
+    SelecionarLinha(SelectedLines),
+    /// A popup of the description gave a new value (`DescriptionChangeCommand`).
+    MudarDescricao(DescriptionChangeCommandData),
+    /// A click in the description that may open the popup: built by the main window with the view model.
+    AbrirPopup(HitTestResult, Pos2),
+    /// The banner chose a variation.
+    Variacao(Option<VariationDescriber>),
+    /// The banner chose a part (index of the list).
+    Parte(i32),
+    /// The part properties button.
+    PropriedadesParte,
+    /// A leg of the Distance/Climb panel.
+    Perna(Option<usize>),
+    /// "Apply to course".
+    AplicarSubida,
+    /// "Draw route".
+    DesenharRota,
+    /// "Save route".
+    GravarRota,
+    /// "Terrain model..." (`TerrainSettingsCommand`).
+    Terreno,
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Selection panel
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The selection panel (`SelectionPanel.CreateTextBlocks`): a title, bold headers, indented lines, on white.
+pub fn painel_selecao(ui: &mut Ui, partes: &[TextPart]) {
+    const BASE: f32 = 15.0;
+    let fundo = pp_ui::tema::token_cor(ui.visuals().dark_mode, "PanelBackground");
+    egui::Frame::new().fill(fundo).inner_margin(3.0).show(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.spacing_mut().interact_size.y = 0.0;
+            let preto = ui.visuals().strong_text_color();
+            let negrito = pp_ui::tema::fonte_negrito;
+            let mut blocos: Vec<(f32, f32, Vec<RichText>)> = Vec::new();
+            for parte in partes {
+                if matches!(parte.format, TextFormat::Header | TextFormat::NewLine) || blocos.is_empty() {
+                    blocos.push((0.0, 0.0, Vec::new()));
+                }
+                let Some(bloco) = blocos.last_mut() else { continue };
+                let mut texto = parte.text.clone();
+                if !bloco.2.is_empty() {
+                    texto = format!(" {texto}");
+                }
+                let mut run = RichText::new(texto).size(BASE).color(preto);
+                match parte.format {
+                    TextFormat::Title => run = run.font(negrito(BASE * 1.15)),
+                    TextFormat::Header => {
+                        bloco.1 = 4.0;
+                        run = run.font(negrito(BASE));
+                    }
+                    TextFormat::NewLine => bloco.0 = 12.0,
+                    TextFormat::SameLine => {}
+                }
+                bloco.2.push(run);
+            }
+            for (recuo, acima, runs) in blocos {
+                ui.add_space(acima);
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(recuo);
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    for r in runs {
+                        ui.label(r);
+                    }
+                });
+            }
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Course part banner
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The course part banner (`CoursePartBanner.axaml`); `None` when nothing was chosen.
+pub fn faixa_partes(ui: &mut Ui, b: &CoursePartBannerViewModel, livre: bool) -> Option<AcaoPainel> {
+    if !b.banner_visible {
+        return None;
+    }
+    let mut acao = None;
+    egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
+        ui.add_enabled_ui(livre, |ui| {
+            ui.horizontal(|ui| {
+                if b.enable_variations {
+                    ui.label(crate::t("CoursePartBanner_variationsLabel_Text", "Course Variation: "));
+                    let atual = b.current_variation.as_ref().map(ToString::to_string).unwrap_or_default();
+                    egui::ComboBox::from_id_salt("variationsComboBox").width(120.0).selected_text(atual).show_ui(
+                        ui,
+                        |ui| {
+                            for v in &b.available_variations {
+                                if ui.selectable_label(b.current_variation.as_ref() == Some(v), v.to_string()).clicked()
+                                {
+                                    acao = Some(AcaoPainel::Variacao(Some(v.clone())));
+                                }
+                            }
+                        },
+                    );
+                }
+                if b.enable_parts {
+                    ui.label(crate::t("CoursePartBanner_coursePartLabel_Text", "Course Part: "));
+                    let atual = usize::try_from(b.selected_part_index)
+                        .ok()
+                        .and_then(|i| b.available_parts.get(i))
+                        .cloned()
+                        .unwrap_or_default();
+                    egui::ComboBox::from_id_salt("partComboBox").width(120.0).selected_text(atual).show_ui(ui, |ui| {
+                        for (k, p) in b.available_parts.iter().enumerate() {
+                            if ui.selectable_label(b.selected_part_index == k as i32, p).clicked() {
+                                acao = Some(AcaoPainel::Parte(k as i32));
+                            }
+                        }
+                    });
+                }
+                if b.enable_properties
+                    && pp_ui::controlos::botao(
+                        ui,
+                        crate::t("CoursePartBanner_buttonProperties_Text", "Properties..."),
+                        pp_ui::controlos::EstiloBotao::Normal,
+                    )
+                    .clicked()
+                {
+                    acao = Some(AcaoPainel::PropriedadesParte);
+                }
+            });
+        });
+    });
+    acao
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Distance/Climb panel
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The Distance/Climb panel (`DistanceClimbPanel.axaml`): the legs, the totals and terrain state, the route options of
+/// the selected leg.
+pub fn painel_distancia(ui: &mut Ui, d: &DistanceClimbViewModel, livre: bool) -> Option<AcaoPainel> {
+    let mut acao = None;
+    ui.add_enabled_ui(livre, |ui| {
+        if !d.has_legs {
+            ui.label(crate::t("DistanceClimb_NoLegs", "This course has no legs to measure."));
+            return;
+        }
+        egui::Grid::new("pp-pernas-cab").num_columns(3).striped(false).show(ui, |ui| {
+            ui.strong("Leg");
+            ui.strong("Distance");
+            ui.strong("Climb");
+            ui.end_row();
+        });
+        egui::ScrollArea::vertical().id_salt("pp-pernas").max_height(ui.available_height() * 0.45).show(ui, |ui| {
+            egui::Grid::new("pp-pernas").num_columns(3).striped(true).show(ui, |ui| {
+                for (k, perna) in d.legs.iter().enumerate() {
+                    let escolhida = d.selected_leg == Some(k);
+                    if ui.selectable_label(escolhida, &perna.label).clicked() {
+                        acao = Some(AcaoPainel::Perna(if escolhida { None } else { Some(k) }));
+                    }
+                    ui.label(&perna.distance_text);
+                    ui.label(&perna.climb_text);
+                    ui.end_row();
+                }
+            });
+        });
+        ui.separator();
+        egui::Grid::new("pp-totais").num_columns(3).show(ui, |ui| {
+            ui.label(crate::t("DistanceClimb_TotalLabel", "Total along the best routes"));
+            ui.label(&d.total_distance_text);
+            ui.label(&d.total_climb_text);
+            ui.end_row();
+        });
+        if d.has_map_issue_leg {
+            ui.horizontal(|ui| {
+                ui.label(crate::t(
+                    "DistanceClimb_MapIssueLabel",
+                    "Map issue to start, along the marked route (not in the total)",
+                ));
+                ui.label(&d.map_issue_distance_text);
+            });
+        }
+        if d.has_legs_without_routes() {
+            ui.label(format!("Legs without route options (measured in a straight line): {}", d.legs_without_routes));
+        }
+        ui.horizontal(|ui| {
+            if !d.total_climb_uncertainty_text.is_empty() {
+                ui.label(format!("Computed climb, uncertainty {}", d.total_climb_uncertainty_text));
+            }
+            if ui
+                .add_enabled(
+                    d.can_apply_climb_to_course,
+                    egui::Button::new(crate::t("DistanceClimb_ApplyToCourseButton", "Apply to course")),
+                )
+                .clicked()
+            {
+                acao = Some(AcaoPainel::AplicarSubida);
+            }
+        });
+        if d.can_configure_terrain() {
+            ui.horizontal(|ui| {
+                if d.is_terrain_not_configured() {
+                    ui.label(crate::t(
+                        "DistanceClimb_TerrainNotConfigured",
+                        "Set the contour interval to have the climb computed from the map.",
+                    ));
+                }
+                if d.is_terrain_building() {
+                    ui.label(crate::t("DistanceClimb_TerrainBuilding", "Computing the terrain model of the map..."));
+                }
+                if d.is_terrain_unavailable() {
+                    ui.label(crate::t(
+                        "DistanceClimb_TerrainUnavailable",
+                        "The map has no contour lines that could be used.",
+                    ));
+                }
+                if d.has_uncertain_contours() {
+                    ui.label(format!("Contours with a guessed level or none: {}", d.uncertain_contours));
+                }
+                if ui.button(crate::t("DistanceClimb_TerrainSettingsButton", "Terrain model...")).clicked() {
+                    acao = Some(AcaoPainel::Terreno);
+                }
+            });
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.strong(crate::t("DistanceClimb_RoutesHeader", "Route options of the selected leg"));
+            if !d.is_drawing_route {
+                if ui
+                    .add_enabled(
+                        d.can_draw_route,
+                        egui::Button::new(crate::t("DistanceClimb_DrawRouteButton", "Draw route")),
+                    )
+                    .clicked()
+                {
+                    acao = Some(AcaoPainel::DesenharRota);
+                }
+            } else if ui
+                .add_enabled(
+                    d.can_save_route,
+                    egui::Button::new(crate::t("DistanceClimb_SaveRouteButton", "Save route")),
+                )
+                .clicked()
+            {
+                acao = Some(AcaoPainel::GravarRota);
+            }
+        });
+        if !d.has_selected_leg() {
+            ui.label(crate::t("DistanceClimb_SelectLegHint", "Select a leg to see and draw its route options."));
+        } else if d.routes.is_empty() {
+            ui.label(crate::t("DistanceClimb_NoRoutesHint", "No route options yet. Use Draw route."));
+        } else {
+            egui::Grid::new("pp-rotas").num_columns(3).striped(true).show(ui, |ui| {
+                for r in &d.routes {
+                    ui.label(if r.is_best { format!("{} \u{2605}", r.number()) } else { r.number().to_string() });
+                    ui.label(&r.distance_text);
+                    ui.label(r.climb.map(|c| format!("{c:.0} m")).unwrap_or_default());
+                    ui.end_row();
+                }
+            });
+        }
+    });
+    acao
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Description viewer
+// ---------------------------------------------------------------------------------------------------------------
+
+/// The margin of the description, logical pixels (`margin`).
+const MARGEM: f32 = 3.0;
+/// The smallest cell, logical pixels (`minCellSize`).
+const CELULA_MINIMA: f32 = 20.0;
+/// The side of a popup cell and its chrome, logical pixels (`DescriptionPopup.CELLSIZE`, `BUTTON_CHROME_PER_SIDE`).
+const CELULA_POPUP: f32 = 36.0;
+const MOLDURA_POPUP: f32 = 4.0;
+
+/// The rendered description, as a texture of its physical size.
+struct Imagem {
+    chave: (i32, i32, Option<(i32, i32)>),
+    textura: TextureHandle,
+}
+
+/// An open popup of the description.
+struct Popup {
+    vm: DescriptionPopupViewModel,
+    onde: Pos2,
+    texturas: Vec<Option<TextureHandle>>,
+    texto: String,
+}
+
+/// The description viewer (`DescriptionViewer`): the description drawn with the renderer of the core, the selected
+/// lines, the hit test of a press, and the popup of the box pressed.
+#[derive(Default)]
+pub struct VisorDescricao {
+    renderer: Option<DescriptionRenderer>,
+    imagem: Option<Imagem>,
+    /// The description, the size of the panel and the measured size of the last layout.
+    ultima: Option<(DescriptionData, f32, f32, (f32, f32))>,
+    popup: Option<Popup>,
+}
+
+impl VisorDescricao {
+    /// The renderer used for the last frame (for `GetPopupMenu`).
+    pub fn renderer(&self) -> Option<&DescriptionRenderer> {
+        self.renderer.as_ref()
+    }
+
+    /// The pixel size of the content of a popup cell (`MeasureCellContentSize`).
+    pub fn tamanho_celula_popup(ppp: f32) -> i32 {
+        let celula = (CELULA_POPUP * ppp).round() as i32;
+        let moldura = (MOLDURA_POPUP * ppp).round() as i32;
+        celula - 2 * moldura
+    }
+
+    /// Opens the popup built by the main window.
+    pub fn abrir_popup(&mut self, vm: DescriptionPopupViewModel, onde: Pos2) {
+        let texto = vm
+            .menu_items
+            .iter()
+            .find_map(|i| match &i.kind {
+                PopupGridItemKind::TextBox { input_text, .. } => Some(input_text.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        self.popup = Some(Popup { texturas: Vec::new(), vm, onde, texto });
+    }
+
+    /// Draws the viewer; `data` and `selecao` are copies of the view model.
+    pub fn desenhar(
+        &mut self,
+        ui: &mut Ui,
+        data: Option<&DescriptionData>,
+        selecao: Option<SelectedLines>,
+        servicos: &MapServices,
+        livre: bool,
+    ) -> Option<AcaoPainel> {
+        let mut acao = None;
+        let tamanho = ui.available_size();
+        let (rect_total, _) = ui.allocate_exact_size(tamanho, Sense::hover());
+        ui.painter().rect_filled(rect_total, 0.0, Color32::WHITE);
+        let Some(data) = data else {
+            self.popup = None;
+            return None;
+        };
+        let renderer = self.renderer.get_or_insert_with(|| {
+            let mut r = DescriptionRenderer::new(std::sync::Arc::clone(&servicos.text_metrics));
+            r.set_icon_target_provider(Some(std::sync::Arc::clone(&servicos.bitmap_graphics_target_provider)));
+            r.set_margin(MARGEM);
+            r
+        });
+        // The layout (`UpdateView`) is done again only when the description or the size changed.
+        let disposicao = (rect_total.width(), rect_total.height());
+        let mudou = self.ultima.as_ref().is_none_or(|(d, w, h, _)| d != data || (*w, *h) != disposicao);
+        if mudou {
+            renderer.set_description_kind(DescriptionKind::Symbols);
+            renderer.set_description(data.description.clone());
+            let mut celula = CELULA_MINIMA.max((rect_total.width() - 0.1 - MARGEM * 2.0) / 8.0);
+            renderer.set_cell_size(celula);
+            let mut medida = renderer.measure();
+            if medida.height > rect_total.height() - 1.0 {
+                celula = CELULA_MINIMA.max((rect_total.width() - 0.1 - 8.0 - MARGEM * 2.0) / 8.0);
+                renderer.set_cell_size(celula);
+                medida = renderer.measure();
+            }
+            self.ultima = Some((data.clone(), disposicao.0, disposicao.1, (medida.width, medida.height)));
+        }
+        let (mw, mh) = self.ultima.as_ref().map_or((1.0, 1.0), |u| u.3);
+        let medida = Vec2::new(mw, mh);
+        let ppp = ui.ctx().pixels_per_point();
+        let largura = (medida.x * ppp).ceil().max(1.0) as i32;
+        let altura = (medida.y * ppp).ceil().max(1.0) as i32;
+        let chave = (largura, altura, selecao.map(|s| (s.first_line, s.last_line)));
+        if (mudou || self.imagem.as_ref().is_none_or(|i| i.chave != chave))
+            && let Some(cor) = desenhar_descricao(renderer, selecao, (largura, altura), ppp)
+        {
+            let textura = ui.ctx().load_texture("pp-descricao", cor, TextureOptions::LINEAR);
+            self.imagem = Some(Imagem { chave, textura });
+        }
+        egui::ScrollArea::vertical().id_salt("pp-descricao").show_viewport(
+            &mut ui.new_child(egui::UiBuilder::new().max_rect(rect_total)),
+            |ui, _| {
+                let (rect, resposta) = ui.allocate_exact_size(Vec2::new(medida.x, medida.y), Sense::click());
+                if let Some(img) = &self.imagem {
+                    ui.painter().image(
+                        img.textura.id(),
+                        rect,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+                let premido = resposta.clicked() || resposta.secondary_clicked();
+                if livre
+                    && premido
+                    && let Some(pos) = resposta.interact_pointer_pos()
+                {
+                    let local = pos - rect.min;
+                    let hit = renderer.hit_test(PointF::new(local.x, local.y));
+                    if hit.first_line >= 0 {
+                        let ja = selecao.is_some_and(|s| s.first_line == hit.first_line);
+                        if !ja {
+                            acao = Some(AcaoPainel::SelecionarLinha(SelectedLines {
+                                first_line: hit.first_line,
+                                last_line: hit.last_line,
+                            }));
+                        }
+                        if (resposta.secondary_clicked() || ja) && hit.kind != HitTestKind::None {
+                            let canto = rect.min
+                                + Vec2::new(
+                                    hit.rect.left() + renderer.cell_size() * 0.5,
+                                    hit.rect.top() + renderer.cell_size() * 0.75,
+                                );
+                            acao = Some(AcaoPainel::AbrirPopup(hit, canto));
+                        }
+                    }
+                }
+            },
+        );
+        if let Some(a) = self.desenhar_popup(ui) {
+            acao = Some(a);
+        }
+        acao
+    }
+
+    /// Draws the open popup (`DescriptionPopup`): the grid of symbols, the "no symbol" button and the text box.
+    fn desenhar_popup(&mut self, ui: &mut Ui) -> Option<AcaoPainel> {
+        let popup = self.popup.as_mut()?;
+        if popup.texturas.is_empty() {
+            popup.texturas = popup
+                .vm
+                .menu_items
+                .iter()
+                .enumerate()
+                .map(|(k, i)| match &i.kind {
+                    PopupGridItemKind::Button { button_bitmap, .. } => {
+                        let mut png = Vec::new();
+                        button_bitmap.write_to_stream(GraphicsBitmapFormat::Png, &mut png, 100).ok()?;
+                        let cor = crate::menus::descodificar_png(&png)?;
+                        Some(ui.ctx().load_texture(format!("pp-popup-{k}"), cor, TextureOptions::LINEAR))
+                    }
+                    _ => None,
+                })
+                .collect();
+        }
+        let mut escolha: Option<DescriptionValue> = None;
+        let mut fechar = false;
+        let area = egui::Area::new(egui::Id::unique("pp-popup-descricao"))
+            .fixed_pos(popup.onde)
+            .order(egui::Order::Foreground);
+        let resposta = area.show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).fill(Color32::WHITE).inner_margin(3.0).show(ui, |ui| {
+                let lado = CELULA_POPUP;
+                let largura = lado * popup.vm.columns as f32;
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(largura, lado * popup.vm.rows as f32), Sense::hover());
+                for (k, item) in popup.vm.menu_items.iter().enumerate() {
+                    let celula = Rect::from_min_size(
+                        rect.min + Vec2::new(item.column as f32 * lado, item.row as f32 * lado),
+                        Vec2::new(lado * item.column_span as f32, lado),
+                    );
+                    match &item.kind {
+                        PopupGridItemKind::Separator => {
+                            ui.painter().hline(celula.x_range(), celula.center().y, (1.0, Color32::GRAY));
+                        }
+                        PopupGridItemKind::Button { symbol, .. } => {
+                            let r = ui.interact(celula, egui::Id::unique(("pp-popup-celula", k)), Sense::click());
+                            if r.hovered() {
+                                ui.painter().rect_filled(celula, 2.0, Color32::from_rgb(0xd8, 0xe6, 0xff));
+                            }
+                            if let Some(Some(t)) = popup.texturas.get(k) {
+                                let interior = celula.shrink(MOLDURA_POPUP);
+                                let img = Rect::from_min_size(
+                                    interior.min,
+                                    Vec2::new(interior.height() * t.aspect_ratio(), interior.height()),
+                                );
+                                ui.painter().image(
+                                    t.id(),
+                                    img,
+                                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                                    Color32::WHITE,
+                                );
+                            }
+                            let r = r.on_hover_text(&item.info_text);
+                            if r.clicked() {
+                                escolha = Some(match symbol {
+                                    Some(s) => DescriptionValue::Symbol(std::sync::Arc::clone(s)),
+                                    None => DescriptionValue::Null,
+                                });
+                            }
+                        }
+                        PopupGridItemKind::TextBox { placeholder_text, .. } => {
+                            let mut filho = ui.new_child(egui::UiBuilder::new().max_rect(celula));
+                            filho.horizontal(|ui| {
+                                let r = ui.add(
+                                    egui::TextEdit::singleline(&mut popup.texto)
+                                        .hint_text(placeholder_text.as_str())
+                                        .desired_width(celula.width() - 4.0)
+                                        .text_color(Color32::BLACK),
+                                );
+                                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                                    escolha = Some(DescriptionValue::Text(popup.texto.clone()));
+                                }
+                            });
+                        }
+                    }
+                }
+                if let Some(item) =
+                    popup.vm.menu_items.iter().find(|i| matches!(i.kind, PopupGridItemKind::TextBox { .. }))
+                {
+                    ui.label(RichText::new(&item.info_text).color(Color32::BLACK).small());
+                }
+            });
+        });
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) || resposta.response.clicked_elsewhere() {
+            fechar = true;
+        }
+        let acao = escolha.map(|valor| {
+            AcaoPainel::MudarDescricao(DescriptionChangeCommandData {
+                change: popup.vm.description_change_data,
+                new_value: valor,
+            })
+        });
+        if acao.is_some() || fechar {
+            self.popup = None;
+        }
+        acao
+    }
+}
+
+/// Builds the popup of a press with the view model of the description viewer (`PopupMenu`).
+pub fn construir_popup(
+    viewer: &mut DescriptionViewerViewModel,
+    hit: &HitTestResult,
+    renderer: &DescriptionRenderer,
+    ppp: f32,
+) -> Option<DescriptionPopupViewModel> {
+    viewer.get_popup_menu(hit, renderer, VisorDescricao::tamanho_celula_popup(ppp)).ok().flatten()
+}
+
+/// Draws a description on white with its selection, at `ppp` physical pixels per logical pixel
+/// (`DrawingView_Paint` and `DrawSelection`).
+fn desenhar_descricao(
+    renderer: &DescriptionRenderer,
+    selecao: Option<SelectedLines>,
+    (largura, altura): (i32, i32),
+    ppp: f32,
+) -> Option<egui::ColorImage> {
+    let info = sk::ImageInfo::new((largura, altura), sk::ColorType::RGBA8888, sk::AlphaType::Premul, None);
+    let mut superficie = sk::surfaces::raster(&info, None, None)?;
+    {
+        let tela = superficie.canvas();
+        tela.clear(sk::Color::WHITE);
+        tela.scale((ppp, ppp));
+        if let Some(s) = selecao
+            && s.first_line >= 0
+            && s.last_line >= 0
+            && (s.last_line as usize) < renderer.description().len()
+        {
+            let r = renderer.line_bounds(s.first_line, s.last_line);
+            let mut tinta = sk::Paint::default();
+            tinta.set_color(sk::Color::from_rgb(0xff, 0xff, 0x00));
+            tela.draw_rect(sk::Rect::from_xywh(r.left(), r.top(), r.width, r.height), &tinta);
+        }
+        let mut g = SkiaGraphicsTarget::new(tela, None, 1.0);
+        let _ = g.push_anti_aliasing(true);
+        let limite = renderer.measure();
+        let _ = renderer.render_to_graphics(&mut g, RectangleF::new(0.0, 0.0, limite.width, limite.height));
+        let _ = g.pop_anti_aliasing();
+    }
+    let linha = info.min_row_bytes();
+    let mut rgba = vec![0u8; linha * altura as usize];
+    if !superficie.read_pixels(&info, &mut rgba, linha, (0, 0)) {
+        return None;
+    }
+    Some(egui::ColorImage::from_rgba_premultiplied([largura as usize, altura as usize], &rgba))
+}

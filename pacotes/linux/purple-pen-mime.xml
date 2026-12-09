@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tipo MIME dos ficheiros .ppen (NAO TESTADO, lote 6.3). Vai para /usr/share/mime/packages/purple-pen.xml -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-purplepen-event">
+    <comment>Purple Pen event file</comment>
+    <glob pattern="*.ppen"/>
+    <icon name="purple-pen"/>
+  </mime-type>
+</mime-info>

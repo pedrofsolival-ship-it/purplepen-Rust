@@ -1,0 +1,21 @@
+[package]
+name = "pp-app-core"
+description = "State of the application windows of Purple Pen without user interface (the view models of PurplePenViewModels): main window, description viewer and popup, Distance/Climb view, course part banner"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+pp-terrain.workspace = true
+pp-core.workspace = true
+pp-graphics.workspace = true
+pp-map.workspace = true
+pp-dotnet.workspace = true
+
+[dev-dependencies]
+# The ported C# tests: the Skia map services that read the sample map
+# (TerrainModelTests); no cycle, pp-skia does not depend on pp-app-core.
+pp-skia = { path = "../pp-skia" }
+
+[lints]
+workspace = true

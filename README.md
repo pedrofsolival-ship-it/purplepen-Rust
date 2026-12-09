@@ -1,1 +1,98 @@
-# purplepen-Rust
+# Purple Pen (Rust)
+
+Porte para Rust do [Purple Pen](http://purple-pen.org), o programa de traçado de percursos de orientação criado por Peter Golde em C#.
+
+> **Atenção (licenças):** há pendências por resolver antes de qualquer distribuição, sem validação jurídica:
+> código derivado do DotSpatial (LGPL-2.1) em `crates/pp-map/src/projection/omerc_dotspatial.rs`;
+> PDFium chromium/8100 com licença por obter e binário não incluído;
+> licença do tipo de letra TeX Gyre Pagella por confirmar.
+> Ver [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Resumo em inglês (English summary)
+
+A Rust port of Purple Pen, the orienteering course-setting program written in C# by Peter Golde. During the migration the port was checked for equivalence against the C# program (test suites, reference outputs and byte-identical re-saves of `.ppen` files); the final acceptance gate (G6) was passed on Windows. Linux and macOS packaging scripts exist but have never been compiled or tested. Build with `cargo build --release -p pp-app`; test with `cargo test --workspace`. The PDFium library (chromium/8100) is not included and must be placed in `vendor/pdfium/win-x64/pdfium.dll`. Licence issues are still open (DotSpatial LGPL-2.1 derived code, PDFium licence, OFL text of the UI fonts) and have had no legal review. Licence: three-clause BSD, as the original Purple Pen (see `LICENSE`).
+
+## Estado
+
+- **Equivalência:** durante a migração, cada fase foi verificada contra o programa C# (suites de testes portadas, saídas de referência do C# e regravação idêntica, byte a byte, dos ficheiros `.ppen`). Essa verificação usou dados de referência que não vêm neste repositório (ver [docs/TESTES-EXCLUIDOS.md](docs/TESTES-EXCLUIDOS.md)).
+- **Portão final (G6):** aceite em Windows (dezembro de 2026).
+- **Plataformas:** Windows 10 ou mais recente (x64). Linux e macOS só estão preparados (guiões em `pacotes/`), sem nunca terem sido compilados nem testados.
+
+## Organização
+
+| Pasta | Conteúdo |
+|---|---|
+| `crates/pp-dotnet` | Funções de compatibilidade com o .NET (formatação, ordenação, cultura) |
+| `crates/pp-graphics` | Geometria e destinos gráficos |
+| `crates/pp-map` | Modelo de mapa, leitura e escrita OCAD e OpenOrienteering Mapper, projeções |
+| `crates/pp-core` | Núcleo de dados e formato `.ppen` |
+| `crates/pp-terrain`, `crates/pp-terrain-cli` | Modelo de terreno (desnível) |
+| `crates/pp-skia` | Desenho com Skia, impressão e exportações |
+| `crates/pp-pdf` | Escrita, leitura e rasterização de PDF |
+| `crates/pp-app-core` | Estado das janelas, sem interface |
+| `crates/pp-ui` | Tema e componentes de interface (egui) |
+| `crates/pp-app` | O programa (`purple-pen.exe`) |
+| `crates/pp-proj-pilot` | Piloto de projeções (testes contra a referência C#) |
+| `assets/` | Recursos copiados do Purple Pen em C# (ícones, imagens, tipos de letra, evento de exemplo) |
+| `instalador/` | Guião do Inno Setup para Windows |
+| `pacotes/` | Guiões para Linux e macOS (não testados) |
+
+## Compilar
+
+Requisitos: Rust 1.99.1 ou compatível (edição 2024) e acesso à rede na primeira compilação (o `cargo` descarrega as crates e os binários pré-compilados do Skia usados pelo `skia-safe`).
+
+```
+cargo build --release -p pp-app
+```
+
+O executável fica em `target/release/purple-pen.exe` (ou na pasta indicada por `CARGO_TARGET_DIR`).
+
+### PDFium
+
+A leitura e a rasterização de PDF (mapas em PDF, pré-visualização de impressão) usam a biblioteca PDFium, carregada em tempo de execução. A versão usada na migração é a **chromium/8100**. O binário **não vem no repositório**: obtenha-o por meios próprios e coloque-o em
+
+```
+vendor/pdfium/win-x64/pdfium.dll
+```
+
+O programa procura o `pdfium.dll` ao lado do executável, depois no caminho da variável `PP_PDFIUM_DLL` e por fim em `vendor/pdfium/win-x64/`. Para usar o executável fora deste repositório, copie o `pdfium.dll` para a pasta do `purple-pen.exe`.
+
+### Executar
+
+```
+target/release/purple-pen.exe "assets/Samples/Sample Event.ppen"
+```
+
+O programa procura os tipos de letra dos símbolos em `PP_FONTES`, depois na pasta `fonts` ao lado do executável e por fim em `assets/fonts` do repositório.
+
+## Testar
+
+```
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+Os testes que dependem das fontes C# ou dos dados de referência da migração não vêm neste repositório ou estão marcados como ignorados. A lista está em [docs/TESTES-EXCLUIDOS.md](docs/TESTES-EXCLUIDOS.md).
+
+## Instalador (Windows)
+
+Com o Inno Setup 6, depois de `cargo build --release -p pp-app` e com o `pdfium.dll` no sítio indicado acima:
+
+```
+ISCC.exe instalador\PurplePen-rs.iss
+```
+
+Se a pasta de compilação não for `target`, indique-a com `/DExeDir=<pasta do purple-pen.exe>`. O instalador fica em `instalador/saida/`. Não há assinatura digital.
+
+## Limitações conhecidas
+
+- Exportação IOF XML (versão 2) por portar.
+- Reinício e recuperação depois de uma falha do programa (existentes no C#) por portar.
+- Impressão: cada página é rasterizada inteira em memória (achado M12 da revisão G5).
+- Linux e macOS: guiões preparados, nunca compilados nem testados.
+
+## Licenças
+
+- O porte segue a licença BSD de 3 cláusulas do Purple Pen original, de Peter Golde (ver [LICENSE](LICENSE)).
+- Componentes de terceiros e pendências: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Nada disto teve validação jurídica.

@@ -1,0 +1,13 @@
+[package]
+name = "pp-proj-pilot"
+description = "Pilot: checks proj4rs against reference coordinates computed by the C# projection code of Purple Pen"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+proj4rs.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

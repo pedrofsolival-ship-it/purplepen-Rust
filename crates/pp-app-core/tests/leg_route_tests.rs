@@ -1,0 +1,160 @@
+//! `LegRouteTests.cs` (PurplePenViewModels.Tests): the alternative route options of a leg (`LegRoute`): storing,
+//! undo, saving to XML and measuring routes between control centers.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::float_cmp, missing_docs)] // the literals of the C# tests
+
+mod common;
+
+use pp_core::change_event;
+use pp_core::event_db::{ControlPoint, ControlPointKind, EventDB, Leg};
+use pp_core::geometry::{Matrix, PointF};
+use pp_core::object_store::{Id, StorableObject};
+use pp_core::query_event;
+use pp_core::undo::UndoMgr;
+use pp_core::xml_input::XmlInput;
+use pp_core::xml_output::XmlTextWriter;
+
+/// The event of `SetUp`: two controls, 31 at (0, 0) and 32 at (100, 0), at 1:10000.
+fn set_up() -> (EventDB, Id<ControlPoint>, Id<ControlPoint>) {
+    let mut event_db = EventDB::new(UndoMgr::new(10));
+    event_db.undo_mgr_mut().begin_command(1, "Setup").unwrap();
+    let mut e = (*event_db.get_event()).clone();
+    e.title = "Test".to_string();
+    e.map_scale = 10000.0;
+    e.all_controls_print_scale = 10000.0;
+    e.description_lang_id = "en".to_string();
+    event_db.change_event(&e).unwrap();
+    let c1 = event_db
+        .add_control_point(&ControlPoint::new(ControlPointKind::Normal, Some("31"), PointF::new(0.0, 0.0)))
+        .unwrap();
+    let c2 = event_db
+        .add_control_point(&ControlPoint::new(ControlPointKind::Normal, Some("32"), PointF::new(100.0, 0.0)))
+        .unwrap();
+    event_db.undo_mgr_mut().end_command(1).unwrap();
+    (event_db, c1, c2)
+}
+
+fn begin(event_db: &mut EventDB, id: i32, name: &str) {
+    event_db.undo_mgr_mut().begin_command(id, name).unwrap();
+}
+
+fn end(event_db: &mut EventDB, id: i32) {
+    event_db.undo_mgr_mut().end_command(id).unwrap();
+}
+
+/// `AddChangeAndRemoveRoutesWithUndo`.
+#[test]
+fn add_change_and_remove_routes_with_undo() {
+    let (mut db, c1, c2) = set_up();
+
+    begin(&mut db, 2, "Add route");
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 30.0)], 15.0).unwrap();
+    end(&mut db, 2);
+
+    begin(&mut db, 3, "Add route");
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(40.0, 5.0), PointF::new(60.0, 5.0)], 5.0).unwrap();
+    end(&mut db, 3);
+
+    let routes = query_event::get_leg_routes(&db, c1, c2).unwrap();
+    assert_eq!(routes.len(), 2);
+    assert_eq!(routes[0].climb, 15.0f32);
+    assert_eq!(routes[1].points.len(), 2);
+    db.validate().unwrap();
+
+    begin(&mut db, 4, "Change climb");
+    change_event::change_leg_route_climb(&mut db, c1, c2, 1, 25.0, true).unwrap();
+    end(&mut db, 4);
+    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[1].climb, 25.0f32);
+
+    db.undo().unwrap();
+    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[1].climb, 5.0f32);
+
+    begin(&mut db, 5, "Remove routes");
+    change_event::remove_leg_route(&mut db, c1, c2, 0).unwrap();
+    change_event::remove_leg_route(&mut db, c1, c2, 0).unwrap();
+    end(&mut db, 5);
+
+    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap().len(), 0);
+    assert!(query_event::find_leg(&db, c1, c2).unwrap().is_none());
+
+    db.undo().unwrap();
+    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap().len(), 2);
+    db.validate().unwrap();
+}
+
+/// `RoutesSurviveSaveAndLoad`.
+#[test]
+fn routes_survive_save_and_load() {
+    let (mut db, c1, c2) = set_up();
+    begin(&mut db, 2, "Add route");
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(30.0, 20.0), PointF::new(75.5, 21.25)], 12.5).unwrap();
+    end(&mut db, 2);
+
+    // The whole event file contains the routes.
+    let path = common::temp_file("PurplePenLegRoutes_", ".ppen");
+    let saved = db.save(&path.to_string_lossy());
+    let text = std::fs::read_to_string(&path);
+    let _ = std::fs::remove_file(&path);
+    saved.unwrap();
+    assert!(text.unwrap().contains("<routes>"));
+
+    // The leg element reads back to an equal leg. (Loading a whole event file needs the map services of the
+    // application, so the leg element is read on its own.)
+    let original = db.get_leg(query_event::find_leg(&db, c1, c2).unwrap()).unwrap();
+    let mut writer = XmlTextWriter::new("utf-16");
+    writer.write_start_element(original.element_name()).unwrap();
+    original.write_attributes_and_content(&mut writer).unwrap();
+    writer.write_end_element().unwrap();
+    writer.close().unwrap();
+    let xml = writer.into_string();
+
+    let mut input = XmlInput::from_text(&xml, "leg.xml").unwrap();
+    input.move_to_content().unwrap();
+    let mut loaded = Leg::default();
+    loaded.read_attributes_and_content(&mut input).unwrap();
+
+    let routes = loaded.routes.clone().unwrap();
+    assert_eq!(routes.len(), 1);
+    assert_eq!(routes[0].climb, 12.5f32);
+    assert_eq!(routes[0].points[1], PointF::new(75.5, 21.25));
+    assert_eq!(loaded, *original);
+}
+
+/// `RouteIsMeasuredBetweenControlCenters`.
+#[test]
+fn route_is_measured_between_control_centers() {
+    let (mut db, c1, c2) = set_up();
+    // 30-40-50 triangle: 50 mm + 50 mm on the map, 1000 m on the ground at 1:10000.
+    begin(&mut db, 2, "Add route");
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 0.0)], 0.0).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(30.0, 40.0), PointF::new(70.0, 40.0)], 0.0).unwrap();
+    end(&mut db, 2);
+
+    let routes = query_event::get_leg_routes(&db, c1, c2).unwrap();
+    let straight = query_event::get_leg_route_path(&db, c1, c2, &routes[0]).unwrap();
+    assert_eq!(straight[0], PointF::new(0.0, 0.0));
+    assert_eq!(straight[straight.len() - 1], PointF::new(100.0, 0.0));
+    let length = query_event::compute_path_length_in_meters(&db, &straight);
+    assert!((length - 1000.0).abs() <= 0.01, "{length}");
+
+    // 50 + 40 + 50 = 140 mm on the map, 1400 m on the ground.
+    let detour = query_event::get_leg_route_path(&db, c1, c2, &routes[1]).unwrap();
+    let length = query_event::compute_path_length_in_meters(&db, &detour);
+    assert!((length - 1400.0).abs() <= 0.01, "{length}");
+}
+
+/// `RoutesMoveWithAllObjects`.
+#[test]
+fn routes_move_with_all_objects() {
+    let (mut db, c1, c2) = set_up();
+    begin(&mut db, 2, "Add route");
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 30.0)], 0.0).unwrap();
+    end(&mut db, 2);
+
+    begin(&mut db, 3, "Move all");
+    let mut matrix = Matrix::new();
+    matrix.translate(10.0, 5.0);
+    change_event::change_all_object_locations(&mut db, &matrix).unwrap();
+    end(&mut db, 3);
+
+    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[0].points[0], PointF::new(60.0, 35.0));
+}

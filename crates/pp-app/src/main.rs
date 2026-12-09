@@ -1,0 +1,65 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! `purple-pen`: the Purple Pen program in egui (batch 5.5a). The first argument, if any, is a `.ppen` file to open
+//! (`CommandLineOptions`); without it the initial screen is shown.
+
+use pp_app::app::PurplePenApp;
+use pp_app::servicos::Configuracao;
+use pp_app::{Programa, ecra_inicial, janela_principal, metricas};
+
+/// The icon of the window (`Assets/AppIcon/PurplePenBeta.32x32.png`).
+fn icone() -> Option<egui::IconData> {
+    let png = include_bytes!("../../../assets/AppIcon/PurplePenBeta.32x32.png");
+    let img = pp_app::menus::descodificar_png(png)?;
+    let rgba = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+    Some(egui::IconData { rgba, width: img.size[0] as u32, height: img.size[1] as u32 })
+}
+
+fn main() -> eframe::Result {
+    // `CrashHandler.InstallProcessHandlers`: before anything else (batch 5.7-2a).
+    pp_app::falhas::instalar_gancho();
+    metricas::iniciar();
+    let cfg = Configuracao::do_ambiente();
+    if let Err(e) = cfg.iniciar() {
+        eprintln!("Purple Pen: {e}");
+    }
+    // `InitUILanguage` (batch 6.1): the language of the settings, or else the one of the system.
+    pp_app::servicos::iniciar_idioma();
+    // The printing of the system (batch 5.6): the default printer of Windows, changed with "Change Printer...".
+    pp_app::servicos::definir_impressao(Some(pp_app::servicos::impressao_do_sistema()));
+    // `PROTO_IMPRESSORAS` (batch 6.0, only with the feature `galeria`): the list of the printers as this process, without
+    // a console in the release build, gets it ("Change Printer..."), written to the given file.
+    if let Some(ficheiro) = pp_app::gancho("PROTO_IMPRESSORAS").filter(|f| !f.is_empty()) {
+        std::thread::spawn(move || {
+            let texto = match pp_pdf::system_printing::installed_printers() {
+                Ok(p) => format!("OMISSAO {:?}\n{}\n", p.default, p.names.join("\n")),
+                Err(e) => format!("ERRO {e}\n"),
+            };
+            let _ = std::fs::write(ficheiro, texto);
+        });
+    }
+    // `PROTO_FICHEIRO`: the event of the measurements (`measure.ps1` starts the program without arguments).
+    let ficheiro = std::env::args()
+        .nth(1)
+        .filter(|a| !a.starts_with('-'))
+        .or_else(|| pp_app::gancho("PROTO_FICHEIRO").filter(|f| !f.is_empty()));
+    let (tamanho, titulo, redimensionavel) = if ficheiro.is_some() {
+        (janela_principal::TAMANHO, "Purple Pen", true)
+    } else {
+        (ecra_inicial::TAMANHO, ecra_inicial::TITULO(), false)
+    };
+    let mut viewport =
+        egui::ViewportBuilder::default().with_inner_size(tamanho).with_title(titulo).with_resizable(redimensionavel);
+    if let Some(i) = icone() {
+        viewport = viewport.with_icon(i);
+    }
+    let options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
+    eframe::run_native(
+        "Purple Pen",
+        options,
+        Box::new(move |cc| {
+            let escuro = pp_app::gancho("PROTO_THEME").is_some_and(|t| t == "dark");
+            pp_ui::aplicar(&cc.egui_ctx, if escuro { pp_ui::Modo::Escuro } else { pp_ui::Modo::Claro });
+            Ok(Box::new(Programa(PurplePenApp::new(&cc.egui_ctx, cfg, ficheiro))))
+        }),
+    )
+}

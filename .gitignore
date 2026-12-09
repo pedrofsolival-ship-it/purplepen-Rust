@@ -1,0 +1,8 @@
+/target
+/reference
+vendor/pdfium/**/*.dll
+vendor/pdfium/**/*.so
+vendor/pdfium/**/*.dylib
+pacotes/saida/
+instalador/saida/
+docs/RELATORIO-L2.md

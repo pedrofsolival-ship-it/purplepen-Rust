@@ -1,0 +1,11 @@
+[package]
+name = "pp-dotnet"
+description = "Reproductions of .NET behaviour that Purple Pen results depend on (random numbers, number formatting, culture)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,0 +1,29 @@
+[package]
+name = "pp-skia"
+description = "Skia drawing back end of Purple Pen (Map_SkiaStd of the C# code): graphics targets, text and fonts, bitmaps, BitmapIO and the file loader"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+pp-graphics.workspace = true
+pp-map.workspace = true
+skia-safe = { workspace = true }
+# Decision D28 (2026-11-20): the supersampling anti-aliasing of Skia m119 for the toolbox icons (already in the
+# workspace for the phase 3 pilot; no new package).
+tiny-skia.workspace = true
+rustybuzz.workspace = true
+# Decision D27 (2026-11-20): GIF writing and WebP reading and writing (features "gif" and "webp").
+image = { workspace = true, features = ["gif", "webp"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+# Phase 3 batch 13: the map display of pp-core drawn by this back end (no cycle: pp-core does not depend on
+# pp-skia).
+pp-core.workspace = true
+# Phase 4 batch 4.3: the PDF print target of the printing tests (a dev-dependency cycle: pp-pdf depends on
+# pp-skia, so the integration tests link the same pp-skia library).
+pp-pdf = { path = "../pp-pdf" }
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+Tipos de letra incluídos na crate pp-ui (lote 5.3)
+
+Todos os quatro ficheiros têm, na tabela "name" do TTF (campos 0, 13 e 14), a licença SIL Open Font License,
+Version 1.1 (http://scripts.sil.org/OFL). O texto integral da licença está em OFL.txt, nesta pasta (cópia do
+OFL.txt distribuído com a crate epaint_default_fonts 0.37.0).
+
+Inter-Regular.ttf, Inter-Medium.ttf, Inter-SemiBold.ttf
+  Origem: recurso embutido em Avalonia.Fonts.Inter 12.1.5 (cache NuGet), versão do tipo de letra 3.019.
+  Direitos: "Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)".
+
+SourceSans3-Regular.ttf
+  Origem: PurplePen-LEVE/src/AvPurplePen/Assets/UIFonts, versão do tipo de letra 3.052.
+  Direitos: "(c) 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'".

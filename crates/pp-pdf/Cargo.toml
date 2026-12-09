@@ -1,0 +1,36 @@
+[package]
+name = "pp-pdf"
+description = "PDF back end of Purple Pen (Map_PDF and PdfConverter of the C# code): PDF writing with pdf-writer and PDF rasterization with PDFium"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+pp-graphics.workspace = true
+# Batch 4.4: the invariant formatting of the resolution in the messages of PdfConversion (.NET float.ToString).
+pp-dotnet.workspace = true
+# Batch 4.3: the fonts, shaping and bitmaps of the Skia back end, as Map_PDF uses Map_SkiaStd in C#.
+pp-skia = { path = "../pp-skia" }
+pdf-writer.workspace = true
+pdfium-render.workspace = true
+# Decision D29: the subsets of the embedded fonts.
+subsetter.workspace = true
+# Already in the workspace (decisions D12 and D17): the metrics of the embedded TrueType font and the Flate
+# compression of the streams (the C# writer compresses its content streams).
+ttf-parser.workspace = true
+flate2.workspace = true
+# Batch 4.4: the PNG files of PdfConversion (already in the workspace through pp-skia, decisions D12 and D27; no
+# new package).
+image.workspace = true
+# Batch 5.6: the printing on a printer of the system implements the `DocumentPrinting` and `PrintingTarget` of the
+# core (workspace crate, no new package; pp-core does not depend on pp-pdf).
+pp-core.workspace = true
+
+[dev-dependencies]
+# Batch 4.3: the maps of the rendering tests.
+pp-map.workspace = true
+# Inflates the streams of the written PDF files to check their operators.
+flate2.workspace = true
+
+[lints]
+workspace = true

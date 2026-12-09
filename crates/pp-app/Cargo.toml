@@ -1,0 +1,30 @@
+[package]
+name = "pp-app"
+description = "The Purple Pen program in egui (batch 5.5a): start, initial screen, main window, menus, toolbar and the dialog service"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "purple-pen"
+path = "src/main.rs"
+
+[dependencies]
+eframe.workspace = true
+egui.workspace = true
+pp-core.workspace = true
+pp-graphics.workspace = true
+pp-app-core = { path = "../pp-app-core" }
+pp-ui = { path = "../pp-ui" }
+# The Skia back end of the map and the PDF writer and converter (workspace crates: no new package in Cargo.lock).
+pp-skia = { path = "../pp-skia" }
+pp-pdf = { path = "../pp-pdf" }
+
+[features]
+# The `PROTO_*` hooks of the captures of the gallery and of the measurements (batch 5.7-2d, M6). Off by default: the
+# distribution is built without it (`cargo build --release -p pp-app`); the scripts of the gallery and `measure.ps1`
+# need `--features galeria`.
+galeria = []
+
+[lints]
+workspace = true

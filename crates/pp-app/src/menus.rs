@@ -1,0 +1,439 @@
+//! The main menu, the toolbar and the key bindings of the main window (batch 5.5a).
+//!
+//! The tables are generated from `MainWindow.axaml` ([`crate::menus_gerados`], by `rust/tools/menus-egui/gerar.ps1`):
+//! each item names its C# command (`AddBendCommand`) and parameter, and its `IsChecked`, `IsVisible` and
+//! `IsEnabled` bindings by their C# names. This module evaluates those names on the [`Instantaneo`] of the main
+//! window ([`ligacao`]), draws the menus and the toolbar from the tables, and turns a click or a key into an
+//! [`Acao`], which the application runs on the worker with `MainWindowViewModel::execute_command` (the command, its
+//! `CanExecute` and its visibility come from `pp_app_core::main_window_commands::COMMANDS`).
+
+use crate::nucleo::Instantaneo;
+use egui::{Color32, Context, Image, Key, KeyboardShortcut, Modifiers, TextureHandle, TextureOptions, Ui, Vec2};
+use pp_app_core::main_window_commands::remove_access_key_marker;
+use pp_skia::skia_safe as sk;
+use std::collections::HashMap;
+
+pub use crate::menus_gerados::{BARRA, MENU_PRINCIPAL, TECLAS};
+
+/// The text of an item: a text of `UIText.resx` (English text, key), a binding of the view model, or nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Titulo {
+    /// (English text with its access key marker, `UIText` key).
+    Texto(&'static str, &'static str),
+    /// A text property of the view model (`UndoCommandName`).
+    Ligacao(&'static str),
+    /// No text.
+    Nenhum,
+}
+
+/// A menu item with a command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Item {
+    /// `Header`.
+    pub titulo: Titulo,
+    /// The C# command (`Command`), for example `"SaveCommand"`.
+    pub comando: &'static str,
+    /// `CommandParameter`.
+    pub parametro: Option<&'static str>,
+    /// `Gesture` (the Windows and Linux one).
+    pub atalho: Option<&'static str>,
+    /// The icon: `"vector:open"`, `"vector:undo:CanUndo"` (the binding of its enabled look) or `"png:addStart.png"`.
+    pub icone: Option<&'static str>,
+    /// `IsChecked` binding.
+    pub marcada: Option<&'static str>,
+    /// `ToggleType`.
+    pub alternancia: Option<&'static str>,
+    /// `IsVisible` binding (`!` negates).
+    pub visivel: Option<&'static str>,
+    /// `IsEnabled` binding.
+    pub ativa: Option<&'static str>,
+}
+
+/// An entry of a menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entrada {
+    /// An item with a command.
+    Item(Item),
+    /// A separator, with its `IsVisible` binding.
+    Separador {
+        /// `IsVisible`.
+        visivel: Option<&'static str>,
+    },
+    /// A submenu.
+    Sub {
+        /// `Header`.
+        titulo: Titulo,
+        /// `IsVisible`.
+        visivel: Option<&'static str>,
+        /// `IsEnabled`.
+        ativa: Option<&'static str>,
+        /// The icon.
+        icone: Option<&'static str>,
+        /// The entries.
+        filhos: &'static [Entrada],
+    },
+}
+
+/// An element of the toolbar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ferramenta {
+    /// A button with a command.
+    Botao {
+        /// `x:Name`.
+        nome: &'static str,
+        /// `Command`.
+        comando: &'static str,
+        /// `ToolTip.Tip`.
+        dica: Titulo,
+        /// The text beside the icon.
+        texto: Titulo,
+        /// The icon.
+        icone: Option<&'static str>,
+    },
+    /// A separator.
+    Separador,
+    /// A drop-down menu.
+    Menu {
+        /// `x:Name`.
+        nome: &'static str,
+        /// The text.
+        texto: Titulo,
+        /// The icon.
+        icone: Option<&'static str>,
+        /// `IsEnabled`.
+        ativa: Option<&'static str>,
+        /// The items.
+        filhos: &'static [Entrada],
+    },
+}
+
+/// What the user asked for in the menus, toolbar, keys or panels; run by the application.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Acao {
+    /// A command of the main window, with its parameter.
+    Comando(&'static str, Option<&'static str>),
+}
+
+/// The value of a boolean binding of the main window (a property of `MainWindowViewModel_Commands`), `!` negating;
+/// `None` for an unknown name. `ShowHiddenHelpMenus` comes from the keyboard ([`ContextoMenus::ocultos`]).
+pub fn ligacao(nome: &str, i: &Instantaneo, ocultos: bool) -> Option<bool> {
+    if let Some(n) = nome.strip_prefix('!') {
+        return ligacao(n, i, ocultos).map(|b| !b);
+    }
+    let m = &i.menu;
+    Some(match nome {
+        "IsNotMacOS" => cfg!(not(target_os = "macos")),
+        "CanCancelMode" => m.can_cancel_mode,
+        "CanClearSelection" => m.can_clear_selection,
+        "CanUndo" => m.can_undo,
+        "CanRedo" => m.can_redo,
+        "CanAddBend" => m.can_add_bend,
+        "CanAddGap" => m.can_add_gap,
+        "CanAddMapExchangeAny" => m.can_add_map_exchange_any,
+        "CanSetLegFlagging" => m.can_set_leg_flagging,
+        "IsVisibleSetPrintAreaThisPart" => m.is_visible_set_print_area_this_part,
+        "IsVisibleClearOtherCourses" => m.is_visible_clear_other_courses,
+        "IsVisibleDangerousArea" => m.is_visible_dangerous_area,
+        "IsVisibleTranslatedWebSite" => m.is_visible_translated_web_site,
+        "AddOutOfBoundsUsesDangerousIcon" => m.add_out_of_bounds_uses_dangerous_icon,
+        "ShowHiddenHelpMenus" => ocultos,
+        "Zoom50Checked" => m.zoom_checked[0],
+        "Zoom100Checked" => m.zoom_checked[1],
+        "Zoom150Checked" => m.zoom_checked[2],
+        "Zoom200Checked" => m.zoom_checked[3],
+        "Zoom300Checked" => m.zoom_checked[4],
+        "Zoom500Checked" => m.zoom_checked[5],
+        "Zoom1000Checked" => m.zoom_checked[6],
+        "IntensityVeryLowChecked" => m.intensity_checked[0],
+        "IntensityLowChecked" => m.intensity_checked[1],
+        "IntensityMediumChecked" => m.intensity_checked[2],
+        "IntensityHighChecked" => m.intensity_checked[3],
+        "IntensityFullChecked" => m.intensity_checked[4],
+        "ThemeLightChecked" => m.theme_light_checked,
+        "ThemeDarkChecked" => m.theme_dark_checked,
+        "ThemeSystemChecked" => m.theme_system_checked,
+        "QualityUltraChecked" => m.quality_ultra_checked,
+        "QualityHighChecked" => m.quality_high_checked,
+        "QualityMediumChecked" => m.quality_medium_checked,
+        "QualityLowChecked" => m.quality_low_checked,
+        "QualityMinimumChecked" => m.quality_minimum_checked,
+        "ShowPrintArea" => m.show_print_area,
+        "ShowToolTips" => m.show_tool_tips,
+        "ViewAllControlsChecked" => m.view_all_controls_checked,
+        "SendStatisticsChecked" => m.send_statistics_checked,
+        "DescriptionStd2004Checked" => m.description_std_2004_checked,
+        "DescriptionStd2018Checked" => m.description_std_2018_checked,
+        "MapStd2000Checked" => m.map_std_2000_checked,
+        "MapStd2017Checked" => m.map_std_2017_checked,
+        "MapStdSpr2019Checked" => m.map_std_spr_2019_checked,
+        "NoFlaggingChecked" => m.no_flagging_checked,
+        "EntireFlaggingChecked" => m.entire_flagging_checked,
+        "BeginFlaggingChecked" => m.begin_flagging_checked,
+        "EndFlaggingChecked" => m.end_flagging_checked,
+        _ => return None,
+    })
+}
+
+/// The text of a title, without the access key markers.
+pub fn texto(titulo: Titulo, i: &Instantaneo) -> String {
+    match titulo {
+        // The text of the key in the current language (batch 6.1); the English literal when the key is missing.
+        Titulo::Texto(t, chave) => remove_access_key_marker(Some(pp_core::textos::ui(chave, t))),
+        Titulo::Ligacao(n) => remove_access_key_marker(i.textos.get(n).map(String::as_str)),
+        Titulo::Nenhum => String::new(),
+    }
+}
+
+/// The toolbar and menu bitmaps of C# (`Assets/Toolbar`), embedded.
+macro_rules! pngs {
+    ($($n:literal),* $(,)?) => {
+        const PNGS: &[(&str, &[u8])] = &[
+            $(($n, include_bytes!(concat!("../../../assets/Toolbar/", $n)))),*
+        ];
+    };
+}
+
+pngs!(
+    "addBend.png",
+    "addControl.png",
+    "addFinish.png",
+    "addGap.png",
+    "addStart.png",
+    "addVariation.png",
+    "boundaryItem.png",
+    "constructionItem.png",
+    "dangerousItem.png",
+    "descriptionsItem.png",
+    "ellipseItem.png",
+    "firstAidLocationItem.png",
+    "forbiddenRouteMarkingItem.png",
+    "imageItem.png",
+    "lineItem.png",
+    "mandatoryCrossingPointItem.png",
+    "mapExchange.png",
+    "mapExchangeControlItem.png",
+    "mapExchangeSeparateItem.png",
+    "mapFlipMenuItem.png",
+    "mapIssuePointItem.png",
+    "noIcon.png",
+    "optionalCrossingPointItem.png",
+    "outOfBoundsItem.png",
+    "rectangleItem.png",
+    "registrationMarkItem.png",
+    "specialItem.png",
+    "textItem.png",
+    "textLineItem.png",
+    "waterLocationItem.png",
+    "whiteOutItem.png",
+);
+
+/// Decodes a PNG with Skia into straight RGBA.
+pub fn descodificar_png(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let imagem = sk::Image::from_encoded(sk::Data::new_copy(bytes))?;
+    let (w, h) = (imagem.width(), imagem.height());
+    let info = sk::ImageInfo::new((w, h), sk::ColorType::RGBA8888, sk::AlphaType::Premul, None);
+    let linha = info.min_row_bytes();
+    let mut rgba = vec![0u8; linha * h as usize];
+    if !imagem.read_pixels(&info, &mut rgba, linha, (0, 0), sk::image::CachingHint::Allow) {
+        return None;
+    }
+    Some(egui::ColorImage::from_rgba_premultiplied([w as usize, h as usize], &rgba))
+}
+
+/// The textures of the bitmaps, loaded on first use.
+#[derive(Default)]
+pub struct Icones {
+    texturas: HashMap<&'static str, Option<TextureHandle>>,
+}
+
+impl Icones {
+    fn png(&mut self, ctx: &Context, nome: &str) -> Option<TextureHandle> {
+        let (chave, bytes) = PNGS.iter().find(|(n, _)| *n == nome)?;
+        self.texturas
+            .entry(chave)
+            .or_insert_with(|| {
+                descodificar_png(bytes).map(|img| ctx.load_texture(format!("pp-{chave}"), img, TextureOptions::LINEAR))
+            })
+            .clone()
+    }
+
+    /// The image of an icon of the tables, 16 points; `ativo` false greys it.
+    pub fn imagem(&mut self, ui: &Ui, icone: &str, ativo: bool, i: &Instantaneo) -> Option<Image<'static>> {
+        let lado = Vec2::splat(16.0);
+        if let Some(png) = icone.strip_prefix("png:") {
+            let tex = self.png(ui.ctx(), png)?;
+            let img = Image::new((tex.id(), lado));
+            return Some(if ativo { img } else { img.tint(Color32::from_white_alpha(90)) });
+        }
+        let mut partes = icone.strip_prefix("vector:")?.split(':');
+        let nome = partes.next()?;
+        let ativo = ativo && partes.next().is_none_or(|b| ligacao(b, i, false).unwrap_or(true));
+        let icone = match nome {
+            "open" => pp_ui::icones::Icone::Abrir,
+            "save" => pp_ui::icones::Icone::Guardar,
+            "undo" => pp_ui::icones::Icone::Anular,
+            "redo" => pp_ui::icones::Icone::Refazer,
+            "delete" => pp_ui::icones::Icone::Eliminar,
+            _ => return None,
+        };
+        let px = (16.0 * ui.ctx().pixels_per_point()).round().max(1.0) as usize;
+        let tex = pp_ui::icones::textura(ui.ctx(), icone, ui.visuals().dark_mode, ativo, px);
+        Some(Image::new((tex.id(), lado)))
+    }
+}
+
+/// What the menus need to draw themselves.
+pub struct ContextoMenus<'a> {
+    /// The main window.
+    pub inst: &'a Instantaneo,
+    /// The bitmaps.
+    pub icones: &'a mut Icones,
+    /// Ctrl+Shift or Ctrl+Alt is held (`ShowHiddenHelpMenus`, `TrackModifiers`).
+    pub ocultos: bool,
+    /// The actions chosen.
+    pub acoes: &'a mut Vec<Acao>,
+}
+
+impl ContextoMenus<'_> {
+    fn verdadeiro(&self, ligacao_opcional: Option<&str>) -> bool {
+        ligacao_opcional.is_none_or(|n| ligacao(n, self.inst, self.ocultos).unwrap_or(true))
+    }
+}
+
+/// Draws the entries of a menu.
+pub fn desenhar_entradas(ui: &mut Ui, entradas: &[Entrada], cx: &mut ContextoMenus<'_>) {
+    for entrada in entradas {
+        match entrada {
+            Entrada::Separador { visivel } => {
+                if cx.verdadeiro(*visivel) {
+                    ui.separator();
+                }
+            }
+            Entrada::Sub { titulo, visivel, ativa, filhos, .. } => {
+                if !cx.verdadeiro(*visivel) {
+                    continue;
+                }
+                let ativa = cx.verdadeiro(*ativa);
+                ui.add_enabled_ui(ativa, |ui| {
+                    ui.menu_button(texto(*titulo, cx.inst), |ui| desenhar_entradas(ui, filhos, cx));
+                });
+            }
+            Entrada::Item(item) => {
+                if !cx.verdadeiro(item.visivel) || !cx.inst.visivel(item.comando) {
+                    continue;
+                }
+                let ativa = cx.inst.pode(item.comando) && cx.verdadeiro(item.ativa);
+                let marcada = item.marcada.is_some_and(|m| ligacao(m, cx.inst, cx.ocultos).unwrap_or(false));
+                let mut botao = if marcada {
+                    egui::Button::new(("\u{2714}", texto(item.titulo, cx.inst)))
+                } else if let Some(img) = item.icone.and_then(|i| cx.icones.imagem(ui, i, ativa, cx.inst)) {
+                    egui::Button::image_and_text(img, texto(item.titulo, cx.inst))
+                } else {
+                    egui::Button::new(("    ", texto(item.titulo, cx.inst)))
+                };
+                if let Some(atalho) = item.atalho {
+                    botao = botao.shortcut_text(atalho);
+                }
+                if ui.add_enabled(ativa, botao).clicked() {
+                    cx.acoes.push(Acao::Comando(item.comando, item.parametro));
+                }
+            }
+        }
+    }
+}
+
+/// Draws the main menu bar.
+pub fn desenhar_menu(ui: &mut Ui, cx: &mut ContextoMenus<'_>) {
+    egui::MenuBar::new().ui(ui, |ui| {
+        for entrada in MENU_PRINCIPAL {
+            if let Entrada::Sub { titulo, visivel, filhos, .. } = entrada {
+                if !cx.verdadeiro(*visivel) {
+                    continue;
+                }
+                ui.add_enabled_ui(cx.inst.livre, |ui| {
+                    ui.menu_button(texto(*titulo, cx.inst), |ui| desenhar_entradas(ui, filhos, cx));
+                });
+            }
+        }
+    });
+}
+
+/// Draws the toolbar.
+pub fn desenhar_barra(ui: &mut Ui, cx: &mut ContextoMenus<'_>) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        // The compact toolbar of C# (`Classes="toolbar"`, `Padding="2,2"`, a smaller text than the menus).
+        ui.spacing_mut().button_padding = egui::vec2(3.0, 2.0);
+        ui.style_mut().override_font_id = Some(egui::FontId::proportional(13.0));
+        for f in BARRA {
+            match f {
+                Ferramenta::Separador => {
+                    ui.add(egui::Separator::default().vertical().spacing(4.0));
+                }
+                Ferramenta::Botao { comando, dica, texto: t, icone, .. } => {
+                    let ativa = cx.inst.pode(comando);
+                    let img = icone.and_then(|i| cx.icones.imagem(ui, i, ativa, cx.inst));
+                    let rotulo = texto(*t, cx.inst);
+                    let botao = egui::Button::opt_image_and_text(img, (!rotulo.is_empty()).then(|| rotulo.into()))
+                        .frame_when_inactive(false);
+                    let mut r = ui.add_enabled(ativa, botao);
+                    let d = texto(*dica, cx.inst);
+                    if !d.is_empty() {
+                        r = r.on_hover_text(d);
+                    }
+                    if r.clicked() {
+                        cx.acoes.push(Acao::Comando(comando, None));
+                    }
+                }
+                Ferramenta::Menu { texto: t, icone, ativa, filhos, .. } => {
+                    let ativa = cx.inst.livre && cx.verdadeiro(*ativa);
+                    let img = icone.and_then(|i| cx.icones.imagem(ui, i, ativa, cx.inst));
+                    let botao = egui::Button::opt_image_and_text(img, Some((texto(*t, cx.inst) + " \u{25BE}").into()))
+                        .frame_when_inactive(false);
+                    ui.add_enabled_ui(ativa, |ui| {
+                        egui::containers::menu::MenuButton::from_button(botao)
+                            .ui(ui, |ui| desenhar_entradas(ui, filhos, cx));
+                    });
+                }
+            }
+        }
+    });
+}
+
+/// "Ctrl+Shift+B" as an egui shortcut; `None` for a key egui does not know.
+pub fn atalho(gesto: &str) -> Option<KeyboardShortcut> {
+    let mut modificadores = Modifiers::NONE;
+    let mut tecla = None;
+    for parte in gesto.split('+') {
+        match parte {
+            "Ctrl" => modificadores |= Modifiers::COMMAND,
+            "Shift" => modificadores |= Modifiers::SHIFT,
+            "Alt" => modificadores |= Modifiers::ALT,
+            "Escape" => tecla = Some(Key::Escape),
+            "Delete" => tecla = Some(Key::Delete),
+            "Back" => tecla = Some(Key::Backspace),
+            nome => tecla = Key::from_name(nome),
+        }
+    }
+    Some(KeyboardShortcut::new(modificadores, tecla?))
+}
+
+/// The key bindings of the window (`Window.KeyBindings`): the commands of the shortcuts pressed in this frame, when no
+/// text field has the keyboard. The shortcuts with more modifiers are tried first (Ctrl+Shift+B before Ctrl+B).
+pub fn teclas(ctx: &Context, inst: &Instantaneo, acoes: &mut Vec<Acao>) {
+    if ctx.egui_wants_keyboard_input() || !inst.livre {
+        return;
+    }
+    let mut lista: Vec<(KeyboardShortcut, &'static str)> =
+        TECLAS.iter().filter_map(|(g, c)| atalho(g).map(|a| (a, *c))).collect();
+    lista.sort_by_key(|(a, _)| {
+        std::cmp::Reverse(
+            a.modifiers.ctrl as u8 + a.modifiers.shift as u8 + a.modifiers.alt as u8 + a.modifiers.command as u8,
+        )
+    });
+    for (a, comando) in lista {
+        if ctx.input_mut(|i| i.consume_shortcut(&a)) && inst.pode(comando) {
+            acoes.push(Acao::Comando(comando, None));
+        }
+    }
+}

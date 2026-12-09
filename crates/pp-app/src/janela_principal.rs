@@ -1,0 +1,440 @@
+//! The main window (`MainWindow.axaml` and `MainWindow.axaml.cs`, batch 5.5a): the menu, the toolbar, the course
+//! tabs, the status bar with the zoom, the left column (descriptions, topology or Distance/Climb, and the selection
+//! panel), the course part banner and the map.
+//!
+//! Each frame takes the view model only if the worker is idle ([`crate::nucleo::Nucleo::tentar`]): then the snapshot
+//! is refreshed and the map routes its quick mouse events at once. What the user asks for is collected during the
+//! frame and sent to the worker afterwards, in order.
+
+use crate::menus::{self, Acao, ContextoMenus, Icones};
+use crate::nucleo::{Instantaneo, Nucleo, Repintar};
+use crate::paineis::{self, AcaoPainel, VisorDescricao};
+use egui::{Align, Color32, Layout, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
+use pp_app_core::course_part_banner::CoursePartBannerViewModel;
+use pp_app_core::description_viewer::{DescriptionData, SelectedLines};
+use pp_app_core::distance_climb::DistanceClimbViewModel;
+use pp_app_core::lock_controller;
+use pp_app_core::main_window::MainWindowViewModel;
+use pp_core::controller::Pane;
+use pp_core::map_display::MapServices;
+use pp_ui::map_viewer::mouse::{FancyMouseEvent, route_fancy_event};
+use pp_ui::map_viewer::{MapViewer, MapViewerSettings};
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+/// What the main window asks of the application after a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Saida {
+    /// Nothing.
+    Nada,
+    /// Close the program (`ExitRequested`).
+    Fechar,
+    /// Show the initial screen instead (`ReloadInitialScreenRequested`, `ShowInitialScreenInstead`).
+    EcraInicial,
+}
+
+/// The default size of the window (`d:DesignWidth`, `d:DesignHeight` of the axaml, as the C# window opens).
+pub const TAMANHO: Vec2 = Vec2::new(958.0, 600.0);
+
+/// The main window.
+pub struct JanelaPrincipal {
+    /// The view model and its worker.
+    pub nucleo: Nucleo,
+    /// The last snapshot.
+    pub inst: Instantaneo,
+    /// The map viewer (`mapViewer`).
+    pub mapa: MapViewer,
+    /// The topology viewer (`mapViewerTopology`).
+    pub topologia: MapViewer,
+    /// The description viewer.
+    pub descricao: VisorDescricao,
+    copia_descricao: (Option<DescriptionData>, Option<SelectedLines>),
+    faixa: CoursePartBannerViewModel,
+    distancia: DistanceClimbViewModel,
+    icones: Icones,
+    servicos_mapa: MapServices,
+    /// The screen rectangles of the parts named by the tests: "separador:N", "mapa".
+    pub rects: HashMap<String, Rect>,
+    /// The title last sent to the window.
+    pub titulo_enviado: String,
+    /// `ExitCommand` was confirmed: the window may close (`exitConfirmed`).
+    pub sair_confirmado: bool,
+}
+
+/// `TrackModifiers` of `MainWindow.axaml.cs`: Ctrl+Shift or Ctrl+Alt held shows the hidden "Debug" and "Translate
+/// Description Text" menus of "Help" (`ShowHiddenHelpMenus`). The modifiers of the last key or mouse event of the
+/// frame count as well as those of the frame (a click that opens "Help" carries them), as in the C#, where every key
+/// event updates the state.
+pub fn modificadores_ocultos(i: &egui::InputState) -> bool {
+    let mut m = i.modifiers;
+    for e in &i.events {
+        match e {
+            egui::Event::Key { modifiers, .. } | egui::Event::PointerButton { modifiers, .. } => m = *modifiers,
+            _ => {}
+        }
+    }
+    m.command && (m.shift || m.alt)
+}
+
+impl JanelaPrincipal {
+    /// A main window for a view model, with its worker.
+    pub fn new(vm: MainWindowViewModel, repintar: Repintar, servicos_mapa: MapServices) -> JanelaPrincipal {
+        let inst = Instantaneo::de(&vm);
+        let faixa = vm.course_part_banner.clone();
+        let distancia = vm.distance_climb.clone();
+        JanelaPrincipal {
+            nucleo: Nucleo::new(vm, repintar),
+            inst,
+            mapa: MapViewer::new(MapViewerSettings::MAIN),
+            topologia: MapViewer::new(MapViewerSettings::TOPOLOGY),
+            descricao: VisorDescricao::default(),
+            copia_descricao: (None, None),
+            faixa,
+            distancia,
+            icones: Icones::default(),
+            servicos_mapa,
+            rects: HashMap::new(),
+            titulo_enviado: String::new(),
+            sair_confirmado: false,
+        }
+    }
+
+    /// Sends a command to the worker (the `Command` bindings).
+    pub fn comando(&self, nome: &'static str, parametro: Option<&'static str>) {
+        self.nucleo.enviar(Box::new(move |vm| {
+            if let Err(e) = vm.execute_command(nome, parametro) {
+                eprintln!("Purple Pen: {nome} failed: {e}");
+            }
+        }));
+    }
+
+    /// Draws the window; `modal` is true while a modal dialog is open.
+    pub fn desenhar(&mut self, ui: &mut Ui, modal: bool) -> Saida {
+        let ctx = ui.ctx().clone();
+        let mut acoes: Vec<Acao> = Vec::new();
+        let mut paineis_acoes: Vec<AcaoPainel> = Vec::new();
+        let adiados: RefCell<Vec<(Pane, FancyMouseEvent, f32)>> = RefCell::new(Vec::new());
+        let adiar_fn = |pane: Pane, e: &FancyMouseEvent, px: f32| adiados.borrow_mut().push((pane, *e, px));
+        let adiar: &dyn Fn(Pane, &FancyMouseEvent, f32) = &adiar_fn;
+        let mut saida = Saida::Nada;
+        let mut separador_novo: Option<i32> = None;
+        let mut zoom_novo: Option<f32> = None;
+        let mut vista_nova: Option<u8> = None;
+        let mut pedir_inatividade = false;
+        let mut popup: Option<(paineis::AcaoPainel, f32)> = None;
+        let ocultos = ctx.input(modificadores_ocultos);
+        let escuro = ui.visuals().dark_mode;
+        let cor = |chave: &str| pp_ui::tema::token_cor(escuro, chave);
+        {
+            let mut guarda = if modal { None } else { self.nucleo.tentar() };
+            if let Some(vm) = guarda.as_deref_mut() {
+                pedir_inatividade |= vm.take_idle_event_request();
+                vm.menu.show_hidden_help_menus = ocultos;
+                if vm.exit_requested {
+                    saida = Saida::Fechar;
+                }
+                if vm.reload_initial_screen_requested {
+                    vm.reload_initial_screen_requested = false;
+                    saida = Saida::EcraInicial;
+                }
+                self.inst = Instantaneo::de(vm);
+                if self.copia_descricao.0 != vm.description_viewer.description_data {
+                    self.copia_descricao.0.clone_from(&vm.description_viewer.description_data);
+                }
+                self.copia_descricao.1 = vm.description_viewer.selection;
+                self.faixa.clone_from(&vm.course_part_banner);
+                self.distancia.clone_from(&vm.distance_climb);
+            }
+            // While the worker runs a short task (the idle update after an input), the window keeps its snapshot and
+            // stays usable: what is asked is queued after the task. Only a modal dialog disables it.
+            self.inst.livre = !modal;
+            let inst = &self.inst;
+            if self.titulo_enviado != inst.titulo {
+                self.titulo_enviado = inst.titulo.clone();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Title(inst.titulo.clone()));
+            }
+
+            // Menu, toolbar and course tabs (docked at the top).
+            egui::Panel::top("pp-topo").frame(egui::Frame::new().fill(ui.visuals().panel_fill)).show(ui, |ui| {
+                let mut cx = ContextoMenus { inst, icones: &mut self.icones, ocultos, acoes: &mut acoes };
+                menus::desenhar_menu(ui, &mut cx);
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 2)).show(ui, |ui| {
+                    ui.set_height(24.0);
+                    menus::desenhar_barra(ui, &mut cx);
+                });
+                ui.painter().hline(ui.max_rect().x_range(), ui.cursor().min.y, (1.0, cor("DarkGreyBorder")));
+                ui.add_space(1.0);
+                let nomes: Vec<&str> = inst.separadores.iter().map(String::as_str).collect();
+                ui.add_enabled_ui(inst.livre, |ui| {
+                    let (novo, rects) = separadores(ui, inst.separador, &nomes);
+                    for (i, r) in rects.into_iter().enumerate() {
+                        self.rects.insert(format!("separador:{i}"), r);
+                    }
+                    separador_novo = novo;
+                });
+            });
+
+            // Status bar (docked at the bottom).
+            egui::Panel::bottom("pp-estado")
+                .exact_size(26.0)
+                .frame(egui::Frame::new().fill(cor("StatusBarBackground")).inner_margin(egui::Margin::symmetric(4, 0)))
+                .show(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        egui::Frame::new()
+                            .stroke((1.0, cor("DarkGreyBorder")))
+                            .corner_radius(2.0)
+                            .inner_margin(egui::Margin::symmetric(4, 0))
+                            .show(ui, |ui| {
+                                ui.set_min_width(120.0);
+                                ui.label(&inst.localizacao);
+                            });
+                        let mut valor = inst.zoom_deslizador;
+                        ui.add_enabled_ui(inst.livre, |ui| {
+                            if pp_ui::controlos::deslizador(ui, &mut valor, 0.0..=100.0, 140.0, 16.0).changed() {
+                                zoom_novo = Some(valor);
+                            }
+                        });
+                        ui.label(format!("Zoom: {:.0}%", inst.zoom * 100.0));
+                        ui.separator();
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.add(egui::Label::new(&inst.estado).truncate());
+                        });
+                    });
+                });
+
+            // Left column: descriptions, topology or Distance/Climb, the three buttons, the selection panel.
+            egui::Panel::left("pp-esquerda")
+                .default_size(250.0)
+                .size_range(166.0..=600.0)
+                .resizable(true)
+                .frame(egui::Frame::new())
+                .show(ui, |ui| {
+                    egui::Panel::bottom("pp-selecao")
+                        .default_size(200.0)
+                        .size_range(50.0..=600.0)
+                        .resizable(true)
+                        .frame(egui::Frame::new())
+                        .show(ui, |ui| paineis::painel_selecao(ui, &inst.selecao));
+                    egui::Panel::bottom("pp-vistas")
+                        .frame(egui::Frame::new().fill(cor("SubtleBarBackground")).inner_margin(2.0))
+                        .show(ui, |ui| {
+                            ui.add_enabled_ui(inst.livre, |ui| {
+                                // The three `ButtonRadioButton`s of class `Small`: one line, truncated as in C#.
+                                ui.columns(3, |c| {
+                                    let opcoes = [
+                                        (
+                                            inst.mostrar_descricoes,
+                                            crate::t("MainFrame_radioButtonDescriptions_Text", "Descriptions"),
+                                            true,
+                                        ),
+                                        (
+                                            inst.mostrar_topologia,
+                                            crate::t("MainFrame_radioButtonTopology_Text", "Ordering"),
+                                            inst.ativar_topologia,
+                                        ),
+                                        (
+                                            inst.mostrar_distancia,
+                                            crate::t("MainFrame_radioButtonDistanceClimb_Text", "Distance/Climb"),
+                                            true,
+                                        ),
+                                    ];
+                                    for (k, (escolhida, texto, ativa)) in opcoes.into_iter().enumerate() {
+                                        let b =
+                                            egui::Button::selectable(escolhida, egui::RichText::new(texto).size(12.0))
+                                                .truncate();
+                                        let w = c[k].available_width();
+                                        if c[k].add_enabled(ativa, b.min_size(vec2(w, 22.0))).clicked() {
+                                            vista_nova = Some(k as u8);
+                                        }
+                                    }
+                                });
+                            });
+                        });
+                    egui::CentralPanel::no_frame().show(ui, |ui| {
+                        self.rects.insert("painel-esquerdo".to_string(), ui.max_rect());
+                        if inst.mostrar_topologia {
+                            self.topologia.show_with(ui, guarda.as_deref_mut(), Some(adiar));
+                        } else if inst.mostrar_distancia {
+                            egui::Frame::new().inner_margin(4.0).show(ui, |ui| {
+                                if let Some(a) = paineis::painel_distancia(ui, &self.distancia, inst.livre) {
+                                    paineis_acoes.push(a);
+                                }
+                            });
+                        } else {
+                            let (data, sel) = (&self.copia_descricao.0, self.copia_descricao.1);
+                            if let Some(a) =
+                                self.descricao.desenhar(ui, data.as_ref(), sel, &self.servicos_mapa, inst.livre)
+                            {
+                                if matches!(a, AcaoPainel::AbrirPopup(..)) {
+                                    popup = Some((a, ctx.pixels_per_point()));
+                                } else {
+                                    paineis_acoes.push(a);
+                                }
+                            }
+                        }
+                    });
+                });
+
+            // The banner and the map.
+            egui::CentralPanel::no_frame().show(ui, |ui| {
+                if let Some(a) = paineis::faixa_partes(ui, &self.faixa, inst.livre) {
+                    paineis_acoes.push(a);
+                }
+                let r = self.mapa.show_with(ui, guarda.as_deref_mut(), Some(adiar));
+                self.rects.insert("mapa".to_string(), r.rect);
+                if r.hovered() && ui.input(|i| i.pointer.is_moving() || i.pointer.any_down()) {
+                    pedir_inatividade = true;
+                }
+            });
+
+            // The popup of the description is built with the view model, in this frame.
+            if let (Some((AcaoPainel::AbrirPopup(hit, onde), ppp)), Some(vm), Some(renderer)) =
+                (popup.take(), guarda.as_deref_mut(), self.descricao.renderer().cloned())
+                && let Some(p) = paineis::construir_popup(&mut vm.description_viewer, &hit, &renderer, ppp)
+            {
+                self.descricao.abrir_popup(p, onde);
+            }
+
+            // The arrow keys scroll the map (`MainWindow_KeyDown`).
+            if inst.livre && !ctx.egui_wants_keyboard_input() {
+                let setas = ctx.input(|i| {
+                    if !i.modifiers.is_none() {
+                        return (0, 0);
+                    }
+                    let h = i.key_pressed(egui::Key::ArrowRight) as i32 - i.key_pressed(egui::Key::ArrowLeft) as i32;
+                    let v = i.key_pressed(egui::Key::ArrowDown) as i32 - i.key_pressed(egui::Key::ArrowUp) as i32;
+                    (h, v)
+                });
+                if setas != (0, 0) {
+                    self.mapa.scroll_by_small_increments(setas.0, setas.1);
+                }
+            }
+            if guarda.is_some() && ctx.input(|i| !i.events.is_empty()) {
+                pedir_inatividade = true;
+            }
+        }
+        menus::teclas(&ctx, &self.inst, &mut acoes);
+        self.enviar(acoes, paineis_acoes, adiados.into_inner(), separador_novo, zoom_novo, vista_nova);
+        if pedir_inatividade {
+            self.nucleo.pedir_inatividade();
+        }
+        saida
+    }
+
+    /// Sends what the user asked for to the worker, in order: the mouse events first (they happened first).
+    fn enviar(
+        &self,
+        acoes: Vec<Acao>,
+        paineis_acoes: Vec<AcaoPainel>,
+        adiados: Vec<(Pane, FancyMouseEvent, f32)>,
+        separador: Option<i32>,
+        zoom: Option<f32>,
+        vista: Option<u8>,
+    ) {
+        if !adiados.is_empty() {
+            self.nucleo.enviar(Box::new(move |vm| {
+                for (pane, e, px) in adiados {
+                    route_fancy_event(vm, pane, &e, px);
+                }
+            }));
+        }
+        if let Some(i) = separador {
+            self.nucleo.enviar(Box::new(move |vm| {
+                let _ = vm.set_selected_tab_index(i);
+            }));
+        }
+        if let Some(z) = zoom {
+            self.nucleo.enviar(Box::new(move |vm| vm.set_zoom_slider_value(z)));
+        }
+        if let Some(v) = vista {
+            self.nucleo.enviar(Box::new(move |vm| {
+                let _ = match v {
+                    0 => vm.set_show_descriptions(true),
+                    1 => vm.set_show_topology(true),
+                    _ => vm.set_show_distance_climb(true),
+                };
+            }));
+        }
+        for a in paineis_acoes {
+            self.nucleo.enviar(Box::new(move |vm| executar_painel(vm, a)));
+        }
+        for Acao::Comando(nome, parametro) in acoes {
+            self.comando(nome, parametro);
+        }
+    }
+}
+
+/// Runs an action of a panel with the view model (on the worker).
+pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
+    let Some(shared) = vm.controller().cloned() else { return };
+    let r = match a {
+        AcaoPainel::SelecionarLinha(l) => vm.description_viewer.select_line(&mut lock_controller(&shared), Some(l)),
+        AcaoPainel::MudarDescricao(d) => vm.description_viewer.description_change(&mut lock_controller(&shared), &d),
+        AcaoPainel::AbrirPopup(..) => Ok(()),
+        AcaoPainel::Variacao(v) => vm.course_part_banner.set_current_variation(&mut lock_controller(&shared), v),
+        AcaoPainel::Parte(i) => vm.course_part_banner.set_selected_part_index(&mut lock_controller(&shared), i),
+        AcaoPainel::PropriedadesParte => {
+            let dialogos = vm.services().dialog_service.clone();
+            // The dialog is shown with the lock held for its reads and change, as the view model asks.
+            let mut c = lock_controller(&shared);
+            vm.course_part_banner.properties_button_clicked(&mut c, dialogos.as_ref())
+        }
+        AcaoPainel::Perna(p) => vm.distance_climb.set_selected_leg(&mut lock_controller(&shared), p),
+        AcaoPainel::AplicarSubida => vm.distance_climb.apply_climb_to_course(&mut lock_controller(&shared)),
+        AcaoPainel::DesenharRota => vm.distance_climb.draw_route(&mut lock_controller(&shared)),
+        AcaoPainel::GravarRota => {
+            vm.distance_climb.save_route(&mut lock_controller(&shared));
+            Ok(())
+        }
+        AcaoPainel::Terreno => vm.execute_command("TerrainSettingsCommand", None).map(|_| ()),
+    };
+    if let Err(e) = r {
+        eprintln!("Purple Pen: {e}");
+    }
+}
+
+/// The course tabs (`TabStrip` with the `LineTabStrip` theme): the tab chosen, if another, and the rectangles.
+fn separadores(ui: &mut Ui, escolhido: i32, nomes: &[&str]) -> (Option<i32>, Vec<Rect>) {
+    use pp_ui::controlos::{Estado, pintar_separador};
+    use pp_ui::tema::{Cores, fonte_media, metricas, tipografia};
+    let c = Cores::do_ui(ui);
+    let (area, resp) =
+        ui.allocate_exact_size(vec2(ui.available_width(), metricas::ALTURA_CONTROLO + 4.0), Sense::hover());
+    let p = ui.painter().clone();
+    p.rect_filled(area, 0.0, c.tab_strip_bg);
+    p.rect_filled(
+        Rect::from_min_max(pos2(area.min.x, area.max.y - metricas::SEPARADOR_LINHA), area.max),
+        0.0,
+        c.tab_separator,
+    );
+    let mut x = area.min.x + 2.0;
+    let mut novo = None;
+    let mut rects = Vec::new();
+    for (i, nome) in nomes.iter().enumerate() {
+        let g = p.layout_no_wrap((*nome).to_string(), fonte_media(tipografia::COMPACTO), c.text);
+        let rect = Rect::from_min_size(
+            pos2(x, area.min.y),
+            vec2(g.size().x + 2.0 * metricas::SEPARADOR_PREENCHIMENTO.0, area.height()),
+        );
+        let r = ui.interact(rect, resp.id.with(i), Sense::click());
+        if r.clicked() && escolhido != i as i32 {
+            novo = Some(i as i32);
+        }
+        pintar_separador(&p, rect, nome, escolhido == i as i32, Estado::de(&r), c);
+        rects.push(rect);
+        x = rect.max.x;
+    }
+    (novo, rects)
+}
+
+/// A point of the map in screen coordinates (tests): the map rectangle and the transform of the viewer.
+pub fn ponto_no_ecra(janela: &JanelaPrincipal, x: f32, y: f32) -> Option<Pos2> {
+    let r = janela.rects.get("mapa")?;
+    let p = janela.mapa.pan_zoom.world_to_pixel(pp_ui::map_viewer::geom::PointD::new(f64::from(x), f64::from(y)));
+    Some(r.min + vec2(p.x as f32, p.y as f32))
+}
+
+/// The color of a token of the theme.
+pub fn cor_tema(ui: &Ui, chave: &str) -> Color32 {
+    pp_ui::tema::token_cor(ui.visuals().dark_mode, chave)
+}

@@ -1,0 +1,164 @@
+//! The handling of the errors of the program (`CrashHandler.cs`, batch 5.7-2a): a panic of a task of the worker thread
+//! ([`crate::nucleo`]) is caught, the command it left half done is rolled back, and the `CrashDialog` of batch 5.5f
+//! asks the user what to do, as the dispatcher handler of C# does (`OnDispatcherUnhandledException`, `HandleCrash`).
+//!
+//! - [`instalar_gancho`] installs the panic hook once (`InstallProcessHandlers`). Inside [`apanhar`] the hook keeps the
+//!   text of the panic (message, place and backtrace, the `ToString()` of the exception) for the thread that caught
+//!   it, and writes one line to the error output; elsewhere it calls the hook that was there before.
+//! - [`Falhas::tratar`] runs on the worker, with the main window view model held: it releases the controller from the
+//!   panic (`clear_poison`), rolls back the command in progress (`RollBackIncompleteCommand`) and shows the dialog
+//!   through the dialog service, which waits for the answer as the nested frame of C# does (`ShowCrashDialogBlocking`).
+//!   The same failure within 10 s of the dismissal of its dialog is ignored, and after 10 dialogs the failures are
+//!   only written to `PurplePen-crash.log` in the temporary folder (`repeatSuppressionWindow`,
+//!   `maxDialogsPerSession`, `LogWithoutDialog`).
+//!
+//! Not ported: the recovery snapshot (`RecoveryManager.SaveSnapshot`) and the error report (`StatisticsReporter`).
+//! "Restart" therefore closes the program by the path of `ExitCommand`, which asks whether to save the changes; the
+//! program is not started again.
+
+use pp_app_core::dialogs::{CrashDialogResult, CrashDialogViewModel};
+use pp_app_core::lock_controller;
+use pp_app_core::main_window::MainWindowViewModel;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::io::Write;
+use std::panic::{AssertUnwindSafe, PanicHookInfo};
+use std::sync::Once;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// `maxDialogsPerSession`.
+pub const MAXIMO_DIALOGOS: usize = 10;
+
+/// `repeatSuppressionWindow`.
+pub const JANELA_REPETICAO: Duration = Duration::from_secs(10);
+
+/// A caught panic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Falha {
+    /// The message of the panic.
+    pub mensagem: String,
+    /// The place of the panic (`file:line:column`), when known.
+    pub local: String,
+    /// The text shown by "View Error Details...": the message, the place and the backtrace.
+    pub texto: String,
+}
+
+impl Falha {
+    /// The signature of the failure (`BuildSignature`): the message and the place, without the backtrace.
+    pub fn assinatura(&self) -> String {
+        format!("{}|{}", self.mensagem, self.local)
+    }
+
+    fn de_carga(carga: &(dyn std::any::Any + Send)) -> Falha {
+        let mensagem = carga
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| carga.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "Unknown error".to_string());
+        Falha { texto: mensagem.clone(), mensagem, local: String::new() }
+    }
+}
+
+thread_local! {
+    /// The current thread is inside [`apanhar`].
+    static A_APANHAR: Cell<bool> = const { Cell::new(false) };
+    /// The last panic of this thread inside [`apanhar`], kept by the hook.
+    static ULTIMA: RefCell<Option<Falha>> = const { RefCell::new(None) };
+}
+
+static GANCHO: Once = Once::new();
+
+/// Installs the panic hook of the program, once (`InstallProcessHandlers`); see the module.
+pub fn instalar_gancho() {
+    GANCHO.call_once(|| {
+        let anterior = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if A_APANHAR.with(Cell::get) {
+                let falha = falha_do_gancho(info);
+                eprintln!("Purple Pen: error caught: {} ({})", falha.mensagem, falha.local);
+                ULTIMA.with(|u| *u.borrow_mut() = Some(falha));
+            } else {
+                anterior(info);
+            }
+        }));
+    });
+}
+
+fn falha_do_gancho(info: &PanicHookInfo<'_>) -> Falha {
+    let mensagem = info.payload_as_str().unwrap_or("Unknown error").to_string();
+    let local = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_default();
+    let pilha = std::backtrace::Backtrace::force_capture();
+    let texto = format!("{mensagem}\n   at {local}\n\n{pilha}");
+    Falha { mensagem, local, texto }
+}
+
+/// Runs `f` and catches a panic, which the hook does not report as an uncaught one (see the module). The caller must
+/// bring back to a usable state what `f` was changing (the worker does it with [`Falhas::tratar`]).
+pub fn apanhar<R>(f: impl FnOnce() -> R) -> Result<R, Falha> {
+    instalar_gancho();
+    let antes = A_APANHAR.with(|a| a.replace(true));
+    ULTIMA.with(|u| u.borrow_mut().take());
+    let resultado = std::panic::catch_unwind(AssertUnwindSafe(f));
+    A_APANHAR.with(|a| a.set(antes));
+    resultado.map_err(|carga| ULTIMA.with(|u| u.borrow_mut().take()).unwrap_or_else(|| Falha::de_carga(&*carga)))
+}
+
+/// Writes a failure in `PurplePen-crash.log` in the temporary folder (`LogWithoutDialog`); never fails.
+pub fn registar(falha: &Falha) {
+    let segundos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let caminho = std::env::temp_dir().join("PurplePen-crash.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(caminho) {
+        let _ = writeln!(f, "{segundos} (seconds since 1970)\n{}\n", falha.texto);
+    }
+}
+
+/// Releases the controller after a panic of a task that held it: it is no longer poisoned, and the command that the
+/// task left half done is undone (`RollBackIncompleteCommand`), so that the next commands can run.
+pub fn libertar(vm: &MainWindowViewModel) {
+    if let Some(shared) = vm.controller().cloned() {
+        shared.clear_poison();
+        let mut c = lock_controller(&shared);
+        if c.undo_mgr().command_in_progress() {
+            let _ = c.event_db_mut().rollback();
+        }
+    }
+}
+
+/// What the worker remembers of the failures of one main window (the state of `CrashHandler`).
+#[derive(Default)]
+pub struct Falhas {
+    dialogos: usize,
+    fechados: HashMap<String, Instant>,
+    /// The handling of a failure panicked (`crashHandlerFailed`): the next ones are only written to the log.
+    pub desistiu: bool,
+}
+
+impl Falhas {
+    /// Handles a panic of a task of the worker (`HandleCrash` with `canContinue`): see the module. Runs on the worker
+    /// with the view model held, the controller free.
+    pub fn tratar(&mut self, vm: &mut MainWindowViewModel, falha: &Falha) {
+        libertar(vm);
+        let assinatura = falha.assinatura();
+        if self.fechados.get(&assinatura).is_some_and(|t| t.elapsed() < JANELA_REPETICAO) {
+            return;
+        }
+        let servico = vm.services().dialog_service.clone();
+        let Some(servico) = servico.filter(|_| self.dialogos < MAXIMO_DIALOGOS) else {
+            registar(falha);
+            self.fechados.insert(assinatura, Instant::now());
+            return;
+        };
+        self.dialogos += 1;
+        let mut dialogo = CrashDialogViewModel::new(&falha.texto, true, false);
+        servico.show_dialog(&mut dialogo);
+        self.fechados.insert(assinatura, Instant::now());
+        if dialogo.result == CrashDialogResult::Restart {
+            // "Restart" without the recovery snapshot: `ExitCommand`, which asks whether to save, then closes.
+            if vm.controller().is_some() {
+                vm.exit();
+            } else {
+                vm.exit_requested = true;
+            }
+        }
+    }
+}
