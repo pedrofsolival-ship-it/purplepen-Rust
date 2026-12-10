@@ -16,8 +16,8 @@
 //!   [`crate::pdf_map_file::PdfMapFileConverter`] (`PdfMapFile` with the PDFium converter of `pp-pdf`, batch 4.4);
 //!   without one, or when the conversion fails, a PDF map leaves the display without a map, as the C# does when the
 //!   conversion fails.
-//! - **Coordinate mapper** (`CoordinateMapper` of `GpxFile.cs`, GPX export): not ported; [`MapDisplay::map`] gives
-//!   the map it needs.
+//! - **Coordinate mapper** (`CoordinateMapper` of `GpxFile.cs`): it is [`crate::gpx_file::CoordinateMapper`], made
+//!   from the display by [`crate::gpx_file::CoordinateMapper::of_map_display`].
 //! - The `Changed` event is a list of callbacks ([`MapDisplay::on_changed`]); the view cache is UI (not ported).
 
 use crate::color::{CmykColor, DefaultColorConverter};

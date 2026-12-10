@@ -97,6 +97,7 @@ pub mod export_bitmap;
 pub mod export_driver;
 pub mod export_kml;
 pub mod export_route_gadget;
+pub mod export_xml;
 pub mod geometry;
 pub mod gpx_file;
 pub mod graphics_target;

@@ -87,7 +87,6 @@ Se a pasta de compilação não for `target`, indique-a com `/DExeDir=<pasta do 
 
 ## Limitações conhecidas
 
-- Exportação IOF XML (versão 2) por portar.
 - Reinício e recuperação depois de uma falha do programa (existentes no C#) por portar.
 - Impressão: cada página é rasterizada inteira em memória (achado M12 da revisão G5).
 - Linux e macOS: guiões preparados, nunca compilados nem testados.

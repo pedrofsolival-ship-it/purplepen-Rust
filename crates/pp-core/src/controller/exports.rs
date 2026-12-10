@@ -36,9 +36,8 @@
 //! controller does around it (the output directory, the message boxes of `HandleExceptions`, printing through
 //! the platform).
 //!
-//! Deviations: the IOF XML exports (`ExportXml`, the XML part of `ExportRouteGadget` and of
-//! `ExportRelayVariationsReport`) are batch 2B and report an error naming it; the PDF operations need the PDF
-//! writer of the services (`Services.PdfWriter`) and report an error without it.
+//! Deviations: the PDF operations need the PDF writer of the services (`Services.PdfWriter`) and report an error
+//! without it.
 
 use super::{Controller, ControllerError, ControllerResult, VariationExportFileType, command_name_text};
 use crate::bitmap_creation::BitmapCreationSettings;
@@ -51,7 +50,8 @@ use crate::event_db::variation::VariationReportData;
 use crate::event_db::{PunchcardFormat, RelaySettings};
 use crate::export_driver::ExportError;
 use crate::export_kml::ExportKmlSettings;
-use crate::export_route_gadget::{EXPORT_XML_NOT_PORTED, ExportRouteGadget};
+use crate::export_route_gadget::ExportRouteGadget;
+use crate::export_xml::{self, ExportXml, Version};
 use crate::geometry::RectangleF;
 use crate::gpx_file::GpxCreationSettings;
 use crate::map_display::ColorModel;
@@ -113,14 +113,15 @@ impl Controller {
         self.report_export(result)
     }
 
-    /// Exports an IOF XML file (`ExportXml`). Not ported yet (batch 2B): the message box says so. A version other
-    /// than 2 or 3 is an error, as in C#.
-    pub fn export_xml(&mut self, filename: &str, _map_bounds: RectangleF, version: i32) -> ControllerResult<bool> {
-        if version != 2 && version != 3 {
+    /// Exports an IOF XML file of version 2 or 3 (`ExportXml`), with the coordinates of the map when it has real world
+    /// coordinates. A version other than 2 or 3 is an error, as in C#.
+    pub fn export_xml(&mut self, filename: &str, map_bounds: RectangleF, version: i32) -> ControllerResult<bool> {
+        let Some(version) = Version::from_number(version) else {
             return Err(ControllerError("Bad version".to_string()));
-        }
-        self.handle_error(&EXPORT_XML_NOT_PORTED, misc_text::CANNOT_CREATE_FILE(), &[filename]);
-        Ok(false)
+        };
+        let mapper = crate::gpx_file::CoordinateMapper::of_map_display(self.doc.map_display()).ok().flatten();
+        let result = ExportXml::new(self.doc.event_db(), map_bounds, mapper.as_ref()).write_xml(filename, version);
+        Ok(self.handle_exceptions(result, misc_text::CANNOT_CREATE_FILE(), &[filename]))
     }
 
     /// Exports the files of RouteGadget: the XML file and the GIF of the map (`ExportRouteGadget`).
@@ -521,8 +522,7 @@ impl Controller {
         Ok(query_event::create_output_file_name(self.event_db(), Some(&designator), Some(""), Some("_Relay"), ".xml")?)
     }
 
-    /// Exports the relay variations as CSV or IOF XML (`ExportRelayVariationsReport`). The XML export is batch 2B
-    /// and reports an error naming it.
+    /// Exports the relay variations as CSV or IOF XML 3.0 (`ExportRelayVariationsReport`).
     pub fn export_relay_variations_report(
         &mut self,
         relay_settings: &RelaySettings,
@@ -531,10 +531,12 @@ impl Controller {
     ) -> bool {
         let result = self.get_variation_report_data(relay_settings).and_then(|data| match export_file_type {
             VariationExportFileType::Csv => Ok(CsvWriter::new().write_csv(export_file_name, &data.relay_variations)?),
-            VariationExportFileType::Xml => Err(ControllerError(
-                "The IOF XML export of relay variations (ExportRelayVariations3) is not ported yet (batch 2B)."
-                    .to_string(),
-            )),
+            VariationExportFileType::Xml => {
+                let course_id = self.selection()?.active_course_designator.course_id();
+                let db = self.event_db();
+                export_xml::write_relay_variations_xml(export_file_name, &data.relay_variations, db, course_id)
+                    .map_err(|e| ControllerError(e.message().to_string()))
+            }
         });
         self.handle_exceptions(result, misc_text::CANNOT_CREATE_FILE(), &[export_file_name])
     }
