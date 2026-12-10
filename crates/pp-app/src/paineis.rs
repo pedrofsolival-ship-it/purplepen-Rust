@@ -49,6 +49,12 @@ pub enum AcaoPainel {
     GravarRota,
     /// "Terrain model..." (`TerrainSettingsCommand`).
     Terreno,
+    /// The delete button of a route option (index of the route in the leg).
+    ApagarRota(usize),
+    /// A climb entered by hand for a route option (`None`: the box was emptied).
+    MudarSubidaRota(usize, Option<f64>),
+    /// "Use computed" of a route option whose climb was entered by hand.
+    UsarSubidaCalculada(usize),
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -341,24 +347,111 @@ pub fn painel_distancia(ui: &mut Ui, d: &DistanceClimbViewModel, livre: bool) ->
             } else if d.routes.is_empty() {
                 texto(ui, crate::t("DistanceClimb_NoRoutesHint", "No route options yet. Use Draw route."));
             } else {
-                grelha("pp-rotas").striped(true).show(ui, |ui| {
-                    for r in &d.routes {
-                        if r.is_best {
-                            ui.label(format!("{} \u{2605}", r.number()))
-                                .on_hover_text(crate::t("DistanceClimb_BestRouteToolTip", "Best route (the shortest)"));
-                        } else {
-                            ui.label(r.number().to_string());
-                        }
+                for r in &d.routes {
+                    // One grid per route, with the columns of the legs, then a line of marks and buttons.
+                    grelha(&format!("pp-rota-{}", r.route_index)).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (quadrado, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+                            ui.painter().rect_filled(quadrado, 1.0, cor_hex(&r.color));
+                            if r.is_best {
+                                ui.label(format!("{} \u{2605}", r.number())).on_hover_text(crate::t(
+                                    "DistanceClimb_BestRouteToolTip",
+                                    "Best route (the shortest)",
+                                ));
+                            } else {
+                                ui.label(r.number().to_string());
+                            }
+                        });
                         ui.label(&r.distance_text);
-                        ui.label(r.climb.map(|c| format!("{c:.0} m")).unwrap_or_default())
-                            .on_hover_text(crate::t("DistanceClimb_ClimbToolTip", "Climb along this route, in meters"));
+                        if let Some(valor) = caixa_subida(ui, r, coluna) {
+                            acao = Some(AcaoPainel::MudarSubidaRota(r.route_index, valor));
+                        }
                         ui.end_row();
-                    }
-                });
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        if r.is_manual {
+                            texto(ui, crate::t("DistanceClimb_ManualMark", "entered by hand"));
+                        } else if r.is_computed {
+                            texto(ui, crate::t("DistanceClimb_AutoMark", "computed"));
+                        }
+                        if !r.uncertainty_text.is_empty() {
+                            texto(ui, &r.uncertainty_text);
+                        }
+                        if r.is_manual
+                            && ui
+                                .button(crate::t("DistanceClimb_ResetAutoButton", "Use computed"))
+                                .on_hover_text(crate::t(
+                                    "DistanceClimb_ResetAutoToolTip",
+                                    "Replace the climb entered by hand with the computed one",
+                                ))
+                                .clicked()
+                        {
+                            acao = Some(AcaoPainel::UsarSubidaCalculada(r.route_index));
+                        }
+                        if ui
+                            .button(LIXO)
+                            .on_hover_text(crate::t("DistanceClimb_DeleteRouteToolTip", "Delete this route option"))
+                            .clicked()
+                        {
+                            acao = Some(AcaoPainel::ApagarRota(r.route_index));
+                        }
+                    });
+                    ui.separator();
+                }
             }
         });
     });
     acao
+}
+
+/// The glyph of the delete button.
+const LIXO: &str = "\u{1F5D1}";
+
+/// The editable climb of a route: the value being typed is kept in the memory of egui while the box has the focus,
+/// and given when the focus leaves it (Enter, Tab or a click elsewhere; Esc goes back to the value of the route).
+/// `Some(value)` when a new valid climb was entered.
+fn caixa_subida(
+    ui: &mut Ui,
+    r: &pp_app_core::distance_climb::DistanceClimbRouteRow,
+    largura: f32,
+) -> Option<Option<f64>> {
+    let id = egui::Id::unique(("pp-subida", r.route_index));
+    let atual = r.climb.map(|c| format!("{c:.0}")).unwrap_or_default();
+    let mut s = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| atual.clone());
+    let resp = ui
+        .add(egui::TextEdit::singleline(&mut s).desired_width((largura - 8.0).max(20.0)))
+        .on_hover_text(crate::t("DistanceClimb_ClimbToolTip", "Climb along this route, in meters"));
+    if resp.has_focus() {
+        ui.data_mut(|m| m.insert_temp(id, s));
+        return None;
+    }
+    ui.data_mut(|m| m.remove::<String>(id));
+    if !resp.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Escape)) || s.trim() == atual {
+        return None;
+    }
+    analisar_subida(&s).filter(|v| *v != r.climb)
+}
+
+/// A climb typed by hand: empty is no climb, a comma is a decimal point, an "m" at the end is allowed. `None` when the
+/// text is not a climb (negative or not a number).
+fn analisar_subida(texto: &str) -> Option<Option<f64>> {
+    let t = texto.trim();
+    let t = t.strip_suffix('m').unwrap_or(t).trim();
+    if t.is_empty() {
+        return Some(None);
+    }
+    let v: f64 = t.replace(',', ".").parse().ok()?;
+    (v.is_finite() && v >= 0.0).then_some(Some(v))
+}
+
+/// A color "#RRGGBB" (grey when it is not one).
+fn cor_hex(texto: &str) -> egui::Color32 {
+    let h = texto.trim_start_matches('#');
+    let canal = |k: usize| h.get(k..k + 2).and_then(|c| u8::from_str_radix(c, 16).ok());
+    match (h.len(), canal(0), canal(2), canal(4)) {
+        (6, Some(r), Some(g), Some(b)) => egui::Color32::from_rgb(r, g, b),
+        _ => egui::Color32::GRAY,
+    }
 }
 
 /// A text that wraps within the width available.
@@ -718,6 +811,12 @@ mod testes {
                 r.is_best = k == 0;
                 r.distance_text = "410 m".to_string();
                 r.climb = Some(20.0);
+                // The second route has a climb entered by hand, the first one a computed climb.
+                r.is_manual = k == 1;
+                r.is_computed = k == 0;
+                if k == 0 {
+                    r.uncertainty_text = "± 3 m".to_string();
+                }
                 r
             })
             .collect();
@@ -740,17 +839,46 @@ mod testes {
 
     /// The texts drawn by the panel in a screen of the given width, with their rectangles.
     fn textos(largura: f32, d: &DistanceClimbViewModel) -> Vec<(String, Rect)> {
+        correr(&egui::Context::default(), largura, d, Vec::new()).0
+    }
+
+    /// Clicks the first text equal to `alvo` and gives the action of the panel.
+    fn clicar(largura: f32, d: &DistanceClimbViewModel, alvo: &str) -> Option<AcaoPainel> {
         let ctx = egui::Context::default();
-        let entrada = egui::RawInput {
+        let (textos, _) = correr(&ctx, largura, d, Vec::new());
+        let ponto = textos.iter().find(|(t, _)| t == alvo).map(|(_, r)| r.center()).unwrap_or_else(|| panic!("{alvo}"));
+        let botao = |pressed| egui::Event::PointerButton {
+            pos: ponto,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        correr(&ctx, largura, d, vec![egui::Event::PointerMoved(ponto), botao(true)]);
+        correr(&ctx, largura, d, vec![botao(false)]).1
+    }
+
+    /// Runs the panel four passes (the grids measure their columns in the first ones), the events in the first one.
+    /// Gives the texts drawn in the last pass and the last action.
+    fn correr(
+        ctx: &egui::Context,
+        largura: f32,
+        d: &DistanceClimbViewModel,
+        eventos: Vec<egui::Event>,
+    ) -> (Vec<(String, Rect)>, Option<AcaoPainel>) {
+        let mut entrada = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(largura, 3000.0))),
+            events: eventos,
             ..Default::default()
         };
         let mut saida = None;
-        // The grids measure their columns in the first passes.
+        let mut acao = None;
         for _ in 0..4 {
             let mut s = ctx.run_ui(entrada.clone(), |ui| {
-                painel_distancia(ui, d, true);
+                if let Some(a) = painel_distancia(ui, d, true) {
+                    acao = Some(a);
+                }
             });
+            entrada.events.clear();
             // No renderer takes the textures of the fonts.
             s.textures_delta.clear();
             saida = Some(s);
@@ -766,7 +894,73 @@ mod testes {
         for forma in saida.map(|s| s.shapes).unwrap_or_default() {
             juntar(&forma.shape, &mut textos);
         }
-        textos
+        (textos, acao)
+    }
+
+    /// The marks and buttons of the routes are drawn; the reset button only for the climb entered by hand.
+    #[test]
+    fn as_rotas_mostram_marcas_e_botoes() {
+        let d = modelo();
+        let textos = textos(250.0, &d);
+        let conta = |alvo: &str| textos.iter().filter(|(t, _)| t == alvo).count();
+        assert_eq!(conta("computed"), 1);
+        assert_eq!(conta("entered by hand"), 1);
+        assert_eq!(conta("± 3 m"), 1);
+        assert_eq!(conta("Use computed"), 1);
+        assert_eq!(conta(LIXO), 2);
+    }
+
+    /// The buttons of the routes give their actions.
+    #[test]
+    fn os_botoes_das_rotas_dao_as_acoes() {
+        let d = modelo();
+        assert!(matches!(clicar(250.0, &d, "Use computed"), Some(AcaoPainel::UsarSubidaCalculada(1))));
+        assert!(matches!(clicar(250.0, &d, LIXO), Some(AcaoPainel::ApagarRota(0))));
+    }
+
+    /// A climb typed in the box of a route is given when Enter is pressed.
+    #[test]
+    fn a_subida_escrita_na_caixa_e_dada_com_enter() {
+        let d = modelo();
+        let ctx = egui::Context::default();
+        let (textos, _) = correr(&ctx, 250.0, &d, Vec::new());
+        let ponto = textos.iter().find(|(t, _)| t == "20").map(|(_, r)| r.center()).unwrap_or_else(|| panic!("20"));
+        let botao = |pressed| egui::Event::PointerButton {
+            pos: ponto,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let tecla = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        correr(&ctx, 250.0, &d, vec![egui::Event::PointerMoved(ponto), botao(true)]);
+        correr(&ctx, 250.0, &d, vec![botao(false)]);
+        let teclas = vec![tecla(egui::Key::End), tecla(egui::Key::Backspace), tecla(egui::Key::Backspace)];
+        assert!(correr(&ctx, 250.0, &d, teclas).1.is_none());
+        assert!(correr(&ctx, 250.0, &d, vec![egui::Event::Text("35,5".into())]).1.is_none());
+        let acao = correr(&ctx, 250.0, &d, vec![tecla(egui::Key::Enter)]).1;
+        assert!(matches!(acao, Some(AcaoPainel::MudarSubidaRota(0, Some(v))) if v == 35.5));
+    }
+
+    #[test]
+    fn a_subida_escrita_a_mao_e_analisada() {
+        assert_eq!(analisar_subida("12"), Some(Some(12.0)));
+        assert_eq!(analisar_subida(" 12,5 m "), Some(Some(12.5)));
+        assert_eq!(analisar_subida("7.5m"), Some(Some(7.5)));
+        assert_eq!(analisar_subida(""), Some(None));
+        assert_eq!(analisar_subida("abc"), None);
+        assert_eq!(analisar_subida("-3"), None);
+    }
+
+    #[test]
+    fn as_cores_das_rotas_sao_lidas() {
+        assert_eq!(cor_hex("#FF8C00"), egui::Color32::from_rgb(0xFF, 0x8C, 0x00));
+        assert_eq!(cor_hex("xyz"), egui::Color32::GRAY);
     }
 
     /// In a narrow panel every text stays inside it (the long ones wrap).

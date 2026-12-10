@@ -387,6 +387,9 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
             Ok(())
         }
         AcaoPainel::Terreno => vm.execute_command("TerrainSettingsCommand", None).map(|_| ()),
+        AcaoPainel::ApagarRota(k) => vm.distance_climb.delete_route(&mut lock_controller(&shared), k),
+        AcaoPainel::MudarSubidaRota(k, v) => vm.distance_climb.set_route_climb(&mut lock_controller(&shared), k, v),
+        AcaoPainel::UsarSubidaCalculada(k) => vm.distance_climb.reset_climb(&mut lock_controller(&shared), k),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");
