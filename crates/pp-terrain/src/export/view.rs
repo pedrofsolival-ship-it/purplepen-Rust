@@ -65,52 +65,12 @@ pub const MAX_OUTER_EDGE_MM: f64 = 5.0;
 /// The Delaunay triangulation covers the convex hull of its points. Where the outline of the contours is concave, at
 /// the edges of the map, the hull is filled by long thin triangles that join contours far apart, often several
 /// intervals apart and across the contours between them: their heights make bumps and hollows on slopes that only go
-/// one way, and steps along the skyline. They are peeled from the outside, as a concave hull is: a triangle on the
-/// outer edge is left out when its outer edge is its longest edge and is longer than `max_edge_mm`; the triangles
-/// behind it are then on the outer edge and are looked at in turn. The climb measurement still uses the whole TIN, as
+/// one way, and steps along the skyline. They are peeled from the outside with [`crate::outline::peel`]. The climb measurement still uses the whole TIN, as
 /// the C# program does.
 pub fn trim_outer_triangles(tin: &crate::surface::Tin, max_edge_mm: f64) -> Vec<bool> {
-    use std::collections::HashMap;
-    let triangles = tin.triangles();
-    let vertex = |t: &[f64; 9], k: usize| (t[3 * k].to_bits(), t[3 * k + 1].to_bits());
-    let edge_key = |t: &[f64; 9], k: usize| {
-        let (a, b) = (vertex(t, k), vertex(t, (k + 1) % 3));
-        if a <= b { (a, b) } else { (b, a) }
-    };
-    let length = |t: &[f64; 9], k: usize| {
-        let j = (k + 1) % 3;
-        (t[3 * j] - t[3 * k]).hypot(t[3 * j + 1] - t[3 * k + 1])
-    };
-    // The triangles on each edge (one or two).
-    let mut edges: HashMap<_, Vec<usize>> = HashMap::with_capacity(triangles.len() * 2);
-    for (i, t) in triangles.iter().enumerate() {
-        for k in 0..3 {
-            edges.entry(edge_key(t, k)).or_default().push(i);
-        }
-    }
-    let mut removed = vec![false; triangles.len()];
-    let is_outer = |removed: &[bool], i: usize, k: usize| -> bool {
-        edges.get(&edge_key(&triangles[i], k)).is_none_or(|on| on.iter().filter(|&&j| !removed[j]).count() <= 1)
-    };
-    let mut queue: Vec<usize> =
-        (0..triangles.len()).filter(|&i| (0..3).any(|k| is_outer(&removed, i, k))).collect();
-    while let Some(i) = queue.pop() {
-        if removed[i] {
-            continue;
-        }
-        let t = &triangles[i];
-        let longest = (0..3).max_by(|&a, &b| length(t, a).total_cmp(&length(t, b))).unwrap_or(0);
-        if !(length(t, longest) > max_edge_mm && is_outer(&removed, i, longest)) {
-            continue;
-        }
-        removed[i] = true;
-        for k in 0..3 {
-            if let Some(on) = edges.get(&edge_key(t, k)) {
-                queue.extend(on.iter().copied().filter(|&j| !removed[j]));
-            }
-        }
-    }
-    removed
+    let triangles: Vec<crate::outline::Triangle> =
+        tin.triangles().iter().map(|t| [[t[0], t[1]], [t[3], t[4]], [t[6], t[7]]]).collect();
+    crate::outline::peel(&triangles, max_edge_mm)
 }
 
 /// The height of the surface at a map point (mm, Y up) for the viewer, in contour intervals; NaN where there is none.

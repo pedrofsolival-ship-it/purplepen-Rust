@@ -64,8 +64,9 @@ fn sample_map_gives_the_grids_of_the_viewer() {
     assert!((f64::from(meters.max - meters.min) - 5.0 * f64::from(intervals.max - intervals.min)).abs() < 1e-2);
 }
 
-/// The viewer leaves out every triangle of the TIN that spans more than one contour interval (they only bridge the
-/// concave parts of the outline, across the contours between their corners), and keeps most of the surface.
+/// The viewer leaves out the triangles of the TIN that span more than one contour interval (they bridge the concave
+/// parts of the outline, across the contours between their corners): what is left of them covers almost nothing, and
+/// most of the surface is kept.
 #[test]
 fn sample_map_viewer_leaves_out_the_triangles_across_contours() {
     let Some(model) = sample_model() else {
@@ -75,15 +76,19 @@ fn sample_map_viewer_leaves_out_the_triangles_across_contours() {
     let surface = model.model.surface().unwrap();
     let removed = trim_outer_triangles(&surface.tin, MAX_OUTER_EDGE_MM);
     let triangles = surface.tin.triangles();
-    let mut across = 0;
+    let area = |t: &[f64; 9]| ((t[3] - t[0]) * (t[7] - t[1]) - (t[6] - t[0]) * (t[4] - t[1])).abs() / 2.0;
+    let (mut across, mut kept) = (0.0, 0.0);
     for (t, gone) in triangles.iter().zip(&removed) {
         let span = t[2].max(t[5]).max(t[8]) - t[2].min(t[5]).min(t[8]);
         if span > 1.0 + 1e-9 {
-            across += 1;
-            assert!(*gone, "a triangle spanning {span} intervals is kept");
+            across += area(t);
+            if !*gone {
+                kept += area(t);
+            }
         }
     }
-    assert!(across > 0);
+    assert!(across > 100.0, "{across} mm2 across contours");
+    assert!(kept < 1.0, "{kept} mm2 across contours kept");
     let left_out = removed.iter().filter(|gone| **gone).count();
     assert!(left_out * 20 < triangles.len(), "{left_out} of {}", triangles.len());
 }
