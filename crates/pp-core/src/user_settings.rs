@@ -53,6 +53,8 @@ pub struct UserSettings {
     pub new_event_description_standard: Option<String>,
     /// The settings of the Livelox publication (`LiveloxSettings`).
     pub livelox_settings: Option<String>,
+    /// Unix time in seconds of the last automatic check for updates; 0 = never (`LastUpdateCheck`).
+    pub last_update_check: i64,
 }
 
 impl Default for UserSettings {
@@ -74,6 +76,7 @@ impl Default for UserSettings {
             new_event_map_standard: Some("2017".to_string()),
             new_event_description_standard: Some("2018".to_string()),
             livelox_settings: None,
+            last_update_check: 0,
         }
     }
 }
@@ -172,6 +175,7 @@ impl UserSettings {
             ("NewEventMapStandard", json_opt(&self.new_event_map_standard)),
             ("NewEventDescriptionStandard", json_opt(&self.new_event_description_standard)),
             ("LiveloxSettings", json_opt(&self.livelox_settings)),
+            ("LastUpdateCheck", self.last_update_check.to_string()),
         ];
         let body: Vec<String> = fields.iter().map(|(name, value)| format!("  \"{name}\": {value}")).collect();
         format!("{{{nl}{}{nl}}}", body.join(&format!(",{nl}")))
@@ -213,6 +217,7 @@ impl UserSettings {
                 "NewEventMapStandard" => settings.new_event_map_standard = string()?,
                 "NewEventDescriptionStandard" => settings.new_event_description_standard = string()?,
                 "LiveloxSettings" => settings.livelox_settings = string()?,
+                "LastUpdateCheck" => settings.last_update_check = v.as_i64()?,
                 _ => {}
             }
         }
@@ -294,11 +299,13 @@ mod tests {
     #[test]
     fn json_round_trip() {
         let mut settings = UserSettings { last_loaded_file: Some("C:\\é<'+>.ppen".to_string()), ..Default::default() };
+        settings.last_update_check = 1_765_000_000;
         settings.client_id = parse_guid("0f8fad5b-d9cb-469f-a165-70867728950e").unwrap();
         let json = settings.to_json();
         assert!(json.contains("\"LastLoadedFile\": \"C:\\\\\\u00E9\\u003C\\u0027\\u002B\\u003E.ppen\""));
         assert!(json.contains("\"ClientId\": \"0f8fad5b-d9cb-469f-a165-70867728950e\""));
         assert!(json.contains("\"MapIntensity\": 0.7,"));
+        assert!(json.contains("\"LastUpdateCheck\": 1765000000"));
         assert_eq!(UserSettings::from_json(&json), Some(settings));
         assert!(UserSettings::from_json("{\"MapIntensity\": \"x\"}").is_none());
         assert_eq!(UserSettings::from_json("{\"Other\": 1}").map(|s| s.map_intensity), Some(0.7));

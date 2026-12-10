@@ -8,6 +8,7 @@
 //! since the controller may ask for a missing map file; when the loading fails, the initial screen comes back
 //! (`ShowInitialScreenInstead`).
 
+use crate::atualizacao::{self, Atualizacao};
 use crate::dialogos::{AnfitriaoDialogos, ServicoDialogos};
 use crate::ecra_inicial::{self, EcraInicial};
 use crate::janela_principal::{self, JanelaPrincipal, Saida};
@@ -49,6 +50,9 @@ pub struct PurplePenApp {
     pub fechar: bool,
     comando_inicial_enviado: bool,
     dialogo_inicial_enviado: bool,
+    /// The automatic update from the GitHub releases.
+    atualizacao: Atualizacao,
+    verificacao_inicial_feita: bool,
 }
 
 /// Loads the event of an action (the end of `StartWithCommandLineFile` and of `InitialScreenViewModel.Ok`); runs on
@@ -88,6 +92,8 @@ impl PurplePenApp {
             fechar: false,
             comando_inicial_enviado: false,
             dialogo_inicial_enviado: false,
+            atualizacao: Atualizacao::default(),
+            verificacao_inicial_feita: false,
         };
         let repintar = app.repintar();
         app.dialogos.definir_repintar(Arc::clone(&repintar));
@@ -195,6 +201,27 @@ impl PurplePenApp {
                     let controlador = vm.controller().cloned();
                     drop(vm);
                     crate::galeria::abrir(&nome, Arc::clone(&self.dialogos), controlador);
+                }
+                // The update: the automatic check once the map is sharp, the check of the menu, and the installation
+                // of a downloaded installer by the worker (it closes the file, starts the installer and exits).
+                if !self.verificacao_inicial_feita && j.mapa.stats().sharp {
+                    self.verificacao_inicial_feita = true;
+                    self.atualizacao.verificar(&self.dialogos, false);
+                }
+                if let Some(mut vm) = j.nucleo.tentar()
+                    && vm.check_for_updates_requested
+                {
+                    vm.check_for_updates_requested = false;
+                    drop(vm);
+                    self.atualizacao.verificar(&self.dialogos, true);
+                }
+                if let Some(instalador) = self.atualizacao.instalador_pronto() {
+                    let dialogos = Arc::clone(&self.dialogos);
+                    j.nucleo.enviar(Box::new(move |vm| {
+                        if vm.install_update(&instalador).is_err() {
+                            crate::janelas::erro(&dialogos, atualizacao::instalacao_falhou(&instalador));
+                        }
+                    }));
                 }
                 if ctx.input(|i| i.viewport().close_requested()) && !j.sair_confirmado {
                     if j.nucleo.falhou() {

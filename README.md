@@ -85,6 +85,22 @@ ISCC.exe instalador\PurplePen-rs.iss
 
 Se a pasta de compilação não for `target`, indique-a com `/DExeDir=<pasta do purple-pen.exe>`. O instalador fica em `instalador/saida/`. Não há assinatura digital.
 
+## Atualizações automáticas
+
+O programa procura uma versão nova na última release estável deste repositório no GitHub. As pré-versões são ignoradas.
+
+- **Quando procura:** ao arrancar, no máximo uma vez por dia e sem avisar se falhar. Também em Ajuda, «Check for Updates...».
+- **Quando encontra:** mostra as notas da release. Em Windows, «Download and Install» descarrega o instalador e confirma o SHA-256 publicado pelo GitHub. Depois fecha o programa (perguntando se grava o evento), corre o instalador em modo silencioso e volta a abrir o programa.
+- **Fora do Windows:** mostra apenas a ligação da release.
+- **Para desligar a verificação automática** (testes, máquinas sem rede): defina a variável `PP_SEM_ATUALIZACAO`.
+- **Para simular uma versão antiga em testes:** `PP_VERSAO_SIMULADA=0.0.9`.
+
+Para publicar uma versão nova:
+
+1. Suba `version` no `Cargo.toml` da raiz e `MyAppVersion` em `instalador/PurplePen-rs.iss`, sempre com o mesmo número `X.Y.Z`.
+2. Compile e gere o instalador como acima.
+3. Crie no GitHub uma release **não** marcada como pré-versão, com a etiqueta `vX.Y.Z`, e anexe `purplepen-rs-setup-X.Y.Z.exe` (o nome tem de começar por `purplepen-rs-setup-` e acabar em `.exe`). O GitHub calcula o SHA-256 sozinho.
+
 ## Limitações conhecidas
 
 - Reinício e recuperação depois de uma falha do programa (existentes no C#) por portar.

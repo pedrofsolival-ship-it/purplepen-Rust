@@ -35,6 +35,7 @@ mod testes {
 }
 
 pub mod app;
+pub mod atualizacao;
 pub mod dialogos;
 pub mod ecra_inicial;
 pub mod falhas;
