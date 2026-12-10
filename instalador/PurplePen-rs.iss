@@ -92,3 +92,6 @@ Root: HKA; Subkey: "Software\Classes\{#MyProgId}\Shell\Open\Command"; ValueType:
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; A atualização automática do programa corre este instalador com /SILENT: o programa volta a abrir no fim,
+; como o utilizador original (não como administrador).
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: WizardSilent

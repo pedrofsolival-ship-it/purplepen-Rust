@@ -174,6 +174,8 @@ pub struct MainWindowViewModel {
     pub reload_initial_screen_requested: bool,
     /// The main window asked to close (`ExitRequested`).
     pub exit_requested: bool,
+    /// The user asked to check for updates (`CheckForUpdatesCommand`); the application runs the check and resets it.
+    pub check_for_updates_requested: bool,
 }
 
 impl MainWindowViewModel {
@@ -234,6 +236,7 @@ impl MainWindowViewModel {
             menu: crate::main_window_commands::MenuState::new(),
             reload_initial_screen_requested: false,
             exit_requested: false,
+            check_for_updates_requested: false,
         }
     }
 

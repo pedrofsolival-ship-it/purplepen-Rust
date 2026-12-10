@@ -3,7 +3,7 @@
 //!
 //! Each `[RelayCommand]` of C# is a method of [`MainWindowViewModel`]; each `CanExecute` condition is a field of
 //! [`MenuState`], computed at idle time by [`MainWindowViewModel::update_menus_toolbar_buttons`] as
-//! `UpdateMenusToolbarButtons` does. [`COMMANDS`] lists the 117 commands of the main window with their method,
+//! `UpdateMenusToolbarButtons` does. [`COMMANDS`] lists the 118 commands of the main window with their method,
 //! condition and visibility (the contract of `rust/fase5-inventario.md`), and
 //! [`MainWindowViewModel::execute_command`] runs one by its name, as the bindings of the views do.
 //!
@@ -337,7 +337,7 @@ macro_rules! cmd {
     };
 }
 
-/// The 117 commands of the main window, in the order of the inventory.
+/// The 118 commands of the main window, in the order of the inventory (with `CheckForUpdatesCommand`, new in Rust).
 pub const COMMANDS: &[CommandInfo] = &[
     cmd!("AddBendCommand", "add_bend", can "CanAddBend" => |vm| vm.menu.can_add_bend),
     cmd!("AddBoundaryCommand", "add_boundary"),
@@ -392,6 +392,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("DeleteCourseCommand", "delete_course", can "CanDeleteCourse" => |vm| vm.menu.can_delete_course),
     cmd!("DeleteForkCommand", "delete_fork", can "CanDeleteFork" => |vm| vm.menu.can_delete_fork),
     cmd!("DeleteSelectionCommand", "delete_selection", can "CanDeleteSelection" => |vm| vm.menu.can_delete_selection),
+    cmd!("CheckForUpdatesCommand", "check_for_updates"),
     cmd!("DuplicateCourseCommand", "duplicate_course", can "CanDuplicateCourse" => |vm| vm.menu.can_duplicate_course),
     cmd!("EscapeKeyCommand", "escape_key"),
     cmd!("ExitCommand", "exit", visible "IsNotMacOS" => |vm| vm.is_not_mac_os()),
@@ -602,6 +603,7 @@ impl MainWindowViewModel {
             "move_all_controls" => self.move_all_controls()?,
             "new_event" => self.new_event(),
             "open_donate_web_site" => self.open_donate_web_site(),
+            "check_for_updates" => self.check_for_updates(),
             "open_main_web_site" => self.open_main_web_site(),
             "open_support_web_site" => self.open_support_web_site(),
             "print_courses" => self.print_courses()?,
@@ -2824,6 +2826,25 @@ impl MainWindowViewModel {
         if let Some(launcher) = &self.services.website_launcher {
             launcher.show_website("https://discuss.purple-pen.org");
         }
+    }
+
+    /// Checks the GitHub releases for a newer version (new in Rust; the C# checked at start only): asks the
+    /// application, which runs the check on its own thread ([`MainWindowViewModel::check_for_updates_requested`]).
+    pub fn check_for_updates(&mut self) {
+        self.check_for_updates_requested = true;
+    }
+
+    /// Installs a downloaded update: closes the file (asking whether to save), starts the installer in silent mode and
+    /// asks the window to close; the installer starts the program again. `Ok(false)` when the user cancelled.
+    pub fn install_update(&mut self, installer: &std::path::Path) -> Result<bool, crate::updater::UpdateError> {
+        if let Some(shared) = self.shared()
+            && !lock_controller(&shared).try_close_file()
+        {
+            return Ok(false);
+        }
+        crate::updater::launch_installer(installer)?;
+        self.exit_requested = true;
+        Ok(true)
     }
 
     /// `OpenDonateWebSite`.

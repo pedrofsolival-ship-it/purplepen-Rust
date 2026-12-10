@@ -1,9 +1,8 @@
 //! `UpdateAvailableDialog` ("Update Available"): the message of the new version, its release notes in a scrolling box, and the
 //! buttons of the phase of the view model: "Remind Me Later" and "Download and Install" (asking), OK (release notes only)
-//! or the progress bar with Cancel (downloading). The automatic update of C# (`UpdateManager`, `CoreUpdater`) is not
-//! ported: nobody makes this view model with a file to download, so the view only shows the information. "Download and
-//! Install" raises `DownloadRequested` (`UpdateAvailableDialogViewModel::download`) and closes the dialog with OK; whoever
-//! shows it reads `take_download_requested`.
+//! or the progress bar with Cancel (downloading). It is shown by the automatic update ([`crate::atualizacao`]): "Download
+//! and Install" raises `DownloadRequested` (`UpdateAvailableDialogViewModel::download`) and closes the dialog with OK;
+//! the update reads `take_download_requested`.
 
 use super::{Estado, cabecalho, caixa_texto};
 use crate::dialogos::ServicoDialogos;

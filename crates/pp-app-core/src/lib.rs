@@ -21,6 +21,7 @@ pub mod main_window;
 pub mod main_window_commands;
 pub mod pdf_loading_ui;
 pub mod ui_text;
+pub mod updater;
 pub mod user_interface;
 
 use pp_core::controller::Controller;

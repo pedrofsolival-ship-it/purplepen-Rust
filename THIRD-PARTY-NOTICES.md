@@ -88,6 +88,39 @@ Inclui tudo o que não seja exclusivamente MIT, Apache-2.0, BSD-2-Clause, BSD-3-
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | termo fora da lista permissiva: LLVM-exception |
 | winapi-util | 0.1.11 | Unlicense OR MIT | termo fora da lista permissiva: Unlicense |
 
+### Acrescentados depois do levantamento: atualização automática (2026-12-10)
+
+Pacotes que entraram no `Cargo.lock` com `ureq`, `rustls` (fornecedor `ring`, verificação pelo sistema) e `sha2`. As licenças foram lidas do campo `license` das fontes locais. Os pacotes de outras plataformas (Windows e macOS) não têm fonte local aqui e ficam por confirmar.
+
+| Nome | Versão | Licença |
+|---|---|---|
+| base64 | 0.23.1 | MIT OR Apache-2.0 |
+| block-buffer | 0.12.2 | MIT OR Apache-2.0 |
+| const-oid | 0.10.3 | Apache-2.0 OR MIT |
+| core-foundation | 0.10.1 | por confirmar (só macOS) |
+| digest | 0.11.3 | MIT OR Apache-2.0 |
+| http | 1.6.0 | MIT OR Apache-2.0 |
+| httparse | 1.10.1 | MIT OR Apache-2.0 |
+| openssl-probe | 0.2.2 | MIT OR Apache-2.0 |
+| ring | 0.17.14 | Apache-2.0 AND ISC |
+| rustls | 0.23.48 | Apache-2.0 OR ISC OR MIT |
+| rustls-native-certs | 0.8.5 | Apache-2.0 OR ISC OR MIT |
+| rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 |
+| rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 |
+| rustls-platform-verifier-android | 0.2.0 | por confirmar (só Android) |
+| rustls-webpki | 0.103.17 | ISC |
+| schannel | 0.1.31 | por confirmar (só Windows) |
+| security-framework | 3.7.0 | por confirmar (só macOS) |
+| security-framework-sys | 2.17.0 | por confirmar (só macOS) |
+| sha2 | 0.11.3 | MIT OR Apache-2.0 |
+| subtle | 2.6.1 | BSD-3-Clause |
+| untrusted | 0.9.0 | ISC |
+| ureq | 3.6.0 | MIT OR Apache-2.0 |
+| ureq-proto | 0.7.2 | MIT OR Apache-2.0 |
+| utf8-zero | 0.8.1 | MIT OR Apache-2.0 |
+| webpki-root-certs | 1.0.12 | por confirmar (sem fonte local) |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT |
+
 ### Tabela completa
 
 | Nome | Versão | Licença | Ficheiros de licença |

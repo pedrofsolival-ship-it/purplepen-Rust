@@ -11,6 +11,11 @@ pp-core.workspace = true
 pp-graphics.workspace = true
 pp-map.workspace = true
 pp-dotnet.workspace = true
+# The automatic update (updater.rs): the GitHub API, the download and its SHA-256.
+serde_json.workspace = true
+ureq.workspace = true
+rustls.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 # The ported C# tests: the Skia map services that read the sample map

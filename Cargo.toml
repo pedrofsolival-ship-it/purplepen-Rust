@@ -58,6 +58,13 @@ getrandom = { version = "=0.2.17", default-features = false }
 eframe = { version = "=0.37.0", default-features = false, features = ["glow", "accesskit", "default_fonts", "clipboard"] }
 egui = "=0.37.0"
 egui_extras = { version = "=0.37.0", default-features = false }
+# Automatic update from the GitHub releases (authorized by the user, P4, 2026-12-10): the HTTPS client with rustls,
+# checking certificates with the store of the system (platform-verifier: also the CAs of proxies that inspect TLS), and the SHA-256 of the downloaded installer; MIT OR Apache-2.0 (ring:
+# Apache-2.0 AND ISC). The crypto provider of rustls is ring, not the aws-lc-rs of the "rustls" feature of ureq, which
+# needs CMake to build on Windows.
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+sha2 = "=0.11.3"
 pp-terrain = { path = "crates/pp-terrain" }
 pp-dotnet = { path = "crates/pp-dotnet" }
 pp-graphics = { path = "crates/pp-graphics" }
