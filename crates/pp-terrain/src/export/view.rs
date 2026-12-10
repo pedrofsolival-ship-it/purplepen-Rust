@@ -5,7 +5,9 @@
 //! map points (mm on paper, Y up) are converted with [`GroundTransform::to_ground`](crate::ground::GroundTransform).
 
 use super::dem::{DemGrid, NO_DATA};
+use crate::levels::NO_LEVEL;
 use crate::map_source::MapTerrainModel;
+use crate::surface::TerrainSurface;
 
 /// Side, in cells, of the grid of the 2D view.
 pub const GRID_SIDE_2D: usize = 512;
@@ -16,7 +18,8 @@ pub const GRID_SIDE_3D: usize = 200;
 /// the model has no surface or no cell has a height.
 ///
 /// The heights are in meters when `contour_interval_m > 0`, in contour intervals otherwise (see
-/// [`DemGrid::sample`]). The surface is sampled with `TerrainSurface::tin.height_at`, over the extent of the
+/// [`DemGrid::sample`]). The surface is sampled with [`view_height_at`], without the outer triangles that
+/// [`trim_outer_triangles`] leaves out, over the extent of the
 /// surface points, in ground coordinates (`model.ground`); the cell size is the longer side of that extent divided
 /// by `max_side`, and the result is passed through [`DemGrid::decimate`] as a guard.
 pub fn view_grid(model: &MapTerrainModel, contour_interval_m: f64, max_side: usize) -> Option<DemGrid> {
@@ -40,8 +43,9 @@ pub fn view_grid(model: &MapTerrainModel, contour_interval_m: f64, max_side: usi
     if !cell_size.is_finite() || cell_size <= 0.0 {
         return None;
     }
+    let removed = trim_outer_triangles(&surface.tin, MAX_OUTER_EDGE_MM);
     let grid = DemGrid::sample(
-        |x, y| surface.tin.height_at(x, y),
+        |x, y| view_height_at(surface, &removed, x, y),
         &surface.points,
         &model.ground,
         cell_size,
@@ -49,6 +53,105 @@ pub fn view_grid(model: &MapTerrainModel, contour_interval_m: f64, max_side: usi
     )
     .decimate(max_side);
     if grid.valid_cells == 0 { None } else { Some(grid) }
+}
+
+/// Longest outer edge, in mm on paper, of a triangle of the TIN kept by the viewer: twice the contour spacing of
+/// steep ground, ten times the spacing of the points along a contour.
+pub const MAX_OUTER_EDGE_MM: f64 = 5.0;
+
+/// The triangles of the TIN that the viewer leaves out (true for each one left out, in the order of
+/// [`Tin::triangles`](crate::surface::Tin::triangles)): those that only bridge the concave parts of the outline.
+///
+/// The Delaunay triangulation covers the convex hull of its points. Where the outline of the contours is concave, at
+/// the edges of the map, the hull is filled by long thin triangles that join contours far apart, often several
+/// intervals apart and across the contours between them: their heights make bumps and hollows on slopes that only go
+/// one way, and steps along the skyline. They are peeled from the outside, as a concave hull is: a triangle on the
+/// outer edge is left out when its outer edge is its longest edge and is longer than `max_edge_mm`; the triangles
+/// behind it are then on the outer edge and are looked at in turn. The climb measurement still uses the whole TIN, as
+/// the C# program does.
+pub fn trim_outer_triangles(tin: &crate::surface::Tin, max_edge_mm: f64) -> Vec<bool> {
+    use std::collections::HashMap;
+    let triangles = tin.triangles();
+    let vertex = |t: &[f64; 9], k: usize| (t[3 * k].to_bits(), t[3 * k + 1].to_bits());
+    let edge_key = |t: &[f64; 9], k: usize| {
+        let (a, b) = (vertex(t, k), vertex(t, (k + 1) % 3));
+        if a <= b { (a, b) } else { (b, a) }
+    };
+    let length = |t: &[f64; 9], k: usize| {
+        let j = (k + 1) % 3;
+        (t[3 * j] - t[3 * k]).hypot(t[3 * j + 1] - t[3 * k + 1])
+    };
+    // The triangles on each edge (one or two).
+    let mut edges: HashMap<_, Vec<usize>> = HashMap::with_capacity(triangles.len() * 2);
+    for (i, t) in triangles.iter().enumerate() {
+        for k in 0..3 {
+            edges.entry(edge_key(t, k)).or_default().push(i);
+        }
+    }
+    let mut removed = vec![false; triangles.len()];
+    let is_outer = |removed: &[bool], i: usize, k: usize| -> bool {
+        edges.get(&edge_key(&triangles[i], k)).is_none_or(|on| on.iter().filter(|&&j| !removed[j]).count() <= 1)
+    };
+    let mut queue: Vec<usize> =
+        (0..triangles.len()).filter(|&i| (0..3).any(|k| is_outer(&removed, i, k))).collect();
+    while let Some(i) = queue.pop() {
+        if removed[i] {
+            continue;
+        }
+        let t = &triangles[i];
+        let longest = (0..3).max_by(|&a, &b| length(t, a).total_cmp(&length(t, b))).unwrap_or(0);
+        if !(length(t, longest) > max_edge_mm && is_outer(&removed, i, longest)) {
+            continue;
+        }
+        removed[i] = true;
+        for k in 0..3 {
+            if let Some(on) = edges.get(&edge_key(t, k)) {
+                queue.extend(on.iter().copied().filter(|&j| !removed[j]));
+            }
+        }
+    }
+    removed
+}
+
+/// The height of the surface at a map point (mm, Y up) for the viewer, in contour intervals; NaN where there is none.
+///
+/// It is the height of the TIN, NaN in the triangles left out (`removed`, from [`trim_outer_triangles`]) and in no
+/// face of the contour network. The TIN is not constrained by the contours; where it still leaves the range of heights
+/// of its face (base to base + 1 on a slope, base to base + 1/2 on a hilltop, base + 1/2 to base + 1 in a bottom), the
+/// height is brought back into that range.
+pub fn view_height_at(surface: &TerrainSurface, removed: &[bool], x: f64, y: f64) -> f64 {
+    let Some((triangle, height)) = surface.tin.triangle_and_height_at(x, y) else {
+        return f64::NAN;
+    };
+    if removed.get(triangle).copied().unwrap_or(false) {
+        return f64::NAN;
+    }
+    let solution = &surface.solution;
+    let Ok(face) = usize::try_from(solution.network.face_at(x, y)) else {
+        return f64::NAN;
+    };
+    let base = solution.face_level.get(face).copied().unwrap_or(NO_LEVEL);
+    if base == NO_LEVEL {
+        return height;
+    }
+    // The levels of the lines of the face: the base below, base + 1 above.
+    let (mut below, mut above) = (false, false);
+    for &chain in solution.chains_of_face.get(face).map_or(&[][..], Vec::as_slice) {
+        if let Some(level) = solution.chains.get(chain).filter(|level| level.has_level) {
+            if level.level == base {
+                below = true;
+            } else {
+                above = true;
+            }
+        }
+    }
+    let base = f64::from(base);
+    let (low, high) = match (below, above) {
+        (true, false) => (base, base + 0.5),
+        (false, true) => (base + 0.5, base + 1.0),
+        _ => (base, base + 1.0),
+    };
+    height.clamp(low, high)
 }
 
 /// The hypsometric color of a relative height `t` (0 = lowest, 1 = highest; clamped to 0..=1): dark green, light
@@ -195,6 +298,27 @@ mod tests {
             max: width as f32,
             valid_cells: width * height,
         }
+    }
+
+    /// A dense square of points with one point far away: the long thin triangles that join the far point to the
+    /// square are left out, the triangles of the square are kept.
+    #[test]
+    fn trim_outer_triangles_peels_the_bridges() {
+        use crate::surface::{SurfacePoint, Tin};
+        let mut points = Vec::new();
+        for i in 0..=10 {
+            for j in 0..=10 {
+                points.push(SurfacePoint::new(f64::from(i), f64::from(j), 0.0, 0, -1));
+            }
+        }
+        points.push(SurfacePoint::new(5.0, 40.0, 3.0, 0, -1));
+        let tin = Tin::build(&points);
+        let removed = trim_outer_triangles(&tin, MAX_OUTER_EDGE_MM);
+        for (t, gone) in tin.triangles().iter().zip(&removed) {
+            let far = t[1] > 20.0 || t[4] > 20.0 || t[7] > 20.0;
+            assert_eq!(*gone, far, "{t:?}");
+        }
+        assert_eq!(removed.iter().filter(|gone| !**gone).count(), 200);
     }
 
     #[test]

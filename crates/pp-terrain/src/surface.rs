@@ -125,6 +125,18 @@ impl Tin {
     /// Height at a point and slope of the triangle that contains it, in contour intervals per mm on paper;
     /// NaN height (and slope 0) outside the triangulation (`Tin.HeightAt` with slope).
     pub fn height_and_slope_at(&self, x: f64, y: f64) -> (f64, f64) {
+        self.locate(x, y).map_or((f64::NAN, 0.0), |(_, height, slope)| (height, slope))
+    }
+
+    /// The index (in [`Tin::triangles`]) of the triangle that contains a point, with the height at the point;
+    /// `None` outside the triangulation. It is the triangle whose height `height_at` gives.
+    pub fn triangle_and_height_at(&self, x: f64, y: f64) -> Option<(usize, f64)> {
+        self.locate(x, y).map(|(triangle, height, _)| (triangle, height))
+    }
+
+    /// The first triangle that contains a point (its index), with the height at the point and the slope of the
+    /// triangle.
+    fn locate(&self, x: f64, y: f64) -> Option<(usize, f64, f64)> {
         for entry in self.index.locate_in_envelope_intersecting(AABB::from_point([x, y])) {
             let Some(t) = self.triangles.get(entry.data) else { continue };
             let denominator = (t[4] - t[7]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[1] - t[7]);
@@ -142,9 +154,9 @@ impl Tin {
             let gx = ((t[2] - t[8]) * (t[4] - t[7]) + (t[5] - t[8]) * (t[7] - t[1])) / denominator;
             let gy = ((t[2] - t[8]) * (t[6] - t[3]) + (t[5] - t[8]) * (t[0] - t[6])) / denominator;
             let slope = (gx * gx + gy * gy).sqrt();
-            return (a * t[2] + b * t[5] + c * t[8], slope);
+            return Some((entry.data, a * t[2] + b * t[5] + c * t[8], slope));
         }
-        (f64::NAN, 0.0)
+        None
     }
 }
 

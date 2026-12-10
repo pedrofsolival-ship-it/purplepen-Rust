@@ -9,7 +9,9 @@ use pp_map::map::Map;
 use pp_map::ocad::io::read_file;
 use pp_skia::{SkiaFileLoader, SkiaTextMetrics};
 use pp_terrain::export::dem::NO_DATA;
-use pp_terrain::export::view::{GRID_SIDE_2D, GRID_SIDE_3D, grid_height_at, shaded_rgba, view_grid};
+use pp_terrain::export::view::{
+    GRID_SIDE_2D, GRID_SIDE_3D, MAX_OUTER_EDGE_MM, grid_height_at, shaded_rgba, trim_outer_triangles, view_grid,
+};
 use pp_terrain::map_source::MapTerrainModel;
 use std::sync::Arc;
 
@@ -35,7 +37,9 @@ fn sample_map_gives_the_grids_of_the_viewer() {
         assert!(grid.width.max(grid.height) <= side + 1, "{} x {}", grid.width, grid.height);
         assert!(grid.width.max(grid.height) >= side / 2, "{} x {}", grid.width, grid.height);
         assert_eq!(grid.values.len(), grid.width * grid.height);
-        assert!(grid.valid_cells * 2 > grid.values.len(), "{} of {}", grid.valid_cells, grid.values.len());
+        // The outline of the map is tilted in its bounding box and the triangles bridging its concave parts are left
+        // out: a little under half of the cells have a height.
+        assert!(grid.valid_cells * 5 > grid.values.len() * 2, "{} of {}", grid.valid_cells, grid.values.len());
         assert!(grid.min < grid.max);
         assert_eq!(grid.height_unit, "m");
 
@@ -58,6 +62,30 @@ fn sample_map_gives_the_grids_of_the_viewer() {
     let meters = view_grid(&model, 5.0, GRID_SIDE_3D).unwrap();
     let intervals = view_grid(&model, 0.0, GRID_SIDE_3D).unwrap();
     assert!((f64::from(meters.max - meters.min) - 5.0 * f64::from(intervals.max - intervals.min)).abs() < 1e-2);
+}
+
+/// The viewer leaves out every triangle of the TIN that spans more than one contour interval (they only bridge the
+/// concave parts of the outline, across the contours between their corners), and keeps most of the surface.
+#[test]
+fn sample_map_viewer_leaves_out_the_triangles_across_contours() {
+    let Some(model) = sample_model() else {
+        eprintln!("SampleMap.ocd was not found above the test folder.");
+        return;
+    };
+    let surface = model.model.surface().unwrap();
+    let removed = trim_outer_triangles(&surface.tin, MAX_OUTER_EDGE_MM);
+    let triangles = surface.tin.triangles();
+    let mut across = 0;
+    for (t, gone) in triangles.iter().zip(&removed) {
+        let span = t[2].max(t[5]).max(t[8]) - t[2].min(t[5]).min(t[8]);
+        if span > 1.0 + 1e-9 {
+            across += 1;
+            assert!(*gone, "a triangle spanning {span} intervals is kept");
+        }
+    }
+    assert!(across > 0);
+    let left_out = removed.iter().filter(|gone| **gone).count();
+    assert!(left_out * 20 < triangles.len(), "{left_out} of {}", triangles.len());
 }
 
 #[test]
