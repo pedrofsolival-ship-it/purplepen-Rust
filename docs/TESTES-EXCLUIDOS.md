@@ -4,7 +4,7 @@ Durante a migração, a equivalência com o Purple Pen em C# foi verificada com 
 
 ## Testes ativos
 
-Neste repositório, `cargo test --workspace` dá 688 testes a passar, 0 a falhar e 49 ignorados (47 por precisarem da referência C#, listados abaixo, e 2 de `pair_tests.rs` que em Rust são verificações em tempo de compilação).
+Neste repositório, `cargo test --workspace` dava 688 testes a passar, 0 a falhar e 49 ignorados (47 por precisarem da referência C#, listados abaixo, e 2 de `pair_tests.rs` que em Rust são verificações em tempo de compilação). Depois de o modelo de terreno passar para o repositório [TerrainModel-fork-rust](https://github.com/pedrofsolival-ship-it/TerrainModel-fork-rust) (dezembro de 2026), ficam 46 testes ignorados por precisarem da referência C#; numa corrida em Linux, nessa altura, `cargo test --workspace` deu 661 a passar, 0 a falhar e 52 ignorados (os testes que dependem do Windows não correm noutros sistemas).
 
 ## Como foram classificados
 
@@ -24,7 +24,7 @@ cargo test --workspace -- --ignored
 
 Os ficheiros de `crates/*/tests/` retirados não estão neste repositório; ficam no histórico do projeto de trabalho.
 
-## Testes unitários ignorados em `src/` (47)
+## Testes unitários ignorados em `src/` (46)
 
 | Ficheiro | N.º | Motivo |
 |---|---|---|
@@ -36,11 +36,10 @@ Os ficheiros de `crates/*/tests/` retirados não estão neste repositório; fica
 | `crates/pp-core/src/reports.rs` | 14 | Eventos e relatórios esperados de `corpus-fase2/TestFiles/reports` |
 | `crates/pp-ui/src/icones.rs` | 2 | Bitmaps do oráculo C# (`out-fase5/icons`); o segundo gera a página da galeria G5 |
 | `crates/pp-ui/src/tema.rs` | 5 | Inventário de estilos do C# (`ui-inventario/out/estilo.tsv`) |
-| `crates/pp-terrain/src/levels.rs` | 1 | Medição de tempo sobre `out/sample/terrain/layers.json` |
 
 ## Ficheiros de teste retirados
 
-Contagem de testes: testes executados por ficheiro na corrida de classificação (passados, falhados e ignorados); para `tps_haiku.rs` e `pp-render-pilot`, que não chegaram a correr, o número de funções `#[test]`. Total retirado: 1982 testes.
+Contagem de testes: testes executados por ficheiro na corrida de classificação (passados, falhados e ignorados); para `tps_haiku.rs` e `pp-render-pilot`, que não chegaram a correr, o número de funções `#[test]`. Total retirado: 1982 testes. Os ficheiros do modelo de terreno (`crates/pp-terrain/tests/...`, 29 testes) estão agora listados no README do repositório TerrainModel-fork-rust.
 
 | Ficheiro | N.º de testes | Motivo |
 |---|---|---|
@@ -131,8 +130,6 @@ Contagem de testes: testes executados por ficheiro na corrida de classificação
 | `crates/pp-skia/tests/skia_backend_tests.rs` | 53 | Ficheiros de teste do C# e imagens ou PDF de referência do oráculo |
 | `crates/pp-skia/tests/symbol_db_render_tests.rs` | 3 | Ficheiros de teste do C# e imagens ou PDF de referência do oráculo |
 | `crates/pp-skia/tests/topology_formatter_tests.rs` | 8 | Ficheiros de teste do C# e imagens ou PDF de referência do oráculo |
-| `crates/pp-terrain/tests/equivalence.rs` | 22 | Resultados de referência do terreno (out/sample/terrain) e corpus |
-| `crates/pp-terrain/tests/from_map.rs` | 4 | Resultados de referência do terreno (out/sample/terrain) e corpus |
 | `crates/pp-ui/tests/map_viewer_mouse_tests.rs` | 6 | Tabelas do oráculo C# (out-fase5/mapviewer) |
 | `crates/pp-ui/tests/map_viewer_tiles_tests.rs` | 1 | Tabelas do oráculo C# (out-fase5/mapviewer) |
 | `crates/pp-ui/tests/map_viewer_transform_tests.rs` | 2 | Tabelas do oráculo C# (out-fase5/mapviewer) |
@@ -142,6 +139,4 @@ Contagem de testes: testes executados por ficheiro na corrida de classificação
 | `crates/pp-skia/tests/course_obj_common/ (módulo comum)` | 0 | Módulo de apoio usado só por ficheiros retirados |
 | `crates/pp-skia/tests/export_common/ (módulo comum)` | 0 | Módulo de apoio usado só por ficheiros retirados |
 | `crates/pp-skia/tests/printing_common/ (módulo comum)` | 0 | Módulo de apoio usado só por ficheiros retirados |
-| `crates/pp-terrain/tests/common/ (módulo comum)` | 0 | Módulo de apoio usado só por ficheiros retirados |
-| `crates/pp-terrain/tests/tps_haiku.rs` | 3 | Incluía código do piloto (`pilot/`), que não vem no repositório |
 | `crates/pp-render-pilot/` (crate inteiro) | 2 | Piloto da fase 3 (comparação de bibliotecas gráficas), retirado do espaço de trabalho |

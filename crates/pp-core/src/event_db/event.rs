@@ -70,6 +70,9 @@ pub struct Event {
     /// The Livelox identifier of this event if it has been posted to Livelox (`liveloxImportableEventId`).
     pub livelox_importable_event_id: Option<String>,
     /// Contour interval of the map in metres, chosen by the user; 0 if not set (`contourInterval`).
+    ///
+    /// This field, `index_contour_every` and `terrain_roles` are the settings of the terrain model, which is no
+    /// longer part of this program: they are only read and written back, so that saving an event keeps them.
     pub contour_interval: f32,
     /// Every n-th contour of the map is an index contour (`indexContourEvery`).
     pub index_contour_every: i32,

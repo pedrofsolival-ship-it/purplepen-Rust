@@ -8,15 +8,14 @@
 //! - The C# `Create` overloads are [`DistanceClimbReport::create`] (no climb source) and
 //!   [`DistanceClimbReport::create_with_climb_source`].
 //! - A C# `null` course view cannot be passed: the functions take a reference.
-//! - `CreateViewerCourses` returns the `PurplePen.Terrain.Export` types of the terrain library. `pp-core` does
-//!   not depend on `pp-terrain`, so the three small data types ([`ViewerClimbKind`], [`ViewerLeg`],
-//!   [`ViewerCourse`]) are defined here with the same fields; the application maps them to the terrain export.
+//! - `CreateViewerCourses` (the courses of the 3D terrain viewer) is not ported: the terrain model is not part
+//!   of this program.
 //! - No number is formatted with the culture here, except the ordinal of a control in a label, which is an
 //!   integer written without a group separator.
 
 use crate::climb_source::IClimbSource;
 use crate::course_view::{ControlView, CourseView, CourseViewKind};
-use crate::event_db::{ControlPoint, ControlPointKind, CourseControl, CourseDesignator, CourseKind, EventDB, LegRoute};
+use crate::event_db::{ControlPoint, ControlPointKind, CourseControl, EventDB, LegRoute};
 use crate::geometry::PointF;
 use crate::object_store::Id;
 use crate::query_event::{self, QueryResult};
@@ -170,55 +169,6 @@ impl LegDistanceMeasure {
     }
 }
 
-/// Where the climb of a leg shown in the viewer comes from (`ViewerClimbKind` of the terrain export).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ViewerClimbKind {
-    /// There is no climb value (`None`).
-    None,
-    /// Entered by hand by the course setter (`Manual`).
-    Manual,
-    /// Computed from the terrain model (`Computed`).
-    Computed,
-}
-
-/// One leg of a course, as shown in the viewer (`ViewerLeg` of the terrain export).
-#[derive(Debug, Clone, PartialEq)]
-pub struct ViewerLeg {
-    /// Label of the start of the leg (`StartLabel`).
-    pub start_label: String,
-    /// Label of the end of the leg (`EndLabel`).
-    pub end_label: String,
-    /// Distance of the leg, in meters (`Distance`).
-    pub distance: f64,
-    /// Positive climb of the leg, in meters (`Climb`).
-    pub climb: f64,
-    /// Where the climb comes from (`ClimbKind`).
-    pub climb_kind: ViewerClimbKind,
-    /// Estimated uncertainty of a computed climb, in meters; 0 otherwise (`ClimbUncertainty`).
-    pub climb_uncertainty: f64,
-    /// True if the leg counts in the course totals (`CountsInTotal`).
-    pub counts_in_total: bool,
-    /// True if the path is the best route option; false if it is the leg line (`AlongRoute`).
-    pub along_route: bool,
-    /// The path the leg is measured along, in mm on the map, Y up (`Path`).
-    pub path: Vec<PointF>,
-}
-
-/// One course, as shown in the viewer (`ViewerCourse` of the terrain export).
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct ViewerCourse {
-    /// Name of the course (`Name`).
-    pub name: String,
-    /// The legs, in course order (`Legs`).
-    pub legs: Vec<ViewerLeg>,
-    /// Total distance of the legs that count, in meters (`TotalDistance`).
-    pub total_distance: f64,
-    /// Total positive climb of the legs that count, in meters (`TotalClimb`).
-    pub total_climb: f64,
-    /// Estimated uncertainty of the computed part of the total climb, in meters (`TotalClimbUncertainty`).
-    pub total_climb_uncertainty: f64,
-}
-
 /// The distance and climb of a course, measured along the best route options (`DistanceClimbReport`).
 #[derive(Debug, Clone, Default)]
 pub struct DistanceClimbReport {
@@ -311,74 +261,6 @@ impl DistanceClimbReport {
 
         report.total_climb_uncertainty = variance_sum.sqrt() as f32;
         Ok(report)
-    }
-
-    /// Measures every course of the event that has legs (score courses have none), as in the Distance and
-    /// Climb tab, for the 3D terrain viewer. Each leg comes with the path its climb is measured along: its best
-    /// route option, or the leg line when no route was drawn. Returns the courses in the order of the course
-    /// tabs (`CreateViewerCourses`).
-    pub fn create_viewer_courses(
-        event_db: &EventDB,
-        climb_source: Option<&dyn IClimbSource>,
-    ) -> QueryResult<Vec<ViewerCourse>> {
-        let mut courses = Vec::new();
-
-        for course_id in query_event::sorted_course_ids(event_db, false)? {
-            let course = event_db.get_course(course_id)?;
-            if course.kind == CourseKind::Score {
-                continue;
-            }
-
-            let course_view = CourseView::create_viewing_course_view(event_db, &CourseDesignator::new(course_id))?;
-            let report = DistanceClimbReport::create_with_climb_source(event_db, &course_view, climb_source)?;
-            if report.legs.is_empty() {
-                continue;
-            }
-
-            let mut viewer_course = ViewerCourse {
-                name: course.name.clone(),
-                legs: Vec::new(),
-                total_distance: f64::from(report.total_distance),
-                total_climb: f64::from(report.total_climb),
-                total_climb_uncertainty: f64::from(report.total_climb_uncertainty),
-            };
-
-            for leg in &report.legs {
-                let mut path: Option<Vec<PointF>> = None;
-                for route in &leg.routes {
-                    if route.is_best {
-                        path = Some(route.path.clone());
-                    }
-                }
-                let along_route = path.is_some();
-                let path = match path {
-                    Some(p) => p,
-                    None => query_event::get_leg_path(event_db, leg.control_id1, leg.control_id2)?
-                        .flattened_points()
-                        .to_vec(),
-                };
-
-                viewer_course.legs.push(ViewerLeg {
-                    start_label: leg_end_label(leg.kind1, &leg.label1),
-                    end_label: leg_end_label(leg.kind2, &leg.label2),
-                    distance: f64::from(leg.distance),
-                    climb: f64::from(leg.climb),
-                    climb_kind: match leg.climb_origin {
-                        ClimbOrigin::Computed => ViewerClimbKind::Computed,
-                        ClimbOrigin::Manual => ViewerClimbKind::Manual,
-                        ClimbOrigin::None => ViewerClimbKind::None,
-                    },
-                    climb_uncertainty: f64::from(leg.climb_uncertainty),
-                    counts_in_total: leg.counts_in_total,
-                    along_route,
-                    path,
-                });
-            }
-
-            courses.push(viewer_course);
-        }
-
-        Ok(courses)
     }
 
     /// The label of one end of a leg, as shown to the user: a triangle for the start, circles for the finish,
@@ -627,9 +509,6 @@ mod tests {
         assert!((with.total_climb_uncertainty - (8.0_f32 * 0.25).sqrt()).abs() < 1e-5);
         assert!(with.legs.iter().all(|l| l.climb_origin == ClimbOrigin::Computed));
 
-        let courses = DistanceClimbReport::create_viewer_courses(&db, Some(&MockClimbSource)).unwrap();
-        assert!(!courses.is_empty());
-        assert!(courses.iter().all(|c| !c.legs.is_empty()));
         assert_eq!(DistanceClimbReport::leg_end_label(ControlPointKind::Start, ""), "\u{25B3}");
     }
 }

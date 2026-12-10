@@ -39,8 +39,6 @@ pub fn abrir(nome: &str, servico: Arc<ServicoDialogos>, controlador: Option<Shar
             | "Crash"
             | "CrashFatal"
             | "ErrorDetails"
-            | "TerrainView"
-            | "TerrainView3D"
     ) {
         return false;
     }
@@ -220,25 +218,6 @@ pub fn abrir(nome: &str, servico: Arc<ServicoDialogos>, controlador: Option<Shar
         "ErrorDetails" => {
             let texto = "System.DivideByZeroException: Attempted to divide by zero.\n   at PurplePen.MainFrame.TriggerCrash()\n   at PurplePen.MainFrame.crashToolStripMenuItem_Click(Object sender, EventArgs e)\n   at System.Windows.Forms.ToolStripItem.RaiseEvent(Object key, EventArgs e)\n   at System.Windows.Forms.ToolStripMenuItem.OnClick(EventArgs e)";
             servico.show_dialog(&mut ErrorDetailsDialogViewModel::new(texto));
-        }
-        "TerrainView" | "TerrainView3D" => {
-            // The terrain viewer with the model of the event's map, built with the roles proposed from the symbol names
-            // and a contour interval of 5 m when the event has none.
-            let Some(shared) = controlador else { return };
-            let (tarefa, intervalo) = {
-                let c = pp_app_core::lock_controller(&shared);
-                let (intervalo, cada, papeis) = c.get_terrain_settings();
-                (c.analyze_terrain(papeis.as_deref(), cada), intervalo)
-            };
-            let Some(modelo) = tarefa.join().ok().flatten() else { return };
-            let courses = pp_app_core::lock_controller(&shared).get_terrain_viewer_courses().unwrap_or_default();
-            let mut vm = TerrainViewDialogViewModel {
-                model: Some(Arc::new(modelo)),
-                contour_interval_m: if intervalo > 0.0 { f64::from(intervalo) } else { 5.0 },
-                courses,
-                tab: if nome == "TerrainView3D" { TerrainViewTab::Perspective3D } else { TerrainViewTab::Relief2D },
-            };
-            servico.show_dialog(&mut vm);
         }
         "ReportVariations" => {
             // The report of the relay variations (`ShowCourseVariationReport`): the course with variations becomes the

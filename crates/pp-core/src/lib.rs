@@ -22,8 +22,7 @@
 //! - [`map_display`]: `MapDisplay` (map, bitmap and PDF maps, intensity, anti-aliasing, lower purple, course map
 //!   seam, routes, print area) over the `pp-graphics` traits; [`swop_color_converter`]: the SWOP CMYK model.
 //! - [`map_util`]: `MapUtil` and `FindPurple`; [`core_map_util`]: `ValidateMapFile` over `pp-map`.
-//! - [`image_resources`], [`logo_drawing`], [`route_overlay_line`] and [`terrain_manager`] (the terrain model of
-//!   the event map, through `pp-terrain`).
+//! - [`image_resources`], [`logo_drawing`] and [`route_overlay_line`].
 //!
 //! Phase 3, batch 15: the course layout and its formatting.
 //!
@@ -141,7 +140,6 @@ pub mod swop_color_converter;
 pub mod sym_path;
 pub mod symbol_db;
 pub mod symbol_text;
-pub mod terrain_manager;
 pub mod textifier;
 pub mod textos;
 pub mod topology_formatter;
@@ -172,7 +170,6 @@ const _: () = {
     assert_send_sync::<relay_variations::RelayVariations>();
     assert_send_sync::<map_display::MapDisplay>();
     assert_send_sync::<swop_color_converter::SwopColorConverter>();
-    assert_send_sync::<terrain_manager::TerrainManager>();
     assert_send_sync::<symbol_db::SymbolDB>();
     assert_send_sync::<description_formatter::DescriptionLine>();
     assert_send_sync::<description_renderer::DescriptionRenderer>();

@@ -43,12 +43,11 @@ use super::{
 use crate::appearance::normal_course_appearance as nca;
 use crate::change_event::{self, MapExchangeType};
 use crate::circle_gap::CircleGap;
-use crate::climb_source::TerrainModelState;
 use crate::course_formatter;
 use crate::course_view::{CourseView, CourseViewKind};
 use crate::description_formatter::TextLineKind;
 use crate::description_localize::DescriptionLocalize;
-use crate::distance_climb_report::{DistanceClimbReport, ViewerCourse};
+use crate::distance_climb_report::DistanceClimbReport;
 use crate::event_db::RelaySettings;
 use crate::event_db::{
     ControlLabelKind, ControlPoint, ControlPointKind, Course, CourseAppearance, CourseControl, CourseDesignator,
@@ -69,9 +68,6 @@ use crate::symbol_text::SymbolText;
 use crate::user_settings::UserSettings;
 use crate::util::{self, NameStyle};
 use pp_dotnet::dictionary::Dictionary;
-use pp_terrain::map_source::{MapInventory, MapTerrainModel};
-use std::sync::Arc;
-use std::thread::JoinHandle;
 
 /// The properties of a course in the course properties dialog (the `out` parameters of
 /// `GetCurrentCourseProperties` and the arguments of `NewCourse` and `ChangeCurrentCourseProperties`).
@@ -873,8 +869,8 @@ impl Controller {
         }
     }
 
-    /// Discards the climb entered by hand for a route option, so that the terrain model computes it again
-    /// (`ResetLegRouteClimbToAuto`).
+    /// Discards the climb entered by hand for a route option, so that it is no longer counted as entered by
+    /// hand (`ResetLegRouteClimbToAuto`).
     pub fn reset_leg_route_climb_to_auto(
         &mut self,
         control_id1: Id<ControlPoint>,
@@ -892,76 +888,15 @@ impl Controller {
     }
 
     // -----------------------------------------------------------------------------------------------------------
-    // Terrain
+    // Distance and climb
     // -----------------------------------------------------------------------------------------------------------
 
-    /// Measures the active course along the best route options, the climbs not entered by hand computed from the
-    /// terrain model when it is ready (`GetDistanceClimbReport`).
+    /// Measures the active course along the best route options, with the climbs entered by hand
+    /// (`GetDistanceClimbReport`).
     pub fn get_distance_climb_report(&mut self) -> ControllerResult<DistanceClimbReport> {
-        self.terrain_manager.update(self.doc.event_db());
         let designator = self.active_designator()?;
         let view = CourseView::create_viewing_course_view(self.doc.event_db(), &designator)?;
-        Ok(DistanceClimbReport::create_with_climb_source(self.doc.event_db(), &view, Some(&self.terrain_manager))?)
-    }
-
-    /// The state of the terrain model, brought up to date with the event first (`TerrainModelState`).
-    pub fn terrain_model_state(&mut self) -> TerrainModelState {
-        self.terrain_manager.update(self.doc.event_db());
-        self.terrain_manager.state()
-    }
-
-    /// The terrain model of the map, `None` if it is not ready (`TerrainModel`).
-    pub fn terrain_model(&mut self) -> Option<Arc<MapTerrainModel>> {
-        self.terrain_manager.update(self.doc.event_db());
-        self.terrain_manager.model()
-    }
-
-    /// The contour interval, the index contour period and the symbol roles of the event (`GetTerrainSettings`).
-    pub fn get_terrain_settings(&self) -> (f32, i32, Option<String>) {
-        let ev = self.event_db().get_event();
-        (ev.contour_interval, ev.index_contour_every, ev.terrain_roles.clone())
-    }
-
-    /// Changes the terrain settings of the event (`SetTerrainSettings`).
-    pub fn set_terrain_settings(
-        &mut self,
-        contour_interval: f32,
-        index_contour_every: i32,
-        terrain_roles: Option<&str>,
-    ) -> ControllerResult<()> {
-        let ev = self.event_db().get_event();
-        if ev.contour_interval == contour_interval
-            && ev.index_contour_every == index_contour_every
-            && ev.terrain_roles.as_deref() == terrain_roles
-        {
-            return Ok(());
-        }
-        self.command(9105, command_name_text::CHANGE_TERRAIN_SETTINGS(), |db| {
-            change_event::change_terrain_settings(db, contour_interval, index_contour_every, terrain_roles)
-        })
-    }
-
-    /// The symbol table of the OCAD map with the proposed terrain roles; `None` without an OCAD map or if it
-    /// cannot be read (`GetTerrainMapInventory`).
-    pub fn get_terrain_map_inventory(&self) -> Option<MapInventory> {
-        let map_file = self.ocad_map_file()?;
-        crate::terrain_manager::load_map(&map_file, &self.terrain_services()).ok().map(|map| MapInventory::create(&map))
-    }
-
-    /// The OCAD map file of the event, if it exists.
-    fn ocad_map_file(&self) -> Option<String> {
-        if self.map_type() != crate::event_db::MapType::OCAD {
-            return None;
-        }
-        self.map_file_name().filter(|f| !f.is_empty() && std::path::Path::new(f).exists())
-    }
-
-    /// The services that read a map for the terrain model.
-    fn terrain_services(&self) -> crate::terrain_manager::TerrainServices {
-        crate::terrain_manager::TerrainServices {
-            text_metrics: self.services.map.text_metrics.clone(),
-            file_loader_provider: self.services.map.file_loader_provider.clone(),
-        }
+        Ok(DistanceClimbReport::create(self.doc.event_db(), &view)?)
     }
 
     /// Sets the climb of the active course to the measured climb, rounded to the meter; false without an active
@@ -983,39 +918,6 @@ impl Controller {
             change_event::change_course_climb(db, course_id, new_climb)
         })?;
         Ok(true)
-    }
-
-    /// Builds a terrain model of the OCAD map with some settings, on another thread, without changing the event
-    /// (`AnalyzeTerrainAsync`); the thread gives `None` without an OCAD map or if it cannot be read.
-    pub fn analyze_terrain(
-        &self,
-        terrain_roles: Option<&str>,
-        index_contour_every: i32,
-    ) -> JoinHandle<Option<MapTerrainModel>> {
-        let map_file = self.ocad_map_file();
-        let services = self.terrain_services();
-        let roles = terrain_roles.map(pp_terrain::roles::parse_roles);
-        std::thread::spawn(move || {
-            let map = crate::terrain_manager::load_map(&map_file?, &services).ok()?;
-            Some(MapTerrainModel::build(&map, roles.as_ref(), index_contour_every))
-        })
-    }
-
-    /// The courses of the event as the 3D terrain viewer shows them (`GetTerrainViewerCourses`).
-    pub fn get_terrain_viewer_courses(&mut self) -> ControllerResult<Vec<ViewerCourse>> {
-        self.terrain_manager.update(self.doc.event_db());
-        Ok(DistanceClimbReport::create_viewer_courses(self.doc.event_db(), Some(&self.terrain_manager))?)
-    }
-
-    /// Exports the terrain model (DEM, mesh, viewer and notes) (`ExportTerrainModel`). Not ported yet: the
-    /// exporter of the C# `TerrainModel/Export` folder (meshes and HTML viewer) is later work of the terrain
-    /// project; the error says so.
-    pub fn export_terrain_model(
-        &mut self,
-        _dem_file: &str,
-        _cell_size_meters: f64,
-    ) -> ControllerResult<Option<Vec<String>>> {
-        Err(ControllerError::invalid_operation("The export of the terrain model (TerrainExporter) is not ported yet."))
     }
 
     // -----------------------------------------------------------------------------------------------------------

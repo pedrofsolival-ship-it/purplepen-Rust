@@ -14,7 +14,6 @@ eframe.workspace = true
 egui.workspace = true
 pp-core.workspace = true
 pp-graphics.workspace = true
-pp-terrain.workspace = true
 pp-app-core = { path = "../pp-app-core" }
 pp-ui = { path = "../pp-ui" }
 # The Skia back end of the map and the PDF writer and converter (workspace crates: no new package in Cargo.lock).

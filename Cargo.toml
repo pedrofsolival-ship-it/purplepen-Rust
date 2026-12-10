@@ -1,5 +1,5 @@
 # Workspace of the Rust port of Purple Pen.
-# Phase 1 (pilot): the terrain model (pp-terrain) and its command line tool (pp-terrain-cli).
+# Phase 1 (pilot): the terrain model, since moved to the TerrainModel-fork-rust repository.
 # Phase 2: the data core and the .ppen format (pp-core), with .NET compatibility helpers (pp-dotnet).
 # Phase 5: the state of the application windows without user interface (pp-app-core, view models).
 # Phase 5 batch 5.3: the Semi theme in egui (pp-ui).
@@ -7,7 +7,7 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/pp-dotnet", "crates/pp-graphics", "crates/pp-map", "crates/pp-core", "crates/pp-terrain", "crates/pp-terrain-cli", "crates/pp-proj-pilot", "crates/pp-skia", "crates/pp-pdf", "crates/pp-app-core", "crates/pp-ui", "crates/pp-app"]
+members = ["crates/pp-dotnet", "crates/pp-graphics", "crates/pp-map", "crates/pp-core", "crates/pp-proj-pilot", "crates/pp-skia", "crates/pp-pdf", "crates/pp-app-core", "crates/pp-ui", "crates/pp-app"]
 
 [workspace.package]
 version = "0.2.1"
@@ -19,10 +19,6 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: without it some doubles of the reference files are read 1 ulp off (found in step 1).
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
-geo = "0.33.1"
-rstar = "0.14.0"
-spade = "2.15.1"
-tiff = "0.11.3"
 approx = "0.5.1"
 # Approved for phase 2 (decision D9, 2026-11-12): 0.42.0, MIT.
 quick-xml = "0.42.0"
@@ -65,7 +61,6 @@ egui_extras = { version = "=0.37.0", default-features = false }
 ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 sha2 = "=0.11.3"
-pp-terrain = { path = "crates/pp-terrain" }
 pp-dotnet = { path = "crates/pp-dotnet" }
 pp-graphics = { path = "crates/pp-graphics" }
 pp-map = { path = "crates/pp-map" }

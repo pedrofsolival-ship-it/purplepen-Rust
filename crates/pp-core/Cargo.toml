@@ -9,11 +9,9 @@ publish.workspace = true
 pp-dotnet.workspace = true
 pp-graphics.workspace = true
 pp-map.workspace = true
-# Phase 3 batch 13: the terrain model of the event map (TerrainManager).
-pp-terrain.workspace = true
 quick-xml.workspace = true
 # Phase 5, batch 5.2a: the JSON file of the user settings and the random client id (both already in the
-# workspace: pp-map, pp-terrain).
+# workspace: pp-map).
 serde_json.workspace = true
 getrandom.workspace = true
 

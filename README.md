@@ -26,7 +26,6 @@ A Rust port of Purple Pen, the orienteering course-setting program written in C#
 | `crates/pp-graphics` | Geometria e destinos gráficos |
 | `crates/pp-map` | Modelo de mapa, leitura e escrita OCAD e OpenOrienteering Mapper, projeções |
 | `crates/pp-core` | Núcleo de dados e formato `.ppen` |
-| `crates/pp-terrain`, `crates/pp-terrain-cli` | Modelo de terreno (desnível) |
 | `crates/pp-skia` | Desenho com Skia, impressão e exportações |
 | `crates/pp-pdf` | Escrita, leitura e rasterização de PDF |
 | `crates/pp-app-core` | Estado das janelas, sem interface |
@@ -36,6 +35,8 @@ A Rust port of Purple Pen, the orienteering course-setting program written in C#
 | `assets/` | Recursos copiados do Purple Pen em C# (ícones, imagens, tipos de letra, evento de exemplo) |
 | `instalador/` | Guião do Inno Setup para Windows |
 | `pacotes/` | Guiões para Linux e macOS (não testados) |
+
+O modelo de terreno (cálculo do desnível a partir das curvas de nível, crates `pp-terrain` e `pp-terrain-cli`) foi retirado deste programa e está no repositório [TerrainModel-fork-rust](https://github.com/pedrofsolival-ship-it/TerrainModel-fork-rust). O painel Distância e desnível continua a medir as distâncias e a somar o desnível introduzido à mão nas opções de rota.
 
 ## Compilar
 
