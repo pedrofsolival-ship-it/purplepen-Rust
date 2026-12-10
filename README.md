@@ -98,8 +98,17 @@ O programa procura uma versão nova na última release estável deste repositór
 Para publicar uma versão nova:
 
 1. Suba `version` no `Cargo.toml` da raiz e `MyAppVersion` em `instalador/PurplePen-rs.iss`, sempre com o mesmo número `X.Y.Z`.
-2. Compile e gere o instalador como acima.
-3. Crie no GitHub uma release **não** marcada como pré-versão, com a etiqueta `vX.Y.Z`, e anexe `purplepen-rs-setup-X.Y.Z.exe` (o nome tem de começar por `purplepen-rs-setup-` e acabar em `.exe`). O GitHub calcula o SHA-256 sozinho.
+2. Escreva as notas em `docs/releases/vX.Y.Z.md`. Aparecem na página da release e no diálogo de atualização do programa.
+3. Integre estas alterações no `main` e crie a etiqueta `vX.Y.Z` sobre esse commit (por exemplo `git tag vX.Y.Z && git push origin vX.Y.Z`).
+
+A etiqueta dispara o workflow `.github/workflows/release.yml`. Num servidor Windows do GitHub, o workflow:
+
+- confirma que as três versões coincidem;
+- descarrega o `pdfium.dll` (verificado por SHA-256);
+- compila e gera o instalador com o Inno Setup;
+- publica a release estável `vX.Y.Z` com `purplepen-rs-setup-X.Y.Z.exe` anexado. O GitHub calcula o SHA-256 sozinho.
+
+Para repetir a publicação de uma etiqueta que já existe, use em Actions «Release», «Run workflow», com essa etiqueta. Continua possível criar a release à mão, com um instalador gerado localmente. O nome do ficheiro tem de começar por `purplepen-rs-setup-` e acabar em `.exe`, e a release não pode estar marcada como pré-versão.
 
 ## Limitações conhecidas
 
