@@ -151,8 +151,10 @@ fn write_i16(table: &mut [u8], offset: usize, value: i16) {
     table[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
 }
 
-/// `BasicTests.SkiaFontMetrics`: `Trebuchet MS` at 50.
+/// `BasicTests.SkiaFontMetrics`: `Trebuchet MS` at 50. The values are those of the font of Windows; elsewhere another
+/// font takes its place.
 #[test]
+#[cfg_attr(not(windows), ignore = "Trebuchet MS is a font of Windows")]
 fn skia_font_metrics() {
     let _serial = serial();
     let skia_metrics = SkiaTextMetrics;
@@ -186,10 +188,13 @@ fn is_text_face_installed() {
     assert!(skia_metrics.text_face_is_installed("Arial"));
     assert!(skia_metrics.text_face_is_installed("Times New Roman"));
     assert!(skia_metrics.text_face_is_installed("Arial Narrow"));
-    assert!(skia_metrics.text_face_is_installed("Leelawadee UI"));
-    assert!(skia_metrics.text_face_is_installed("Leelawadee UI Semilight"));
-    assert!(skia_metrics.text_face_is_installed("Bahnschrift"));
-    assert!(skia_metrics.text_face_is_installed("Bahnschrift SemiBold"));
+    // Fonts that come with Windows only.
+    if cfg!(windows) {
+        assert!(skia_metrics.text_face_is_installed("Leelawadee UI"));
+        assert!(skia_metrics.text_face_is_installed("Leelawadee UI Semilight"));
+        assert!(skia_metrics.text_face_is_installed("Bahnschrift"));
+        assert!(skia_metrics.text_face_is_installed("Bahnschrift SemiBold"));
+    }
     assert!(!skia_metrics.text_face_is_installed("Bahnschrift Bold Banana"));
     assert!(!skia_metrics.text_face_is_installed("Big Chicken"));
     assert!(!skia_metrics.text_face_is_installed("Tekton"));
