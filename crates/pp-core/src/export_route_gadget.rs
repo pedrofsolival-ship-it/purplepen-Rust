@@ -33,13 +33,12 @@
 
 //! `ExportRouteGadget.cs` (phase 5, batch 5.2a): the files of RouteGadget, an IOF XML course file and a GIF of the
 //! map covering the print areas of all courses.
-//!
-//! Deviation: the IOF XML export (`ExportXmlVersion2`, `ExportXmlVersion3`) is batch 2B, not yet ported;
-//! [`ExportRouteGadget::export_xml`] returns an error naming it. The GIF export is complete.
+//! The XML file is written by [`crate::export_xml::ExportXml`].
 
 use crate::event_db::CourseDesignator;
 use crate::export_bitmap::ExportBitmap;
 use crate::export_driver::{ExportController, ExportError};
+use crate::export_xml::{ExportXml, Version};
 use crate::geometry::RectangleF;
 use crate::gpx_file::CoordinateMapper;
 use crate::graphics_target::GraphicsBitmapFormat;
@@ -51,9 +50,6 @@ const MAX_PIXEL_WIDTH: i32 = 2000;
 const MIN_DPI: f32 = 140.0;
 /// The largest resolution of the GIF (`MAXDPI`).
 const MAX_DPI: f32 = 200.0;
-
-/// The message of the XML export, which is not ported yet (batch 2B).
-pub const EXPORT_XML_NOT_PORTED: &str = "The IOF XML export (ExportXml) is not ported yet (batch 2B).";
 
 /// Exports the files of RouteGadget (`ExportRouteGadget`).
 pub struct ExportRouteGadget<'a> {
@@ -76,15 +72,17 @@ impl<'a> ExportRouteGadget<'a> {
         Ok(ExportRouteGadget { controller, map_display })
     }
 
-    /// Writes the IOF XML file of version 2 or 3 (`ExportXml`). Not ported yet (batch 2B): the error names it, after
-    /// the version check of C#.
-    pub fn export_xml(&self, _xml_file_name: &str, version: i32) -> Result<(), ExportError> {
-        if version != 2 && version != 3 {
+    /// Writes the IOF XML file of version 2 or 3 over the area of all the print areas (`ExportXml`).
+    pub fn export_xml(&self, xml_file_name: &str, version: i32) -> Result<(), ExportError> {
+        let Some(version) = Version::from_number(version) else {
             return Err(ExportError::new(format!("Unknown XML version {version}")));
-        }
-        // Get the area to export, as the C# does before writing.
-        let _map_area = self.get_all_print_areas()?;
-        Err(ExportError::new(EXPORT_XML_NOT_PORTED.to_string()))
+        };
+        // Get the area to export.
+        let map_area = self.get_all_print_areas()?;
+
+        // Export the XML file.
+        let mapper = CoordinateMapper::of_map_display(&self.map_display)?;
+        ExportXml::new(self.controller.event_db(), map_area, mapper.as_ref()).write_xml(xml_file_name, version)
     }
 
     /// Writes the GIF of the map, with a resolution of 140 to 200 dpi and at most 2000 pixels wide (`ExportGif`).
