@@ -1,12 +1,17 @@
 # Compila o Purple Pen (Rust) num servidor Windows, gera o instalador Inno Setup e publica a release do GitHub com ele
 # anexado. Dispara com o envio de uma etiqueta vX.Y.Z (igual à versão do Cargo.toml e do .iss) ou à mão, em Actions,
 # «Run workflow», para uma etiqueta que já existe. As notas da release vêm de docs/releases/vX.Y.Z.md.
+# Num pull request que altere o workflow ou o instalador, só compila e guarda o instalador como artefacto (ensaio).
 # O atualizador do programa lê a última release estável e verifica o SHA-256 que o GitHub calcula para o instalador.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "instalador/**"
   workflow_dispatch:
     inputs:
       tag:
@@ -17,11 +22,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ github.event.inputs.tag || github.ref }}
   cancel-in-progress: false
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  ENSAIO: ${{ github.event_name == 'pull_request' }}
   # PDFium chromium/8100: o mesmo pdfium.dll da migração (README, secção PDFium), do pacote NuGet bblanchon.pdfium.win32.
   PDFIUM_URL: https://api.nuget.org/v3-flatcontainer/bblanchon.pdfium.win32/157.0.8100/bblanchon.pdfium.win32.157.0.8100.nupkg
   PDFIUM_SHA256: 5d4f22cd4cab25377e36bc32018cc2051fa8334c2ee5b187449a02e22c092f91
@@ -37,10 +43,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.event_name == 'pull_request' && github.sha || env.TAG }}
 
       - name: Confirmar a versão
         run: |
+          if ($env:ENSAIO -eq 'true') {
+            # Ensaio: a etiqueta é a da versão do Cargo.toml.
+            $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+            $env:TAG = "v$v"
+            "TAG=v$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
           if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Etiqueta inválida: $env:TAG (esperado vX.Y.Z)" }
           $versao = $Matches[1]
           $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
@@ -97,6 +109,7 @@ jobs:
           path: ${{ env.INSTALADOR }}
 
       - name: Publicar a release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
