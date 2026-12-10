@@ -830,8 +830,10 @@ mod tests {
         assert!(!SCRIPT.contains('"'));
     }
 
-    /// Finding M7: PowerShell is the one of the system, by its full path.
+    /// Finding M7: PowerShell is the one of the system, by its full path. Only on Windows: elsewhere `C:\Windows` is
+    /// not an absolute path and the separators of the path are not backslashes.
     #[test]
+    #[cfg_attr(not(windows), ignore = "the path of PowerShell is a path of Windows")]
     fn powershell_is_looked_up_by_its_full_path() {
         let path = powershell_path();
         assert!(path.is_absolute(), "{}", path.display());

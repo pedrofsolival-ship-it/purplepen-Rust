@@ -1013,10 +1013,12 @@ impl SymbolDB {
 mod tests {
     use super::*;
 
-    /// The embedded file is the symbols file of the program and reads completely.
+    /// The embedded file is the symbols file of the program and reads completely. Its size is counted without the
+    /// carriage returns: the repository keeps it with LF line ends, and a Windows checkout may turn them into CRLF.
     #[test]
     fn embedded_symbols_read() {
-        assert_eq!(SYMBOLS_XML.len(), 685_980);
+        let sem_cr = SYMBOLS_XML.iter().filter(|&&b| b != b'\r').count();
+        assert_eq!(sem_cr, 670_788);
         let db = SymbolDB::from_embedded("2004").unwrap();
         assert!(db.has_language("en"));
         assert_eq!(db.symbol("1.10").unwrap().get_text("en").as_deref(), Some("knoll"));
