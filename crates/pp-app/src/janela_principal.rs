@@ -16,6 +16,7 @@ use pp_app_core::distance_climb::DistanceClimbViewModel;
 use pp_app_core::lock_controller;
 use pp_app_core::main_window::MainWindowViewModel;
 use pp_core::controller::Pane;
+use pp_core::description_renderer::HitTestResult;
 use pp_core::map_display::MapServices;
 use pp_ui::map_viewer::mouse::{FancyMouseEvent, route_fancy_event};
 use pp_ui::map_viewer::{MapViewer, MapViewerSettings};
@@ -49,6 +50,9 @@ pub struct JanelaPrincipal {
     /// The description viewer.
     pub descricao: VisorDescricao,
     copia_descricao: (Option<DescriptionData>, Option<SelectedLines>),
+    /// A click that opens the popup of a cell, kept until the view model is free (point 7 of the review: it was lost
+    /// when the worker was busy in the frame of the click).
+    popup_pendente: Option<PopupPendente>,
     faixa: CoursePartBannerViewModel,
     distancia: DistanceClimbViewModel,
     icones: Icones,
@@ -59,6 +63,15 @@ pub struct JanelaPrincipal {
     pub titulo_enviado: String,
     /// `ExitCommand` was confirmed: the window may close (`exitConfirmed`).
     pub sair_confirmado: bool,
+}
+
+/// A click that opens the popup of a description cell, waiting for the view model.
+struct PopupPendente {
+    hit: HitTestResult,
+    onde: Pos2,
+    ppp: f32,
+    /// The description that was clicked: the popup is not opened if it changed meanwhile.
+    descricao: Option<DescriptionData>,
 }
 
 /// `TrackModifiers` of `MainWindow.axaml.cs`: Ctrl+Shift or Ctrl+Alt held shows the hidden "Debug" and "Translate
@@ -89,6 +102,7 @@ impl JanelaPrincipal {
             topologia: MapViewer::new(MapViewerSettings::TOPOLOGY),
             descricao: VisorDescricao::default(),
             copia_descricao: (None, None),
+            popup_pendente: None,
             faixa,
             distancia,
             icones: Icones::default(),
@@ -287,12 +301,18 @@ impl JanelaPrincipal {
                 }
             });
 
-            // The popup of the description is built with the view model, in this frame.
-            if let (Some((AcaoPainel::AbrirPopup(hit, onde), ppp)), Some(vm), Some(renderer)) =
-                (popup.take(), guarda.as_deref_mut(), self.descricao.renderer().cloned())
-                && let Some(p) = paineis::construir_popup(&mut vm.description_viewer, &hit, &renderer, ppp)
+            // The popup of the description is built with the view model: in this frame if it is free, else in the
+            // first frame where it is, for the description that was clicked.
+            if let Some((AcaoPainel::AbrirPopup(hit, onde), ppp)) = popup.take() {
+                self.popup_pendente = Some(PopupPendente { hit, onde, ppp, descricao: self.copia_descricao.0.clone() });
+            }
+            if let Some(vm) = guarda.as_deref_mut()
+                && let Some(p) = self.popup_pendente.take()
+                && vm.description_viewer.description_data == p.descricao
+                && let Some(renderer) = self.descricao.renderer().cloned()
+                && let Some(popup) = paineis::construir_popup(&mut vm.description_viewer, &p.hit, &renderer, p.ppp)
             {
-                self.descricao.abrir_popup(p, onde);
+                self.descricao.abrir_popup(popup, p.onde);
             }
 
             // The arrow keys scroll the map (`MainWindow_KeyDown`).
