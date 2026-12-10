@@ -1,5 +1,6 @@
-//! A click in the description while the worker is busy (point 7 of the review of the side panel): the popup of the
-//! clicked cell opens once the worker is free, instead of the click being lost.
+//! The side panel with the sample event: a click in the description while the worker is busy (point 7 of the review of
+//! the side panel) opens the popup of the clicked cell once the worker is free, instead of the click being lost; the
+//! Distance/Climb view does not widen the column.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -130,4 +131,24 @@ fn o_clique_na_sinaletica_com_o_programa_ocupado_abre_o_menu_depois() {
     libertar.send(()).unwrap();
     c.assentar();
     assert!(c.janela().descricao.popup_aberto(), "the popup opens once the worker is free");
+}
+
+/// The Distance/Climb view of a course does not widen the left column (it grew at each frame, to 392 pixels in the
+/// program: the labels of the legs and the scroll bars were wider than the columns computed from its width).
+#[test]
+fn a_vista_distancia_nao_alarga_a_coluna() {
+    let mut c = corredor("pp-app-testes-painel-largura");
+    let inicial = c.janela().rects["painel-esquerdo"].width();
+    c.janela().nucleo.enviar(Box::new(|vm| {
+        let _ = vm.set_selected_tab_index(3);
+        let _ = vm.set_show_distance_climb(true);
+    }));
+    c.assentar();
+    assert!(!c.janela().nucleo.tentar().unwrap().distance_climb.legs.is_empty(), "the course has legs");
+    let mut larguras = Vec::new();
+    for _ in 0..10 {
+        c.imagem(Vec::new());
+        larguras.push(c.janela().rects["painel-esquerdo"].width());
+    }
+    assert!(larguras.iter().all(|l| (l - inicial).abs() < 0.01), "{inicial}: {larguras:?}");
 }
