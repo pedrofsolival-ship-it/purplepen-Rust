@@ -10,7 +10,7 @@ resolver = "3"
 members = ["crates/pp-dotnet", "crates/pp-graphics", "crates/pp-map", "crates/pp-core", "crates/pp-proj-pilot", "crates/pp-skia", "crates/pp-pdf", "crates/pp-app-core", "crates/pp-ui", "crates/pp-app"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 publish = false
 
