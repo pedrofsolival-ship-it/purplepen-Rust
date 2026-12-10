@@ -185,135 +185,167 @@ pub fn painel_distancia(ui: &mut Ui, d: &DistanceClimbViewModel, livre: bool) ->
             texto(ui, crate::t("DistanceClimb_NoLegs", "This course has no legs to measure."));
             return;
         }
-        egui::ScrollArea::vertical().id_salt("pp-distancia").auto_shrink([false, false]).show(ui, |ui| {
-            // Three columns of the same width, for the three grids.
-            let espaco = ui.spacing().item_spacing.x;
-            let coluna = ((ui.available_width() - 2.0 * espaco) / 3.0).max(1.0);
-            let grelha = |id: &str| egui::Grid::new(id).num_columns(3).min_col_width(coluna).max_col_width(coluna);
+        // The scroll bar is always there: one that appears grows with an animation, and the panel would grow with it.
+        egui::ScrollArea::vertical()
+            .id_salt("pp-distancia")
+            .auto_shrink([false, false])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .show(ui, |ui| {
+                // Three columns of fixed widths for all the tables, the first one wider for the labels of the legs. Every
+                // cell is exactly as wide as its column and its text wraps in it, and the rows are not `Grid`s (which lay
+                // out a frame with the widths of the previous one): a wider row would widen the resizable panel, and the
+                // columns, computed from its width, would widen it again at the next frame.
+                // Whole pixels and one to spare: the rectangles are rounded, and a fraction too many grows the panel too.
+                // The distance and the climb take a quarter each ("4,296 m", "Distância"), the label of the leg the rest
+                // ("1 (42) → 2 (43)" fits at the default width of 250 pixels).
+                let resto = (ui.available_width() - 2.0 * ESPACO_TABELA - 1.0).max(3.0);
+                let numeros = (resto * 0.26).floor();
+                let col = [(resto - 2.0 * numeros).floor(), numeros, numeros];
 
-            grelha("pp-pernas-cab").show(ui, |ui| {
-                ui.strong(crate::t("DistanceClimb_LegHeader", "Leg"));
-                ui.strong(crate::t("DistanceClimb_DistanceHeader", "Distance"));
-                ui.strong(crate::t("DistanceClimb_ClimbHeader", "Climb"));
-                ui.end_row();
-            });
-            egui::ScrollArea::vertical().id_salt("pp-pernas").max_height(altura * 0.45).show(ui, |ui| {
-                grelha("pp-pernas").striped(true).show(ui, |ui| {
+                fila(ui, false, |ui| {
+                    celula(ui, col[0], |ui| {
+                        texto(ui, RichText::new(crate::t("DistanceClimb_LegHeader", "Leg")).strong())
+                    });
+                    celula(ui, col[1], |ui| {
+                        texto(ui, RichText::new(crate::t("DistanceClimb_DistanceHeader", "Distance")).strong())
+                    });
+                    celula(ui, col[2], |ui| {
+                        texto(ui, RichText::new(crate::t("DistanceClimb_ClimbHeader", "Climb")).strong())
+                    });
+                });
+                let fora = ui.available_width();
+                // A floating scroll bar for the list: over the right of the climbs, it does not narrow the columns.
+                ui.spacing_mut().scroll.floating = true;
+                egui::ScrollArea::vertical().id_salt("pp-pernas").max_height(altura * 0.45).show(ui, |ui| {
+                    // The scroll bar of the list takes its width from the last column: the others stay under the headers.
+                    let barra = (fora - ui.available_width()).max(0.0);
+                    let col = [col[0], col[1], (col[2] - barra).max(1.0)];
                     for (k, perna) in d.legs.iter().enumerate() {
-                        let escolhida = d.selected_leg == Some(k);
-                        if ui.selectable_label(escolhida, &perna.label).clicked() {
-                            acao = Some(AcaoPainel::Perna(if escolhida { None } else { Some(k) }));
-                        }
-                        ui.label(&perna.distance_text);
-                        ui.label(&perna.climb_text);
-                        ui.end_row();
+                        fila(ui, k % 2 == 1, |ui| {
+                            let escolhida = d.selected_leg == Some(k);
+                            // A clickable text rather than a selectable button: the size and the padding of the
+                            // buttons of the program would wrap the labels and make the rows tall.
+                            let botao = celula(ui, col[0], |ui| perna_selecionavel(ui, escolhida, &perna.label));
+                            if botao.clicked() {
+                                acao = Some(AcaoPainel::Perna(if escolhida { None } else { Some(k) }));
+                            }
+                            celula(ui, col[1], |ui| texto(ui, &perna.distance_text));
+                            celula(ui, col[2], |ui| texto(ui, &perna.climb_text));
+                        });
                     }
                 });
-            });
-            ui.separator();
-            grelha("pp-totais").show(ui, |ui| {
-                texto(ui, crate::t("DistanceClimb_TotalLabel", "Total along the best routes"));
-                ui.label(&d.total_distance_text);
-                ui.label(&d.total_climb_text);
-                ui.end_row();
-            });
-            if d.has_map_issue_leg {
-                texto(
-                    ui,
-                    format!(
-                        "{} {}",
-                        crate::t(
-                            "DistanceClimb_MapIssueLabel",
-                            "Map issue to start, along the marked route (not in the total)",
-                        ),
-                        d.map_issue_distance_text
-                    ),
-                );
-            }
-            if d.has_legs_without_routes() {
-                texto(
-                    ui,
-                    format!(
-                        "{} {}",
-                        crate::t(
-                            "DistanceClimb_LegsWithoutRoutesLabel",
-                            "Legs without route options (measured in a straight line):",
-                        ),
-                        d.legs_without_routes
-                    ),
-                );
-            }
-            ui.horizontal_wrapped(|ui| {
-                if !d.total_climb_uncertainty_text.is_empty() {
+                ui.spacing_mut().scroll = ui.ctx().global_style().spacing.scroll;
+                ui.separator();
+                fila(ui, false, |ui| {
+                    celula(ui, col[0], |ui| {
+                        texto(ui, crate::t("DistanceClimb_TotalLabel", "Total along the best routes"))
+                    });
+                    celula(ui, col[1], |ui| texto(ui, &d.total_distance_text));
+                    celula(ui, col[2], |ui| texto(ui, &d.total_climb_text));
+                });
+                if d.has_map_issue_leg {
                     texto(
                         ui,
                         format!(
                             "{} {}",
-                            crate::t("DistanceClimb_ComputedClimbLabel", "Computed climb, uncertainty"),
-                            d.total_climb_uncertainty_text
+                            crate::t(
+                                "DistanceClimb_MapIssueLabel",
+                                "Map issue to start, along the marked route (not in the total)",
+                            ),
+                            d.map_issue_distance_text
                         ),
                     );
                 }
-                if ui
-                    .add_enabled(
-                        d.can_apply_climb_to_course,
-                        egui::Button::new(crate::t("DistanceClimb_ApplyToCourseButton", "Apply to course")),
-                    )
-                    .on_hover_text(crate::t(
-                        "DistanceClimb_ApplyToCourseToolTip",
-                        "Sets the climb of the course (description sheet, reports, exports) to this total",
-                    ))
-                    .clicked()
-                {
-                    acao = Some(AcaoPainel::AplicarSubida);
-                }
-            });
-            if d.can_configure_terrain() {
-                if d.is_terrain_not_configured() {
-                    texto(
-                        ui,
-                        crate::t(
-                            "DistanceClimb_TerrainNotConfigured",
-                            "Set the contour interval to have the climb computed from the map.",
-                        ),
-                    );
-                }
-                if d.is_terrain_building() {
-                    texto(ui, crate::t("DistanceClimb_TerrainBuilding", "Computing the terrain model of the map..."));
-                }
-                if d.is_terrain_unavailable() {
-                    texto(
-                        ui,
-                        crate::t(
-                            "DistanceClimb_TerrainUnavailable",
-                            "The map has no contour lines that could be used.",
-                        ),
-                    );
-                }
-                if d.has_uncertain_contours() {
+                if d.has_legs_without_routes() {
                     texto(
                         ui,
                         format!(
                             "{} {}",
-                            crate::t("DistanceClimb_UncertainContoursLabel", "Contours with a guessed level or none:"),
-                            d.uncertain_contours
+                            crate::t(
+                                "DistanceClimb_LegsWithoutRoutesLabel",
+                                "Legs without route options (measured in a straight line):",
+                            ),
+                            d.legs_without_routes
                         ),
                     );
                 }
-                if ui.button(crate::t("DistanceClimb_TerrainSettingsButton", "Terrain model...")).clicked() {
-                    acao = Some(AcaoPainel::Terreno);
+                ui.horizontal_wrapped(|ui| {
+                    if !d.total_climb_uncertainty_text.is_empty() {
+                        texto(
+                            ui,
+                            format!(
+                                "{} {}",
+                                crate::t("DistanceClimb_ComputedClimbLabel", "Computed climb, uncertainty"),
+                                d.total_climb_uncertainty_text
+                            ),
+                        );
+                    }
+                    if ui
+                        .add_enabled(
+                            d.can_apply_climb_to_course,
+                            egui::Button::new(crate::t("DistanceClimb_ApplyToCourseButton", "Apply to course")),
+                        )
+                        .on_hover_text(crate::t(
+                            "DistanceClimb_ApplyToCourseToolTip",
+                            "Sets the climb of the course (description sheet, reports, exports) to this total",
+                        ))
+                        .clicked()
+                    {
+                        acao = Some(AcaoPainel::AplicarSubida);
+                    }
+                });
+                if d.can_configure_terrain() {
+                    if d.is_terrain_not_configured() {
+                        texto(
+                            ui,
+                            crate::t(
+                                "DistanceClimb_TerrainNotConfigured",
+                                "Set the contour interval to have the climb computed from the map.",
+                            ),
+                        );
+                    }
+                    if d.is_terrain_building() {
+                        texto(
+                            ui,
+                            crate::t("DistanceClimb_TerrainBuilding", "Computing the terrain model of the map..."),
+                        );
+                    }
+                    if d.is_terrain_unavailable() {
+                        texto(
+                            ui,
+                            crate::t(
+                                "DistanceClimb_TerrainUnavailable",
+                                "The map has no contour lines that could be used.",
+                            ),
+                        );
+                    }
+                    if d.has_uncertain_contours() {
+                        texto(
+                            ui,
+                            format!(
+                                "{} {}",
+                                crate::t(
+                                    "DistanceClimb_UncertainContoursLabel",
+                                    "Contours with a guessed level or none:"
+                                ),
+                                d.uncertain_contours
+                            ),
+                        );
+                    }
+                    if ui.button(crate::t("DistanceClimb_TerrainSettingsButton", "Terrain model...")).clicked() {
+                        acao = Some(AcaoPainel::Terreno);
+                    }
                 }
-            }
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(crate::t("DistanceClimb_RoutesHeader", "Route options of the selected leg"))
-                            .strong(),
-                    )
-                    .wrap(),
-                );
-                if !d.is_drawing_route {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(crate::t("DistanceClimb_RoutesHeader", "Route options of the selected leg"))
+                                .strong(),
+                        )
+                        .wrap(),
+                    );
+                    if !d.is_drawing_route {
                     if ui
                         .add_enabled(
                             d.can_draw_route,
@@ -341,67 +373,114 @@ pub fn painel_distancia(ui: &mut Ui, d: &DistanceClimbViewModel, livre: bool) ->
                 {
                     acao = Some(AcaoPainel::GravarRota);
                 }
-            });
-            if !d.has_selected_leg() {
-                texto(ui, crate::t("DistanceClimb_SelectLegHint", "Select a leg to see and draw its route options."));
-            } else if d.routes.is_empty() {
-                texto(ui, crate::t("DistanceClimb_NoRoutesHint", "No route options yet. Use Draw route."));
-            } else {
-                for r in &d.routes {
-                    // One grid per route, with the columns of the legs, then a line of marks and buttons.
-                    grelha(&format!("pp-rota-{}", r.route_index)).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let (quadrado, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
-                            ui.painter().rect_filled(quadrado, 1.0, cor_hex(&r.color));
-                            if r.is_best {
-                                ui.label(format!("{} \u{2605}", r.number())).on_hover_text(crate::t(
-                                    "DistanceClimb_BestRouteToolTip",
-                                    "Best route (the shortest)",
-                                ));
-                            } else {
-                                ui.label(r.number().to_string());
+                });
+                if !d.has_selected_leg() {
+                    texto(
+                        ui,
+                        crate::t("DistanceClimb_SelectLegHint", "Select a leg to see and draw its route options."),
+                    );
+                } else if d.routes.is_empty() {
+                    texto(ui, crate::t("DistanceClimb_NoRoutesHint", "No route options yet. Use Draw route."));
+                } else {
+                    for r in &d.routes {
+                        // One grid per route, with the columns of the legs, then a line of marks and buttons.
+                        fila(ui, false, |ui| {
+                            celula(ui, col[0], |ui| {
+                                let (quadrado, _) = ui.allocate_exact_size(Vec2::splat(10.0), egui::Sense::hover());
+                                ui.painter().rect_filled(quadrado, 1.0, cor_hex(&r.color));
+                                if r.is_best {
+                                    ui.label(format!("{} \u{2605}", r.number())).on_hover_text(crate::t(
+                                        "DistanceClimb_BestRouteToolTip",
+                                        "Best route (the shortest)",
+                                    ));
+                                } else {
+                                    ui.label(r.number().to_string());
+                                }
+                            });
+                            celula(ui, col[1], |ui| texto(ui, &r.distance_text));
+                            if let Some(valor) = celula(ui, col[2], |ui| caixa_subida(ui, r)) {
+                                acao = Some(AcaoPainel::MudarSubidaRota(r.route_index, valor));
                             }
                         });
-                        ui.label(&r.distance_text);
-                        if let Some(valor) = caixa_subida(ui, r, coluna) {
-                            acao = Some(AcaoPainel::MudarSubidaRota(r.route_index, valor));
-                        }
-                        ui.end_row();
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        if r.is_manual {
-                            texto(ui, crate::t("DistanceClimb_ManualMark", "entered by hand"));
-                        } else if r.is_computed {
-                            texto(ui, crate::t("DistanceClimb_AutoMark", "computed"));
-                        }
-                        if !r.uncertainty_text.is_empty() {
-                            texto(ui, &r.uncertainty_text);
-                        }
-                        if r.is_manual
-                            && ui
-                                .button(crate::t("DistanceClimb_ResetAutoButton", "Use computed"))
-                                .on_hover_text(crate::t(
-                                    "DistanceClimb_ResetAutoToolTip",
-                                    "Replace the climb entered by hand with the computed one",
-                                ))
+                        ui.horizontal_wrapped(|ui| {
+                            if r.is_manual {
+                                texto(ui, crate::t("DistanceClimb_ManualMark", "entered by hand"));
+                            } else if r.is_computed {
+                                texto(ui, crate::t("DistanceClimb_AutoMark", "computed"));
+                            }
+                            if !r.uncertainty_text.is_empty() {
+                                texto(ui, &r.uncertainty_text);
+                            }
+                            if r.is_manual
+                                && ui
+                                    .button(crate::t("DistanceClimb_ResetAutoButton", "Use computed"))
+                                    .on_hover_text(crate::t(
+                                        "DistanceClimb_ResetAutoToolTip",
+                                        "Replace the climb entered by hand with the computed one",
+                                    ))
+                                    .clicked()
+                            {
+                                acao = Some(AcaoPainel::UsarSubidaCalculada(r.route_index));
+                            }
+                            if ui
+                                .button(LIXO)
+                                .on_hover_text(crate::t("DistanceClimb_DeleteRouteToolTip", "Delete this route option"))
                                 .clicked()
-                        {
-                            acao = Some(AcaoPainel::UsarSubidaCalculada(r.route_index));
-                        }
-                        if ui
-                            .button(LIXO)
-                            .on_hover_text(crate::t("DistanceClimb_DeleteRouteToolTip", "Delete this route option"))
-                            .clicked()
-                        {
-                            acao = Some(AcaoPainel::ApagarRota(r.route_index));
-                        }
-                    });
-                    ui.separator();
+                            {
+                                acao = Some(AcaoPainel::ApagarRota(r.route_index));
+                            }
+                        });
+                        ui.separator();
+                    }
                 }
-            }
-        });
+            });
     });
     acao
+}
+
+/// The label of a leg, which selects it: the selected one on the background of the selection.
+fn perna_selecionavel(ui: &mut Ui, escolhida: bool, rotulo: &str) -> egui::Response {
+    let visuais = ui.visuals();
+    let (fundo, cor) = if escolhida {
+        (visuais.selection.bg_fill, visuais.selection.stroke.color)
+    } else {
+        (Color32::TRANSPARENT, visuais.text_color())
+    };
+    let resposta = egui::Frame::new()
+        .fill(fundo)
+        .corner_radius(2.0)
+        .inner_margin(egui::Margin::symmetric(3, 1))
+        .show(ui, |ui| ui.add(egui::Label::new(RichText::new(rotulo).color(cor)).wrap().sense(Sense::click())))
+        .inner;
+    resposta.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A row of a table, with the background of the odd rows (`faint_bg_color`, as a striped `Grid`).
+fn fila<R>(ui: &mut Ui, listrada: bool, conteudo: impl FnOnce(&mut Ui) -> R) -> R {
+    let fundo = if listrada { ui.visuals().faint_bg_color } else { Color32::TRANSPARENT };
+    egui::Frame::new()
+        .fill(fundo)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = ESPACO_TABELA;
+                conteudo(ui)
+            })
+            .inner
+        })
+        .inner
+}
+
+/// The space between the columns of the tables of the Distance/Climb panel.
+const ESPACO_TABELA: f32 = 4.0;
+
+/// A cell of a table exactly `largura` wide: its contents are laid out from the left and wrap in it.
+fn celula<R>(ui: &mut Ui, largura: f32, conteudo: impl FnOnce(&mut Ui) -> R) -> R {
+    let disposicao = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
+    ui.allocate_ui_with_layout(Vec2::new(largura, 0.0), disposicao, |ui| {
+        ui.set_width(largura);
+        conteudo(ui)
+    })
+    .inner
 }
 
 /// The glyph of the delete button.
@@ -410,16 +489,12 @@ const LIXO: &str = "\u{1F5D1}";
 /// The editable climb of a route: the value being typed is kept in the memory of egui while the box has the focus,
 /// and given when the focus leaves it (Enter, Tab or a click elsewhere; Esc goes back to the value of the route).
 /// `Some(value)` when a new valid climb was entered.
-fn caixa_subida(
-    ui: &mut Ui,
-    r: &pp_app_core::distance_climb::DistanceClimbRouteRow,
-    largura: f32,
-) -> Option<Option<f64>> {
+fn caixa_subida(ui: &mut Ui, r: &pp_app_core::distance_climb::DistanceClimbRouteRow) -> Option<Option<f64>> {
     let id = egui::Id::unique(("pp-subida", r.route_index));
     let atual = r.climb.map(|c| format!("{c:.0}")).unwrap_or_default();
     let mut s = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| atual.clone());
     let resp = ui
-        .add(egui::TextEdit::singleline(&mut s).desired_width((largura - 8.0).max(20.0)))
+        .add(egui::TextEdit::singleline(&mut s).desired_width(f32::INFINITY))
         .on_hover_text(crate::t("DistanceClimb_ClimbToolTip", "Climb along this route, in meters"));
     if resp.has_focus() {
         ui.data_mut(|m| m.insert_temp(id, s));
@@ -792,7 +867,7 @@ mod testes {
     fn modelo() -> DistanceClimbViewModel {
         let legs = (0..12)
             .map(|k| {
-                DistanceClimbLegRow::new(LegDistanceMeasure::new(
+                let mut perna = DistanceClimbLegRow::new(LegDistanceMeasure::new(
                     Id::new(k),
                     Id::new(k + 1),
                     Id::new(k),
@@ -807,7 +882,10 @@ mod testes {
                     15.0,
                     ClimbOrigin::Computed,
                     5.0,
-                ))
+                ));
+                // The label of the program: number and code of each end ("1 (31) → 2 (32)").
+                perna.label = format!("{} ({}) → {} ({})", k, k + 30, k + 1, k + 31);
+                perna
             })
             .collect();
         let routes = (0..2)
@@ -870,6 +948,7 @@ mod testes {
         d: &DistanceClimbViewModel,
         eventos: Vec<egui::Event>,
     ) -> (Vec<(String, Rect)>, Option<AcaoPainel>) {
+        pp_ui::aplicar(ctx, pp_ui::Modo::Claro);
         let mut entrada = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(largura, 3000.0))),
             events: eventos,
@@ -900,6 +979,53 @@ mod testes {
             juntar(&forma.shape, &mut textos);
         }
         (textos, acao)
+    }
+
+    /// The widths of a resizable left panel of `largura` pixels that shows the Distance/Climb panel, frame by frame,
+    /// with the style of the program.
+    fn larguras_no_painel(d: &DistanceClimbViewModel, largura: f32, modo: pp_ui::Modo) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        pp_ui::aplicar(&ctx, modo);
+        let entrada = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1400.0, 1000.0))),
+            ..Default::default()
+        };
+        let mut larguras = Vec::new();
+        for _ in 0..12 {
+            let mut s = ctx.run_ui(entrada.clone(), |ui| {
+                let r = egui::Panel::left("teste-esquerda")
+                    .default_size(largura)
+                    .size_range(166.0..=600.0)
+                    .resizable(true)
+                    .frame(egui::Frame::new())
+                    .show(ui, |ui| {
+                        egui::Frame::new().inner_margin(4.0).show(ui, |ui| {
+                            painel_distancia(ui, d, true);
+                        });
+                    });
+                larguras.push(r.response.rect.width());
+            });
+            s.textures_delta.clear();
+        }
+        larguras
+    }
+
+    /// The panel does not widen the resizable column that holds it (it grew at each frame: its columns were computed
+    /// from its width, and a cell, a row or a scroll bar wider than them widened it).
+    #[test]
+    fn o_painel_nao_alarga_a_coluna() {
+        let com_rotas = modelo();
+        let mut sem_rotas = modelo();
+        sem_rotas.selected_leg = None;
+        sem_rotas.routes.clear();
+        for d in [&com_rotas, &sem_rotas] {
+            for largura in [166.0, 250.0] {
+                for modo in [pp_ui::Modo::Claro, pp_ui::Modo::Escuro] {
+                    let larguras = larguras_no_painel(d, largura, modo);
+                    assert!(larguras.iter().all(|l| (l - largura).abs() < 0.01), "{largura}: {larguras:?}");
+                }
+            }
+        }
     }
 
     /// The marks and buttons of the routes are drawn; the reset button only for the climb entered by hand.
