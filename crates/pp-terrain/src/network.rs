@@ -21,6 +21,31 @@ const TANGENT_LENGTH: f64 = 0.5;
 const MAX_SIDE_SAMPLES: usize = 60;
 /// Grid units per mm of the noding grid (`PrecisionModel(10000)`): a grid of 0.0001 mm.
 const NODING_SCALE: f64 = 10000.0;
+/// Largest gap, in mm, between two contour ends that are taken as one line drawn in two pieces: such ends are joined
+/// even when their symbols differ (a contour drawn partly as an index contour) or when they close a loop shorter than
+/// the stub length. Two different contours are never this close end to end. Not in the C# code.
+const SAME_LINE_GAP: f64 = 0.25;
+/// Gaps longer than the tolerance, up to this many times the tolerance, are bridged when the two ends point at each
+/// other: the gaps left in a contour for its height label are often a little longer than the tolerance. Not in the C#
+/// code.
+const ALIGNED_GAP_FACTOR: f64 = 2.0;
+/// Smallest cosine of the angle between the outward direction of an end and the bridge, for a long gap (45°).
+const ALIGNED_GAP_COSINE: f64 = std::f64::consts::FRAC_1_SQRT_2;
+/// Step, in degrees, between the directions tried for an end whose straight extension is blocked. Not in the C# code.
+const TURN_STEP_DEGREES: f64 = 5.0;
+/// Largest turn, in degrees, from the outward direction of an end, for its extension to the frame. Not in the C# code.
+const MAX_TURN_DEGREES: f64 = 135.0;
+/// Longest outer edge, in mm, of the triangles kept in the area covered by the contours (see
+/// [`crate::outline::Region`]). Not in the C# code.
+const REGION_MAX_EDGE: f64 = 10.0;
+/// Longest part, in mm, of a turned extension inside the area covered by the contours: a turned extension leaves the
+/// contours at the edge of the map, it never runs between them through the gaps of other contours. Not in the C# code.
+const MAX_TURNED_INSIDE: f64 = 3.0;
+/// Step, in mm, at which a turned extension is checked against the area covered by the contours.
+const INSIDE_STEP: f64 = 0.25;
+/// Longest wall, in mm, from an end that is still blocked to the nearest other contour: contours that stop against a
+/// cliff run into their neighbours there. Not in the C# code.
+const MERGE_MAX: f64 = 3.0;
 
 /// An entry of the spatial index of the faces: the bounding box of a face and its index.
 type FaceEntry = GeomWithData<Rectangle<[f64; 2]>, usize>;
@@ -503,7 +528,9 @@ impl ContourNetwork {
         let (x1, x2) = (f64::from(map_bounds.left()) - margin, f64::from(map_bounds.right()) + margin);
         let (y1, y2) = (f64::from(map_bounds.top()) - margin, f64::from(map_bounds.bottom()) + margin);
         let frame = Frame { min_x: x1.min(x2), max_x: x1.max(x2), min_y: y1.min(y2), max_y: y1.max(y2) };
-        let walls = network.extend_open_ends(&frame);
+        let mut walls = network.extend_open_ends(&frame);
+        network.extend_blocked_ends(&frame, &mut walls);
+        network.merge_into_neighbours(&mut walls);
 
         network.polygonize(&frame, &walls);
         network.find_sides();
@@ -531,7 +558,7 @@ impl ContourNetwork {
 
             let mut nearest: Vec<Option<usize>> = vec![None; ends.len()];
             for i in 0..ends.len() {
-                let mut best = tolerance;
+                let mut best = tolerance * ALIGNED_GAP_FACTOR;
                 for j in 0..ends.len() {
                     if i == j {
                         continue;
@@ -552,10 +579,16 @@ impl ContourNetwork {
                 let (a, a_at_end) = ends[i];
                 let (b, b_at_end) = ends[j];
                 let (from, to) = (points[i], points[j]);
-                if a == b && chain_length(&self.chains[a]) < 3.0 * tolerance {
+                let gap = distance(from, to);
+                if gap > tolerance && !self.ends_point_at_each_other(a, a_at_end, b, b_at_end) {
+                    continue; // a long gap is bridged only along the line
+                }
+                // Ends this close are one line drawn in two pieces, whatever their symbols and length.
+                let same_line = gap <= SAME_LINE_GAP;
+                if a == b && !same_line && chain_length(&self.chains[a]) < 3.0 * tolerance {
                     continue; // a short stub: closing it on itself would invent a tiny loop
                 }
-                if self.chains[a].role != self.chains[b].role {
+                if self.chains[a].role != self.chains[b].role && !same_line {
                     continue; // a contour does not change from normal to index: these are two different contours
                 }
                 if self.bridge_is_blocked(from, to, a, b) {
@@ -593,6 +626,22 @@ impl ContourNetwork {
                 break;
             }
         }
+    }
+
+    /// True if two ends point at each other: the bridge between them leaves each end within 45° of its outward
+    /// direction.
+    fn ends_point_at_each_other(&self, a: usize, a_at_end: bool, b: usize, b_at_end: bool) -> bool {
+        let (from, to) = (end_point(&self.chains[a], a_at_end), end_point(&self.chains[b], b_at_end));
+        let gap = distance(from, to);
+        let (Some(da), Some(db)) = (end_direction(&self.chains[a], a_at_end), end_direction(&self.chains[b], b_at_end))
+        else {
+            return false;
+        };
+        if gap.is_nan() || gap <= 0.0 {
+            return false;
+        }
+        let (ux, uy) = ((to.x - from.x) / gap, (to.y - from.y) / gap);
+        da.0 * ux + da.1 * uy >= ALIGNED_GAP_COSINE && -(db.0 * ux + db.1 * uy) >= ALIGNED_GAP_COSINE
     }
 
     /// True if the straight bridge between two ends meets a chain other than the two it joins
@@ -637,6 +686,119 @@ impl ContourNetwork {
             }
         }
         walls
+    }
+
+    /// Extends each end whose straight extension is blocked in another direction, if one is free (not in the C#
+    /// code).
+    ///
+    /// On a map whose contours stop along an edge that is not square to them, the straight extension of an end meets
+    /// the neighbouring contours, and the contour, open at that end, separates nothing: it has no level and is left
+    /// out of the surface. The directions turned from the outward direction of the end by `TURN_STEP_DEGREES`, then
+    /// twice as much, and so on up to `MAX_TURN_DEGREES`, to the left and to the right, are tried in turn; the first
+    /// that reaches the frame without meeting a contour, and leaves the area covered by the contours within
+    /// `MAX_TURNED_INSIDE`, is taken. An end inside a closed contour, or in the middle of the map, finds none.
+    fn extend_blocked_ends(&mut self, frame: &Frame, walls: &mut Vec<[Coord; 2]>) {
+        if self.blocked_ends.is_empty() {
+            return;
+        }
+        let vertices: Vec<Coord> = self.chains.iter().flat_map(|chain| chain.points.iter().copied()).collect();
+        let region = crate::outline::Region::new(&vertices, REGION_MAX_EDGE);
+        // True if the ray from `end` along (ux, uy) is inside the region for more than `MAX_TURNED_INSIDE` mm in all.
+        let runs_inside = |end: Coord, ux: f64, uy: f64, reach: f64| -> bool {
+            let mut inside = 0.0;
+            let mut t = INSIDE_STEP / 2.0;
+            while t < reach {
+                if region.contains(Coord { x: end.x + ux * t, y: end.y + uy * t }) {
+                    inside += INSIDE_STEP;
+                    if inside > MAX_TURNED_INSIDE {
+                        return true;
+                    }
+                }
+                t += INSIDE_STEP;
+            }
+            false
+        };
+        let mut extended = Vec::new();
+        for index in 0..self.chains.len() {
+            if self.chains[index].closed || self.chains[index].blocked_ends == 0 {
+                continue;
+            }
+            for at_end in [false, true] {
+                let chain = &self.chains[index];
+                let end = end_point(chain, at_end);
+                if !self.blocked_ends.contains(&end) {
+                    continue;
+                }
+                let Some((dx, dy)) = end_direction(chain, at_end) else { continue };
+                let steps = (MAX_TURN_DEGREES / TURN_STEP_DEGREES).floor() as i32;
+                let wall = (1..=steps).flat_map(|k| [k, -k]).find_map(|k| {
+                    let (sin, cos) = (f64::from(k) * TURN_STEP_DEGREES).to_radians().sin_cos();
+                    let (ux, uy) = (dx * cos - dy * sin, dx * sin + dy * cos);
+                    let reach = distance_to_frame(end, ux, uy, frame) + 1.0;
+                    let start = Coord { x: end.x + ux * 0.01, y: end.y + uy * 0.01 };
+                    let far = Coord { x: end.x + ux * reach, y: end.y + uy * reach };
+                    let blocked = self.chains.iter().any(|other| segment_intersects_line(start, far, &other.points));
+                    if blocked || runs_inside(end, ux, uy, reach) { None } else { Some([end, far]) }
+                });
+                if let Some(wall) = wall {
+                    walls.push(wall);
+                    self.extensions.push(wall);
+                    let chain = &mut self.chains[index];
+                    chain.blocked_ends -= 1;
+                    chain.extended_ends += 1;
+                    extended.push(end);
+                }
+            }
+        }
+        self.blocked_ends.retain(|end| !extended.contains(end));
+    }
+
+    /// Joins each end that is still blocked to the nearest point of another contour, closer than `MERGE_MAX`, if the
+    /// way there crosses no contour: contours that stop against a cliff run into their neighbours there (not in the C#
+    /// code).
+    fn merge_into_neighbours(&mut self, walls: &mut Vec<[Coord; 2]>) {
+        let mut merged = Vec::new();
+        for index in 0..self.chains.len() {
+            if self.chains[index].closed || self.chains[index].blocked_ends == 0 {
+                continue;
+            }
+            for at_end in [false, true] {
+                let end = end_point(&self.chains[index], at_end);
+                if !self.blocked_ends.contains(&end) {
+                    continue;
+                }
+                let mut best: Option<(f64, Coord)> = None;
+                for (other_index, other) in self.chains.iter().enumerate() {
+                    if other_index == index {
+                        continue;
+                    }
+                    for pair in other.points.windows(2) {
+                        let target = crate::outline::nearest_on_segment(end, pair[0], pair[1]);
+                        let reach = distance(target, end);
+                        if reach <= MERGE_MAX && best.is_none_or(|(d, _)| reach < d) {
+                            best = Some((reach, target));
+                        }
+                    }
+                }
+                let Some((reach, target)) = best else { continue };
+                if reach < 1e-9 {
+                    continue; // already touching: the noding ties it
+                }
+                let (dx, dy) = ((target.x - end.x) / reach, (target.y - end.y) / reach);
+                let start = Coord { x: end.x + dx * 0.01, y: end.y + dy * 0.01 };
+                let stop = Coord { x: target.x - dx * 0.01, y: target.y - dy * 0.01 };
+                if reach > 0.02 && self.chains.iter().any(|other| segment_intersects_line(start, stop, &other.points)) {
+                    continue;
+                }
+                walls.push([end, target]);
+                self.extensions.push([end, target]);
+                let chain = &mut self.chains[index];
+                chain.blocked_ends -= 1;
+                chain.extended_ends += 1;
+                merged.push(end);
+            }
+        }
+        self.blocked_ends.retain(|end| !merged.contains(end));
     }
 
     /// Nodes the chains, the walls and the frame, polygonizes them into faces and indexes the faces
@@ -764,6 +926,50 @@ mod tests {
             vertex_count: points.len(),
             length_mm: 0.0,
         }
+    }
+
+    /// A contour whose straight extension runs into another contour is extended in a turned direction that is
+    /// free, and both contours separate faces.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn blocked_end_turns_to_a_free_direction() {
+        let lines = [
+            contour(1, SymbolRole::Contour, false, &[[10.0, 50.0], [50.0, 50.0]]),
+            contour(2, SymbolRole::Contour, false, &[[60.0, 40.0], [60.0, 95.0]]),
+        ];
+        let bounds = RectF { x: 0.0, y: 0.0, width: 100.0, height: 100.0 };
+        let network = ContourNetwork::build(&lines, bounds, 2.0);
+        let horizontal = &network.chains[0];
+        assert_eq!((horizontal.extended_ends, horizontal.blocked_ends), (2, 0));
+        assert!(network.blocked_ends.is_empty());
+        // The turned extension passes below the end of the other contour.
+        let turned = network.extensions.iter().find(|wall| wall[0] == Coord { x: 50.0, y: 50.0 }).unwrap();
+        assert!(turned[1].y < 50.0 && turned[1].x > 50.0, "{turned:?}");
+        assert!(network.chains.iter().all(ContourChain::separates));
+    }
+
+    /// Ends this close are one line, even across symbols, and a short loop with such a gap is closed.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn same_line_ends_are_joined_across_symbols() {
+        let lines = [
+            contour(1, SymbolRole::Contour, false, &[[0.0, 50.0], [50.0, 50.0]]),
+            contour(2, SymbolRole::IndexContour, false, &[[50.1, 50.0], [100.0, 50.0]]),
+            contour(
+                3,
+                SymbolRole::Contour,
+                false,
+                &[[20.0, 70.0], [21.0, 70.0], [21.0, 71.0], [20.0, 71.0], [20.0, 70.1]],
+            ),
+        ];
+        let bounds = RectF { x: 0.0, y: 0.0, width: 100.0, height: 100.0 };
+        let network = ContourNetwork::build(&lines, bounds, 2.0);
+        assert_eq!(network.chains.len(), 2);
+        let line = network.chains.iter().find(|chain| chain.source_ids.len() == 2).unwrap();
+        assert!(line.mixed_roles);
+        assert_eq!(line.role, SymbolRole::IndexContour);
+        let loop_ = network.chains.iter().find(|chain| chain.source_ids == vec![3]).unwrap();
+        assert!(loop_.closed);
     }
 
     /// Two halves of a contour across a small gap are joined, extended to the frame and separate two

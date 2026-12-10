@@ -25,6 +25,7 @@ pub mod map_source;
 pub mod model;
 pub mod network;
 pub mod noding;
+pub mod outline;
 pub mod polygonize;
 pub mod roles;
 pub mod surface;
