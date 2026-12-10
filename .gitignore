@@ -6,3 +6,4 @@ vendor/pdfium/**/*.dylib
 pacotes/saida/
 instalador/saida/
 docs/RELATORIO-L2.md
+graphify-out/

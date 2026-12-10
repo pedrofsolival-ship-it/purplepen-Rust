@@ -109,6 +109,8 @@ pub struct TerrainSettingsDialogViewModel {
     pub index_text: String,
     /// `LevelRangeText`.
     pub level_range_text: String,
+    /// The model built by the last analysis, for the terrain viewer.
+    pub analysis_model: Option<std::sync::Arc<pp_terrain::map_source::MapTerrainModel>>,
 }
 
 impl Default for TerrainSettingsDialogViewModel {
@@ -129,6 +131,7 @@ impl Default for TerrainSettingsDialogViewModel {
             ticks_text: String::new(),
             index_text: String::new(),
             level_range_text: String::new(),
+            analysis_model: None,
         }
     }
 }
@@ -193,6 +196,7 @@ impl TerrainSettingsDialogViewModel {
         self.is_analyzing = true;
         self.has_analysis = false;
         self.analysis_failed = false;
+        self.analysis_model = None;
         Some((self.roles_text(), self.index_every_value()))
     }
 
