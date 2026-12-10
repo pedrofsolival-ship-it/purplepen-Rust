@@ -169,10 +169,6 @@ pub fn OPEN_IMAGE_DIALOG_FILTER() -> &'static str {
         "Image file|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff",
     )
 }
-/// `MiscText.TerrainDemFilter`.
-pub fn TERRAIN_DEM_FILTER() -> &'static str {
-    pp_core::textos::com_recuo("MiscText", "TerrainDemFilter", "GeoTIFF file|*.tif")
-}
 /// `MiscText.ChangeMapFile_FileFilter`.
 pub fn CHANGE_MAP_FILE_FILE_FILTER() -> &'static str {
     pp_core::textos::com_recuo(
@@ -208,26 +204,6 @@ pub fn TRANSLATED_HELP_WEB_SITE() -> &'static str {
         "TranslatedHelpWebSite",
         "*** If there exists a web site in the translated language that contains documentation for Purple Pen, enter the URL (including http) as the translation of this item. Otherwise leave it alone.",
     )
-}
-/// `MiscText.TerrainNeedsOcadMap`.
-pub fn TERRAIN_NEEDS_OCAD_MAP() -> &'static str {
-    pp_core::textos::com_recuo(
-        "MiscText",
-        "TerrainNeedsOcadMap",
-        "The terrain model needs an OCAD map file. This event has no OCAD map, or the map file cannot be read.",
-    )
-}
-/// `MiscText.TerrainModelNotReady`.
-pub fn TERRAIN_MODEL_NOT_READY() -> &'static str {
-    pp_core::textos::com_recuo(
-        "MiscText",
-        "TerrainModelNotReady",
-        "The terrain model of the map is not ready. Set the contour interval in Event, Terrain Model, open the Distance/Climb tab and wait until the model has been computed.",
-    )
-}
-/// `MiscText.TerrainModelExported`.
-pub fn TERRAIN_MODEL_EXPORTED() -> &'static str {
-    pp_core::textos::com_recuo("MiscText", "TerrainModelExported", "Terrain model files created:\n{0}")
 }
 /// `MiscText.NoUnusedControls`.
 pub fn NO_UNUSED_CONTROLS() -> &'static str {

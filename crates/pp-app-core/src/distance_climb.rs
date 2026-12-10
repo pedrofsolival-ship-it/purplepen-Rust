@@ -6,7 +6,6 @@
 //! `OnClimbChanged`) only when the value changes. The callbacks that a route row receives in C# (`setClimb`,
 //! `resetClimb`) are methods of [`DistanceClimbViewModel`] that take the index of the route.
 
-use pp_core::climb_source::TerrainModelState;
 use pp_core::controller::{CommandStatus, Controller, ControllerResult};
 use pp_core::distance_climb_report::{ClimbOrigin, DistanceClimbReport, LegDistanceMeasure, LegRouteMeasure};
 use pp_core::event_db::ControlPointKind;
@@ -157,7 +156,7 @@ impl DistanceClimbRouteRow {
 }
 
 /// The Distance/Climb view (`DistanceClimbViewModel`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct DistanceClimbViewModel {
     /// The legs of the current course (`Legs`).
     pub legs: Vec<DistanceClimbLegRow>,
@@ -173,10 +172,6 @@ pub struct DistanceClimbViewModel {
     pub total_climb_text: String,
     /// `TotalClimbUncertaintyText`.
     pub total_climb_uncertainty_text: String,
-    /// The state of the terrain model (`TerrainState`).
-    pub terrain_state: TerrainModelState,
-    /// Contours whose level is ambiguous or unknown (`UncertainContours`).
-    pub uncertain_contours: usize,
     /// Legs without route options (`LegsWithoutRoutes`).
     pub legs_without_routes: i32,
     /// The course has a leg from the map issue point (`HasMapIssueLeg`).
@@ -193,29 +188,6 @@ pub struct DistanceClimbViewModel {
     pub can_save_route: bool,
 }
 
-impl Default for DistanceClimbViewModel {
-    fn default() -> Self {
-        DistanceClimbViewModel {
-            legs: Vec::new(),
-            routes: Vec::new(),
-            selected_leg: None,
-            has_legs: false,
-            total_distance_text: String::new(),
-            total_climb_text: String::new(),
-            total_climb_uncertainty_text: String::new(),
-            terrain_state: TerrainModelState::NoOcadMap,
-            uncertain_contours: 0,
-            legs_without_routes: 0,
-            has_map_issue_leg: false,
-            map_issue_distance_text: String::new(),
-            is_drawing_route: false,
-            can_apply_climb_to_course: false,
-            can_draw_route: false,
-            can_save_route: false,
-        }
-    }
-}
-
 impl DistanceClimbViewModel {
     /// The selected leg row (`SelectedLeg`).
     pub fn selected_leg_row(&self) -> Option<&DistanceClimbLegRow> {
@@ -225,36 +197,6 @@ impl DistanceClimbViewModel {
     /// A leg is selected (`HasSelectedLeg`).
     pub fn has_selected_leg(&self) -> bool {
         self.selected_leg_row().is_some()
-    }
-
-    /// `IsTerrainNotConfigured`.
-    pub fn is_terrain_not_configured(&self) -> bool {
-        self.terrain_state == TerrainModelState::NotConfigured
-    }
-
-    /// `IsTerrainBuilding`.
-    pub fn is_terrain_building(&self) -> bool {
-        self.terrain_state == TerrainModelState::Building
-    }
-
-    /// `IsTerrainUnavailable`.
-    pub fn is_terrain_unavailable(&self) -> bool {
-        self.terrain_state == TerrainModelState::NoContours || self.terrain_state == TerrainModelState::Failed
-    }
-
-    /// `IsTerrainReady`.
-    pub fn is_terrain_ready(&self) -> bool {
-        self.terrain_state == TerrainModelState::Ready
-    }
-
-    /// `CanConfigureTerrain`.
-    pub fn can_configure_terrain(&self) -> bool {
-        self.terrain_state != TerrainModelState::NoOcadMap
-    }
-
-    /// `HasUncertainContours`.
-    pub fn has_uncertain_contours(&self) -> bool {
-        self.uncertain_contours > 0
     }
 
     /// `HasLegsWithoutRoutes`.
@@ -283,10 +225,6 @@ impl DistanceClimbViewModel {
         } else {
             String::new()
         };
-        self.terrain_state = controller.terrain_model_state();
-        self.uncertain_contours = controller
-            .terrain_model()
-            .map_or(0, |terrain| terrain.model.ambiguous_contours() + terrain.model.unlevelled_contours());
         self.can_apply_climb_to_course = self.has_legs;
         self.legs_without_routes = report.legs_without_routes;
         self.has_map_issue_leg = report.map_issue_leg.is_some();

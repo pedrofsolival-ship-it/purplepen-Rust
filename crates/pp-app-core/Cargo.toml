@@ -6,7 +6,6 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-pp-terrain.workspace = true
 pp-core.workspace = true
 pp-graphics.workspace = true
 pp-map.workspace = true
@@ -18,8 +17,8 @@ rustls.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
-# The ported C# tests: the Skia map services that read the sample map
-# (TerrainModelTests); no cycle, pp-skia does not depend on pp-app-core.
+# The ported C# tests: the Skia map services that read the sample map;
+# no cycle, pp-skia does not depend on pp-app-core.
 pp-skia = { path = "../pp-skia" }
 
 [lints]

@@ -4,6 +4,8 @@ Gerado por `rust/tools/esqueleto-egui/gerar.sh`. Uma ligacao e cada `{Binding ..
 
 ## Totais
 
+Nota: os totais são os da geração original; o esqueleto `TerrainSettingsDialog` e as ligações do modelo de terreno foram retirados depois, quando o modelo de terreno passou para o repositório TerrainModel-fork-rust.
+
 | Medida | Valor |
 |---|---|
 | Janelas e controlos com esqueleto | 77 |
@@ -72,7 +74,6 @@ Gerado por `rust/tools/esqueleto-egui/gerar.sh`. Uma ligacao e cada `{Binding ..
 | SetPrintAreaDialog | Window | 12 | 6/6 | 100 % | 0/0 | 2 | SetPrintAreaDialogViewModel |
 | SwitchLanguageDialog | Window | 11 | 4/4 | 100 % | 0/0 | 2 | SwitchLanguageDialogViewModel |
 | TeamVariationsDialog | Window | 23 | 7/7 | 100 % | 3/3 | 2 | TeamVariationsDialogViewModel |
-| TerrainSettingsDialog | Window | 61 | 19/20 | 95 % | 0/1 | 2 | TerrainSettingsDialogViewModel |
 | TextPropertiesDialog | Window | 43 | 16/16 | 100 % | 0/0 | 14 | TextPropertiesDialogViewModel |
 | UnusedControlsDialog | Window | 9 | 0/3 | 0 % | 0/0 | 2 | UnusedControlsDialogViewModel |
 | UpdateAvailableDialog | Window | 14 | 10/10 | 100 % | 1/1 | 3 | UpdateAvailableDialogViewModel |
@@ -267,14 +268,11 @@ Gerado por `rust/tools/esqueleto-egui/gerar.sh`. Uma ligacao e cada `{Binding ..
 - L178 TextBlock IsVisible=ShowRotation -> show_rotation (nao encontrado)
 - L182 TextBlock IsVisible=ShowRotation -> show_rotation (nao encontrado)
 - L182 TextBlock Text=RotationText -> rotation_text (nao encontrado)
-### TerrainSettingsDialog
-- L99 Button Command=RunAnalysisCommand -> run_analysis (nao encontrado)
 ### UnusedControlsDialog
 - L68 ListBox ItemsSource=ControlItems -> control_items (nao encontrado)
 - L76 CheckBox Content=Name -> name (nao encontrado)
 - L76 CheckBox IsChecked=IsChecked -> is_checked (nao encontrado)
 ### DistanceClimbPanel
-- L95 Button Command=TerrainSettingsCommand -> terrain_settings (nao encontrado)
 - L145 Button Command=$parent[ItemsControl].((vm:DistanceClimbViewModel)DataContext).DeleteRouteCommand -> $parent[items_control].((vm:distance_climb_view_model)data_context).delete_route (nao encontrado)
 - L160 Button Command=ResetClimbCommand -> reset_climb (nao encontrado)
 ### MainWindow

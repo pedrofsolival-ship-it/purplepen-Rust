@@ -140,8 +140,6 @@ registo!(
     SetPrintAreaDialogViewModel,
     SwitchLanguageDialogViewModel,
     TeamVariationsDialogViewModel,
-    TerrainSettingsDialogViewModel,
-    TerrainViewDialogViewModel,
     TextPropertiesDialogViewModel,
     UpdateAvailableDialogViewModel;
     PrintPreviewDialogViewModel,

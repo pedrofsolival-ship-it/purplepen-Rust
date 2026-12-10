@@ -90,7 +90,6 @@ use crate::selection_info::SelectionInfo;
 use crate::selection_mgr::{SelectionMgr, SelectionMgrRef};
 use crate::services::Services;
 use crate::symbol_db::SymbolDB;
-use crate::terrain_manager::{TerrainManager, TerrainServices};
 use crate::undo::UndoMgr;
 use crate::user_settings::UserSettings;
 use crate::util;
@@ -801,11 +800,8 @@ pub struct Controller {
     check_for_missing_fonts: bool,
     /// Check for objects that cannot be rendered once for each map file (`checkForUnrenderableObjects`).
     check_for_unrenderable_objects: bool,
-    /// The change number of the state kept in the controller; the terrain manager increments it from its thread
-    /// when a model is ready (`changeNum`).
+    /// The change number of the state kept in the controller (`changeNum`).
     change_num: Arc<AtomicI64>,
-    /// The terrain model of the map, used to compute climb (`terrainManager`).
-    terrain_manager: TerrainManager,
     /// Prevents recursive checks of the map file (`inChangeMapFileCheck`).
     in_change_map_file_check: bool,
 }
@@ -816,7 +812,6 @@ impl Controller {
     pub fn new(ui: Box<dyn UserInterface>, services: Services, culture: &str) -> ControllerResult<Controller> {
         let doc = ExportController::new(services.map.clone(), culture)?;
         let change_num = Arc::new(AtomicI64::new(0));
-        let terrain_manager = Controller::new_terrain_manager(&services, &change_num);
         let mut controller = Controller {
             ui,
             services,
@@ -833,7 +828,6 @@ impl Controller {
             check_for_missing_fonts: true,
             check_for_unrenderable_objects: true,
             change_num,
-            terrain_manager,
             in_change_map_file_check: false,
         };
         // Reset state.
@@ -842,20 +836,6 @@ impl Controller {
         let symbol_db = controller.doc.symbol_db().clone();
         controller.ui.initialize(&symbol_db);
         Ok(controller)
-    }
-
-    /// A terrain manager whose finished models increment the change number.
-    fn new_terrain_manager(services: &Services, change_num: &Arc<AtomicI64>) -> TerrainManager {
-        let change_num = change_num.clone();
-        TerrainManager::new(
-            TerrainServices {
-                text_metrics: services.map.text_metrics.clone(),
-                file_loader_provider: services.map.file_loader_provider.clone(),
-            },
-            Some(Arc::new(move || {
-                change_num.fetch_add(1, Ordering::SeqCst);
-            })),
-        )
     }
 
     /// Resets the state at construction and before loading a new file (`ResetState`).
@@ -867,8 +847,6 @@ impl Controller {
         self.temporary_control_view = false;
         self.temporary_control_view_kind = ControlPointKind::None;
         self.scroll_highlight_into_view = false;
-        // The terrain model is built on another thread; when it is ready, the change number tells the UI to update.
-        self.terrain_manager = Controller::new_terrain_manager(&self.services, &self.change_num);
     }
 
     /// The services.

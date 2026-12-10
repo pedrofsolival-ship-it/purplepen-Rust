@@ -22,8 +22,8 @@ use crate::dialogs::{
     NonPrintableObjectsDialogViewModel, OverwritingFilesDialogViewModel, PrintCoursesDialogViewModel,
     PrintDescriptionsDialogViewModel, PrintPunchesDialogViewModel, PunchPatternDialogViewModel, ReportDialogViewModel,
     SelectLocationsForMoveDialogViewModel, SetPrintAreaDialogViewModel, SwitchLanguageDialogViewModel,
-    TeamVariationsDialogViewModel, TerrainSettingsDialogViewModel, TextPropertiesDialogViewModel,
-    UnusedControlsDialogViewModel, ViewAdditionalCoursesDialogViewModel, decimal_from_f32,
+    TeamVariationsDialogViewModel, TextPropertiesDialogViewModel, UnusedControlsDialogViewModel,
+    ViewAdditionalCoursesDialogViewModel,
 };
 use crate::main_window::MainWindowViewModel;
 use crate::ui_text;
@@ -396,7 +396,6 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("DuplicateCourseCommand", "duplicate_course", can "CanDuplicateCourse" => |vm| vm.menu.can_duplicate_course),
     cmd!("EscapeKeyCommand", "escape_key"),
     cmd!("ExitCommand", "exit", visible "IsNotMacOS" => |vm| vm.is_not_mac_os()),
-    cmd!("ExportTerrainModelCommand", "export_terrain_model"),
     cmd!("FileOpenPurplePenFileCommand", "file_open_purple_pen_file"),
     cmd!("HelpContentsCommand", "help_contents"),
     cmd!("HelpTranslatedCommand", "help_translated", visible "IsVisibleTranslatedWebSite" => |vm| vm.menu.is_visible_translated_web_site),
@@ -448,7 +447,6 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("ShowOtherCoursesCommand", "show_other_courses", can "CanShowOtherCourses" => |vm| vm.menu.can_show_other_courses),
     cmd!("ShowSwitchLanguageDialogCommand", "show_switch_language_dialog", visible "IsNotMacOS" => |vm| vm.is_not_mac_os()),
     cmd!("StretchCommand", "stretch", can "CanStretch" => |vm| vm.menu.can_stretch),
-    cmd!("TerrainSettingsCommand", "terrain_settings"),
     cmd!("ToggleAllControlsCommand", "toggle_all_controls"),
     cmd!("ToggleSendStatisticsCommand", "toggle_send_statistics"),
     cmd!("ToggleShowPopupsCommand", "toggle_show_popups"),
@@ -595,7 +593,6 @@ impl MainWindowViewModel {
             "duplicate_course" => self.duplicate_course()?,
             "escape_key" => self.escape_key(),
             "exit" => self.exit(),
-            "export_terrain_model" => self.export_terrain_model(),
             "file_open_purple_pen_file" => self.file_open_purple_pen_file(),
             "help_contents" => self.help_contents(),
             "help_translated" => self.help_translated(),
@@ -648,7 +645,6 @@ impl MainWindowViewModel {
             "show_other_courses" => self.show_other_courses()?,
             "show_switch_language_dialog" => self.show_switch_language_dialog()?,
             "stretch" => self.stretch()?,
-            "terrain_settings" => self.terrain_settings()?,
             "toggle_all_controls" => self.toggle_all_controls()?,
             "toggle_send_statistics" => self.toggle_send_statistics(),
             "toggle_show_popups" => self.toggle_show_popups(),
@@ -1879,77 +1875,6 @@ impl MainWindowViewModel {
             lock_controller(&shared).change_map_file(vm.map_type, &vm.map_file, vm.map_scale(), vm.dpi())?;
         }
         Ok(())
-    }
-
-    /// `TerrainSettings`.
-    pub fn terrain_settings(&mut self) -> ControllerResult<()> {
-        let Some(shared) = self.shared() else {
-            return Ok(());
-        };
-        let (inventory, (contour_interval, index_every, roles)) = {
-            let c = lock_controller(&shared);
-            (c.get_terrain_map_inventory(), c.get_terrain_settings())
-        };
-        let Some(inventory) = inventory else {
-            error_message(self.dialogs().as_ref(), ui_text::TERRAIN_NEEDS_OCAD_MAP());
-            return Ok(());
-        };
-        let mut vm = TerrainSettingsDialogViewModel {
-            controller: Some(Arc::clone(&shared)),
-            analysis_available: true, // `Analyze = async (roles, index) => await current.AnalyzeTerrainAsync(roles, index)`
-            contour_interval: Some(decimal_from_f32(contour_interval)),
-            index_every: Some(f64::from(index_every)),
-            ..TerrainSettingsDialogViewModel::default()
-        };
-        vm.load_symbols(&inventory, roles.as_deref());
-        if self.show(&mut vm) {
-            lock_controller(&shared).set_terrain_settings(
-                vm.contour_interval_meters(),
-                vm.index_every_value(),
-                Some(&vm.roles_text()),
-            )?;
-        }
-        Ok(())
-    }
-
-    /// `ExportTerrainModel`.
-    pub fn export_terrain_model(&mut self) {
-        let Some(shared) = self.shared() else {
-            return;
-        };
-        let dialogs = self.dialogs();
-        let (ready, file_name, map_file_name) = {
-            let mut c = lock_controller(&shared);
-            (c.terrain_model().is_some(), c.file_name().map(str::to_string), c.map_file_name())
-        };
-        if !ready {
-            error_message(dialogs.as_ref(), ui_text::TERRAIN_MODEL_NOT_READY());
-            return;
-        }
-        let mut vm = FileSaveViewModel {
-            file_filters: ui_text::TERRAIN_DEM_FILTER().to_string(),
-            file_filter_index: 1,
-            default_extension: "tif".to_string(),
-            show_overwrite_prompt: true,
-            initial_directory: directory_name(file_name.as_deref()),
-            suggested_file_name: Some(format!("{}_dem.tif", file_stem_of(map_file_name.as_deref()))),
-            ..FileSaveViewModel::default()
-        };
-        if !self.show(&mut vm) {
-            return;
-        }
-        let Some(selected) = vm.selected_file else {
-            return;
-        };
-        let result = lock_controller(&shared).export_terrain_model(&selected, 5.0);
-        match result {
-            Ok(None) => error_message(dialogs.as_ref(), ui_text::TERRAIN_MODEL_NOT_READY()),
-            Ok(Some(files)) => {
-                let newline = if cfg!(windows) { "\r\n" } else { "\n" };
-                info_message(dialogs.as_ref(), &ui_text::TERRAIN_MODEL_EXPORTED().replace("{0}", &files.join(newline)));
-            }
-            Err(e) => error_message(dialogs.as_ref(), &e.to_string()),
-        }
     }
 
     /// `ChangeCodes`.

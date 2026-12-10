@@ -11,7 +11,7 @@ use pp_app_core::dialogs::{
     LinePropertiesDialogViewModel, PageSetupDialogViewModel, PrintCoursesDialogViewModel,
     PrintDescriptionsDialogViewModel, PrintPunchesDialogViewModel, PunchCardLayoutDialogViewModel,
     PunchPatternDialogViewModel, SetPrintAreaDialogViewModel, SwitchLanguageDialogViewModel,
-    TerrainSettingsDialogViewModel, TerrainSymbolRow, TextPropertiesDialogViewModel, UpdateAvailableDialogViewModel,
+    TextPropertiesDialogViewModel, UpdateAvailableDialogViewModel,
 };
 use pp_core::bitmap_creation::{BitmapCreationSettings, BitmapKind};
 use pp_core::core_rectangle_printing::CorePrintingCountKind;
@@ -38,8 +38,6 @@ use pp_core::undo::UndoMgr;
 use pp_dotnet::dictionary::Dictionary;
 use pp_graphics::logging_graphics_target::LoggingGraphicsTarget;
 use pp_map::ocad::io::{MapFileFormat, MapFileFormatKind, OpenMapperSubKind};
-use pp_terrain::inventory::SymbolInventoryRow;
-use pp_terrain::roles::{SymbolGeometry, SymbolRole};
 use std::sync::Arc;
 
 /// An event with two courses.
@@ -463,38 +461,6 @@ fn line_properties_draws_the_samples() {
     let mut without_corner = LoggingGraphicsTarget::new();
     vm.draw_sample(&mut without_corner).unwrap();
     assert_ne!(with_corner.log(), without_corner.log());
-}
-
-// ----- Terrain settings -----
-
-#[test]
-fn terrain_settings_values_roles_and_analysis_halves() {
-    let mut vm = TerrainSettingsDialogViewModel::default();
-    assert_eq!((vm.contour_interval_meters(), vm.index_every_value()), (0.0, 5));
-    vm.contour_interval = Some(-3.0);
-    vm.index_every = Some(0.5);
-    assert_eq!((vm.contour_interval_meters(), vm.index_every_value()), (0.0, 1));
-    vm.contour_interval = Some(2.5);
-    vm.index_every = None;
-    assert_eq!((vm.contour_interval_meters(), vm.index_every_value()), (2.5, 5));
-
-    let mut contour = SymbolInventoryRow::new("101.0", "Contour", SymbolGeometry::Line, false);
-    contour.object_count = 4;
-    let tree = SymbolInventoryRow::new("418.0", "Tree", SymbolGeometry::Point, false);
-    vm.symbols =
-        vec![TerrainSymbolRow::new(&contour, SymbolRole::Contour), TerrainSymbolRow::new(&tree, SymbolRole::None)];
-    assert_eq!(vm.symbols[0].geometry_glyph(), "─");
-    assert_eq!(vm.symbols[1].geometry_glyph(), "●");
-    assert_eq!(vm.symbols[0].role(), SymbolRole::Contour);
-    assert_eq!(vm.roles_text(), "101.0=Contour");
-
-    assert!(!vm.can_run_analysis() && vm.begin_run_analysis().is_none());
-    vm.analysis_available = true;
-    let (roles, index) = vm.begin_run_analysis().unwrap();
-    assert_eq!((roles.as_str(), index), ("101.0=Contour", 5));
-    assert!(vm.is_analyzing && !vm.can_run_analysis() && vm.begin_run_analysis().is_none());
-    vm.end_run_analysis(None);
-    assert!(!vm.is_analyzing && vm.analysis_failed && !vm.has_analysis);
 }
 
 // ----- Punch patterns -----

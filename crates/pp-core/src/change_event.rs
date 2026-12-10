@@ -2211,21 +2211,6 @@ pub fn change_leg_route_climb(
     change_leg_routes(event_db, control_id1, control_id2, Some(&routes))
 }
 
-/// Changes the terrain settings of the event (`ChangeTerrainSettings`).
-pub fn change_terrain_settings(
-    event_db: &mut EventDB,
-    contour_interval: f32,
-    index_contour_every: i32,
-    terrain_roles: Option<&str>,
-) -> ChangeResult<()> {
-    let mut e = (*event_db.get_event()).clone();
-    e.contour_interval = contour_interval;
-    e.index_contour_every = index_contour_every;
-    e.terrain_roles = terrain_roles.map(str::to_string);
-    event_db.change_event(&e)?;
-    Ok(())
-}
-
 /// Changes the gaps of a leg (`ChangeLegGaps`). A leg left with nothing to store is removed.
 pub fn change_leg_gaps(
     event_db: &mut EventDB,

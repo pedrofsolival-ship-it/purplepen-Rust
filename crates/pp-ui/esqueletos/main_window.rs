@@ -117,7 +117,6 @@ pub fn desenhar(ui: &mut egui::Ui, vm: &mut MainWindowViewModel) -> Option<bool>
                 if ui.button("Create Data _Interchange File (IOF XML)..." /* MainFrame_createXmlMenu_Text */).clicked() { vm.create_xml(); }
                 if ui.button("Create G_PX File..." /* MainFrame_createGPXFileMenu_Text */).clicked() { vm.create_gpx(); }
                 if ui.button("Create _KML File..." /* MainFrame_createKMLFileMenu_Text */).clicked() { vm.create_kml_files(); }
-                if ui.button("Create _Terrain Model Files..." /* MainFrame_exportTerrainModelMenu_Text */).clicked() { vm.export_terrain_model(); }
                 ui.separator();
                 // atalho: {OnPlatform Default='Ctrl+P', macOS='Cmd+P'}
                 if ui.button("_Print Descriptions..." /* MainFrame_printDescriptionsMenu_Text */).clicked() { vm.print_descriptions(); }
@@ -302,7 +301,6 @@ pub fn desenhar(ui: &mut egui::Ui, vm: &mut MainWindowViewModel) -> Option<bool>
             // NativeMenu: desenhado como barra de menus egui
             egui::MenuBar::new().ui(ui, |ui| {
                 if ui.button("_Map File..." /* MainFrame_changeMapFileMenu_Text */).clicked() { vm.change_map_file(); }
-                if ui.button("_Terrain Model..." /* MainFrame_terrainSettingsMenu_Text */).clicked() { vm.terrain_settings(); }
                 ui.separator();
                 if ui.button("Change Control _Codes..." /* MainFrame_changeCodesMenu_Text */).clicked() { vm.change_codes(); }
                 if ui.button("Automatic _Numbering..." /* MainFrame_autoNumberingMenu_Text */).clicked() { vm.auto_numbering(); }

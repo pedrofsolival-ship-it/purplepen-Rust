@@ -47,8 +47,6 @@ pub enum AcaoPainel {
     DesenharRota,
     /// "Save route".
     GravarRota,
-    /// "Terrain model..." (`TerrainSettingsCommand`).
-    Terreno,
     /// The delete button of a route option (index of the route in the leg).
     ApagarRota(usize),
     /// A climb entered by hand for a route option (`None`: the box was emptied).
@@ -171,8 +169,7 @@ pub fn faixa_partes(ui: &mut Ui, b: &CoursePartBannerViewModel, livre: bool) -> 
 // Distance/Climb panel
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The Distance/Climb panel (`DistanceClimbPanel.axaml`): the legs, the totals and terrain state, the route options of
-/// the selected leg.
+/// The Distance/Climb panel (`DistanceClimbPanel.axaml`): the legs, the totals, the route options of the selected leg.
 ///
 /// The whole panel scrolls, and the list of legs scrolls on its own within at most 45% of the height of the panel.
 /// The header, the legs and the totals are three grids with the same fixed column widths, so that their columns line
@@ -294,48 +291,6 @@ pub fn painel_distancia(ui: &mut Ui, d: &DistanceClimbViewModel, livre: bool) ->
                         acao = Some(AcaoPainel::AplicarSubida);
                     }
                 });
-                if d.can_configure_terrain() {
-                    if d.is_terrain_not_configured() {
-                        texto(
-                            ui,
-                            crate::t(
-                                "DistanceClimb_TerrainNotConfigured",
-                                "Set the contour interval to have the climb computed from the map.",
-                            ),
-                        );
-                    }
-                    if d.is_terrain_building() {
-                        texto(
-                            ui,
-                            crate::t("DistanceClimb_TerrainBuilding", "Computing the terrain model of the map..."),
-                        );
-                    }
-                    if d.is_terrain_unavailable() {
-                        texto(
-                            ui,
-                            crate::t(
-                                "DistanceClimb_TerrainUnavailable",
-                                "The map has no contour lines that could be used.",
-                            ),
-                        );
-                    }
-                    if d.has_uncertain_contours() {
-                        texto(
-                            ui,
-                            format!(
-                                "{} {}",
-                                crate::t(
-                                    "DistanceClimb_UncertainContoursLabel",
-                                    "Contours with a guessed level or none:"
-                                ),
-                                d.uncertain_contours
-                            ),
-                        );
-                    }
-                    if ui.button(crate::t("DistanceClimb_TerrainSettingsButton", "Terrain model...")).clicked() {
-                        acao = Some(AcaoPainel::Terreno);
-                    }
-                }
                 ui.separator();
                 ui.horizontal_wrapped(|ui| {
                     ui.add(
@@ -858,7 +813,6 @@ mod testes {
     use super::*;
     use egui::epaint::Shape;
     use pp_app_core::distance_climb::{DistanceClimbLegRow, DistanceClimbRouteRow};
-    use pp_core::climb_source::TerrainModelState;
     use pp_core::distance_climb_report::{ClimbOrigin, LegDistanceMeasure};
     use pp_core::event_db::ControlPointKind;
     use pp_core::object_store::Id;
@@ -911,8 +865,6 @@ mod testes {
             total_distance_text: "4,5 km".to_string(),
             total_climb_text: "≈ 180 m".to_string(),
             total_climb_uncertainty_text: "± 25 m".to_string(),
-            terrain_state: TerrainModelState::NotConfigured,
-            uncertain_contours: 9,
             legs_without_routes: 11,
             has_map_issue_leg: true,
             map_issue_distance_text: "120 m".to_string(),

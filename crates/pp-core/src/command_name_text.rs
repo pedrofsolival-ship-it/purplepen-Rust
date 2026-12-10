@@ -131,10 +131,6 @@ pub fn REMOVE_LEG_ROUTE() -> &'static str {
 pub fn CHANGE_LEG_ROUTE_CLIMB() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "ChangeLegRouteClimb", "Change Route Climb")
 }
-/// `ChangeTerrainSettings`.
-pub fn CHANGE_TERRAIN_SETTINGS() -> &'static str {
-    crate::textos::com_recuo("CommandNameText", "ChangeTerrainSettings", "Change Terrain Model Settings")
-}
 /// `AddBend`.
 pub fn ADD_BEND() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "AddBend", "Add Bend")

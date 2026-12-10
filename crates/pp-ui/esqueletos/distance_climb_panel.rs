@@ -1,8 +1,7 @@
 //! Esqueleto egui gerado por `rust/tools/esqueleto-egui/gerar.sh` (lote 5.5-0). A pasta `esqueletos` nao e compilada: para usar, copiar para `src` e completar a logica.
 //! Origem: PurplePen-LEVE/src/AvPurplePen/Views/DistanceClimbPanel.axaml
 //! ViewModel Rust: DistanceClimbViewModel
-//! Ligacoes sem correspondencia (3):
-//!   - L95 Button Command=TerrainSettingsCommand -> terrain_settings (nao encontrado)
+//! Ligacoes sem correspondencia (2; o bloco do modelo de terreno, L95, foi retirado a mao):
 //!   - L145 Button Command=$parent[ItemsControl].((vm:DistanceClimbViewModel)DataContext).DeleteRouteCommand -> $parent[items_control].((vm:distance_climb_view_model)data_context).delete_route (nao encontrado)
 //!   - L160 Button Command=ResetClimbCommand -> reset_climb (nao encontrado)
 //! Handlers de code-behind (0):
@@ -72,31 +71,6 @@ pub fn desenhar(ui: &mut egui::Ui, vm: &mut DistanceClimbViewModel) -> Option<bo
                     if crate::controlos::botao(ui, "Apply to course" /* DistanceClimb_ApplyToCourseButton */, crate::controlos::EstiloBotao::Normal).clicked() { vm.apply_climb_to_course(/* TODO args */); }
                     ui.end_row();
                 });
-                if vm.can_configure_terrain() {
-                    // Grid colunas=[*,Auto] linhas=[]
-                    egui::Grid::new("grelha_5").show(ui, |ui| {
-                        ui.vertical(|ui| {
-                            if vm.is_terrain_not_configured() {
-                                ui.label("Set the contour interval to have the climb computed from the map." /* DistanceClimb_TerrainNotConfigured */);
-                            }
-                            if vm.is_terrain_building() {
-                                ui.label("Computing the terrain model of the map..." /* DistanceClimb_TerrainBuilding */);
-                            }
-                            if vm.is_terrain_unavailable() {
-                                ui.label("The map has no contour lines that could be used." /* DistanceClimb_TerrainUnavailable */);
-                            }
-                            if vm.has_uncertain_contours() {
-                                // StackPanel: espacamento 4
-                                ui.horizontal(|ui| {
-                                    ui.label("Contours with a guessed level or none:" /* DistanceClimb_UncertainContoursLabel */);
-                                    ui.label((vm.uncertain_contours).to_string());
-                                });
-                            }
-                        });
-                        if crate::controlos::botao(ui, "Terrain model..." /* DistanceClimb_TerrainSettingsButton */, crate::controlos::EstiloBotao::Normal).clicked() { /* TODO C#: Command=TerrainSettingsCommand (sem metodo terrain_settings no ViewModel Rust) */ }
-                        ui.end_row();
-                    });
-                }
             });
         });
     }

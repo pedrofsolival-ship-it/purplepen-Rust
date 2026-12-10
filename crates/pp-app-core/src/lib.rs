@@ -78,8 +78,6 @@ const fn assert_send_sync() {
     check::<dialogs::PrintPunchesDialogViewModel>();
     check::<dialogs::TextPropertiesDialogViewModel>();
     check::<dialogs::LinePropertiesDialogViewModel>();
-    check::<dialogs::TerrainSettingsDialogViewModel>();
-    check::<dialogs::TerrainViewDialogViewModel>();
     check::<dialogs::PunchPatternDialogViewModel>();
     check::<dialogs::CustomSymbolTextDialogViewModel>();
     check::<dialogs::SetPrintAreaDialogViewModel>();
