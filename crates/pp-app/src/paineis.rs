@@ -509,6 +509,11 @@ impl VisorDescricao {
         celula - 2 * moldura
     }
 
+    /// A popup is open.
+    pub fn popup_aberto(&self) -> bool {
+        self.popup.is_some()
+    }
+
     /// Opens the popup built by the main window.
     pub fn abrir_popup(&mut self, vm: DescriptionPopupViewModel, onde: Pos2) {
         let texto = vm
