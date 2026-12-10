@@ -1,0 +1,126 @@
+# Compila o Purple Pen (Rust) num servidor Windows, gera o instalador Inno Setup e publica a release do GitHub com ele
+# anexado. Dispara com o envio de uma etiqueta vX.Y.Z (igual à versão do Cargo.toml e do .iss) ou à mão, em Actions,
+# «Run workflow», para uma etiqueta que já existe. As notas da release vêm de docs/releases/vX.Y.Z.md.
+# Num pull request que altere o workflow ou o instalador, só compila e guarda o instalador como artefacto (ensaio).
+# O atualizador do programa lê a última release estável e verifica o SHA-256 que o GitHub calcula para o instalador.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "instalador/**"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Etiqueta já existente (por exemplo v0.2.1)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  ENSAIO: ${{ github.event_name == 'pull_request' }}
+  # PDFium chromium/8100: o mesmo pdfium.dll da migração (README, secção PDFium), do pacote NuGet bblanchon.pdfium.win32.
+  PDFIUM_URL: https://api.nuget.org/v3-flatcontainer/bblanchon.pdfium.win32/157.0.8100/bblanchon.pdfium.win32.157.0.8100.nupkg
+  PDFIUM_SHA256: 5d4f22cd4cab25377e36bc32018cc2051fa8334c2ee5b187449a02e22c092f91
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || env.TAG }}
+
+      - name: Confirmar a versão
+        run: |
+          if ($env:ENSAIO -eq 'true') {
+            # Ensaio: a etiqueta é a da versão do Cargo.toml.
+            $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+            $env:TAG = "v$v"
+            "TAG=v$v" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Etiqueta inválida: $env:TAG (esperado vX.Y.Z)" }
+          $versao = $Matches[1]
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $iss = (Select-String -Path instalador/PurplePen-rs.iss -Pattern '#define MyAppVersion "(.+)"').Matches[0].Groups[1].Value
+          if ($cargo -ne $versao -or $iss -ne $versao) { throw "Versões diferentes: etiqueta $versao, Cargo.toml $cargo, .iss $iss" }
+          if (-not (Test-Path "docs/releases/$env:TAG.md")) { throw "Faltam as notas docs/releases/$env:TAG.md" }
+          "VERSAO=$versao" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-release-
+
+      - name: PDFium
+        run: |
+          Invoke-WebRequest -Uri $env:PDFIUM_URL -OutFile pdfium.nupkg
+          $hash = (Get-FileHash pdfium.nupkg -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:PDFIUM_SHA256) { throw "SHA-256 do pacote PDFium inesperado: $hash" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path pdfium.nupkg))
+          New-Item -ItemType Directory -Force vendor/pdfium/win-x64 | Out-Null
+          $entrada = $zip.Entries | Where-Object FullName -eq 'runtimes/win-x64/native/pdfium.dll'
+          [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entrada, (Join-Path $PWD 'vendor/pdfium/win-x64/pdfium.dll'), $true)
+          $zip.Dispose()
+
+      - name: Compilar
+        run: cargo build --release -p pp-app --locked
+
+      - name: Inno Setup
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe não encontrado" }
+          & $iscc instalador\PurplePen-rs.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
+          $exe = "instalador\saida\purplepen-rs-setup-$env:VERSAO.exe"
+          if (-not (Test-Path $exe)) { throw "Instalador não gerado: $exe" }
+          "INSTALADOR=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purplepen-rs-setup-${{ env.VERSAO }}
+          path: ${{ env.INSTALADOR }}
+
+      - name: Publicar a release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $titulo = "Purple Pen (Rust) $env:VERSAO"
+          $notas = "docs/releases/$env:TAG.md"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG $env:INSTALADOR --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload falhou" }
+            gh release edit $env:TAG --title $titulo --notes-file $notas --draft=false --prerelease=false --latest
+          } else {
+            gh release create $env:TAG $env:INSTALADOR --title $titulo --notes-file $notas --latest --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "A publicação da release falhou" }
