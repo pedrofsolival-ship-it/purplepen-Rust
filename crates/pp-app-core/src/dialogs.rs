@@ -64,6 +64,7 @@ pub mod support;
 mod switch_language;
 mod team_variations;
 mod terrain_settings;
+mod terrain_view;
 mod text_properties;
 mod update_available;
 
@@ -108,6 +109,7 @@ pub use set_print_area::SetPrintAreaDialogViewModel;
 pub use switch_language::{LanguageItem, SwitchLanguageDialogViewModel};
 pub use team_variations::TeamVariationsDialogViewModel;
 pub use terrain_settings::{TerrainSettingsDialogViewModel, TerrainSymbolRow};
+pub use terrain_view::{TerrainViewDialogViewModel, TerrainViewTab};
 pub use text_properties::TextPropertiesDialogViewModel;
 pub use update_available::UpdateAvailableDialogViewModel;
 

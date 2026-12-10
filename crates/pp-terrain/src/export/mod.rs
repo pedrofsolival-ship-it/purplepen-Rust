@@ -4,3 +4,4 @@
 
 pub mod dem;
 pub mod geotiff;
+pub mod view;

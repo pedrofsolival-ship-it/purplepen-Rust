@@ -60,6 +60,9 @@ pub mod set_print_area;
 pub mod switch_language;
 pub mod team_variations;
 pub mod terrain_settings;
+pub mod terrain_view;
+pub mod terrain_view_2d;
+pub mod terrain_view_3d;
 pub mod text_properties;
 pub mod unused_controls;
 pub mod update_available;
@@ -423,6 +426,7 @@ fn vistas_ordenadas(ui: &mut Ui, vm: &mut dyn Any, est: &mut Estado, srv: &Arc<S
         LinePropertiesDialogViewModel => line_properties::desenhar,
         CourseAppearanceDialogViewModel => course_appearance::desenhar,
         TerrainSettingsDialogViewModel => terrain_settings::desenhar,
+        TerrainViewDialogViewModel => terrain_view::desenhar,
         CustomSymbolTextDialogViewModel => custom_symbol_text::desenhar,
         EnterSymbolTextDialogViewModel => enter_symbol_text::desenhar,
         ReportDialogViewModel => report_dialog::desenhar,

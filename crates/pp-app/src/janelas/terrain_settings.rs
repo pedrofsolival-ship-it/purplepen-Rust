@@ -5,8 +5,12 @@
 use super::{Estado, cabecalho, combo, lancar, receber, rodape};
 use crate::dialogos::ServicoDialogos;
 use egui::{DragValue, RichText, ScrollArea, Ui};
-use pp_app_core::dialogs::TerrainSettingsDialogViewModel;
+use pp_app_core::dialogs::{
+    MessageBoxButton, MessageBoxButtons, MessageBoxDialogViewModel, MessageBoxIcon, TerrainSettingsDialogViewModel,
+    TerrainViewDialogViewModel,
+};
 use pp_app_core::lock_controller;
+use pp_core::services::DialogService;
 use pp_ui::controlos::{EstiloBotao, anotar, botao};
 use std::sync::Arc;
 
@@ -23,6 +27,12 @@ fn PAPEIS() -> [&'static str; 8] {
         crate::t("TerrainSettings_RoleInventoryOnly", "Listed, not modelled"),
         crate::t("TerrainSettings_RoleExcluded", "Contour left out"),
     ]
+}
+
+/// Which helper thread of the dialog runs: the viewer (not the analysis) when `a_ver`.
+#[derive(Default)]
+struct Tarefa {
+    a_ver: bool,
 }
 
 /// The view; `Some(ok)` when the dialog closes.
@@ -110,17 +120,60 @@ pub fn desenhar(
         ui.horizontal(|ui| {
             ui.add_enabled_ui(vm.can_run_analysis() && !est.ocupado(), |ui| {
                 if botao(ui, crate::t("TerrainSettings_AnalyzeButton", "Analyze"), EstiloBotao::Normal).clicked() {
+                    est.local::<Tarefa>().a_ver = false;
                     lancar(est, srv, vm, |copia, _| {
                         if let (Some((papeis, cada)), Some(c)) = (copia.begin_run_analysis(), copia.controller.clone())
                         {
                             let tarefa = lock_controller(&c).analyze_terrain(Some(&papeis), cada);
-                            let modelo = tarefa.join().ok().flatten();
-                            copia.end_run_analysis(modelo.as_ref().map(|m| &m.model));
+                            let modelo = tarefa.join().ok().flatten().map(Arc::new);
+                            copia.end_run_analysis(modelo.as_deref().map(|m| &m.model));
+                            if !copia.analysis_failed {
+                                copia.analysis_model = modelo;
+                            }
                         }
                     });
                 }
             });
-            if vm.is_analyzing || est.ocupado() {
+            ui.add_enabled_ui(!est.ocupado(), |ui| {
+                if botao(ui, crate::t("TerrainSettings_ViewButton", "View Terrain..."), EstiloBotao::Normal).clicked() {
+                    est.local::<Tarefa>().a_ver = true;
+                    lancar(est, srv, vm, |copia, servico| {
+                        let modelo = copia.analysis_model.clone().or_else(|| {
+                            let c = copia.controller.clone()?;
+                            lock_controller(&c).terrain_model()
+                        });
+                        let Some(modelo) = modelo else {
+                            let mut mb = MessageBoxDialogViewModel {
+                                message: crate::t(
+                                    "TerrainSettings_NoModelToView",
+                                    "The terrain model is not ready. Click Analyze first, or check the contour \
+                                     interval and the symbols.",
+                                )
+                                .to_string(),
+                                buttons: MessageBoxButtons::Ok,
+                                default_button: MessageBoxButton::Ok,
+                                icon: MessageBoxIcon::Warning,
+                                ..MessageBoxDialogViewModel::default()
+                            };
+                            servico.show_dialog(&mut mb);
+                            return;
+                        };
+                        let cursos = copia
+                            .controller
+                            .clone()
+                            .map(|c| lock_controller(&c).get_terrain_viewer_courses().unwrap_or_default())
+                            .unwrap_or_default();
+                        let mut visor = TerrainViewDialogViewModel {
+                            model: Some(modelo),
+                            contour_interval_m: copia.contour_interval.unwrap_or(0.0),
+                            courses: cursos,
+                            ..TerrainViewDialogViewModel::default()
+                        };
+                        servico.show_dialog(&mut visor);
+                    });
+                }
+            });
+            if est.ocupado() && !est.local::<Tarefa>().a_ver {
                 ui.label(crate::t("TerrainSettings_Analyzing", "Analyzing the map..."));
             }
             if vm.analysis_failed {

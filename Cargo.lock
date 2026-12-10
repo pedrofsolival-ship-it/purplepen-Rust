@@ -2606,6 +2606,7 @@ dependencies = [
  "pp-graphics",
  "pp-pdf",
  "pp-skia",
+ "pp-terrain",
  "pp-ui",
 ]
 
