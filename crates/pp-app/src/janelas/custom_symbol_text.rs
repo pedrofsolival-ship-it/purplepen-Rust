@@ -53,7 +53,8 @@ pub fn desenhar(
             "Click on a description symbol to customize the text that is used in textual control descriptions.",
         ));
         ui.add_space(6.0);
-        ui.horizontal_top(|ui| {
+        // Side by side; on narrow screens the text panel goes under the list (see `super::LARGURA_EMPILHAR`).
+        ui.with_layout(super::disposicao_colunas(ui.ctx(), super::LARGURA_EMPILHAR), |ui| {
             // The list of the symbols, each with its image.
             ui.vertical(|ui| {
                 egui::Frame::group(ui.style()).show(ui, |ui| {
