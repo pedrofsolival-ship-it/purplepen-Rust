@@ -3,7 +3,8 @@
 # Ensaiado no CI (.github/workflows/plataformas.yml, macos-14, arm64): compila, gera a .app e o .dmg e o programa
 # arranca. Nunca foi experimentado por uma pessoa num Mac.
 #
-# Precisa de: macOS 11 ou mais recente, Xcode Command Line Tools (clang, hdiutil, iconutil, codesign), Rust estavel
+# Precisa de: macOS 11 ou mais recente, Xcode Command Line Tools (clang, tambem para o lancador lancador.m, hdiutil,
+#   iconutil, codesign), Rust estavel
 #   (rustup), curl e unzip (PDFium).
 # Descargas: o PDFium chromium/8100 (pacotes/obter-pdfium.sh, verificado por SHA-256) e os binarios Skia
 #   pre-compilados do skia-safe, que o cargo descarrega no primeiro build.
@@ -29,6 +30,10 @@ APP="$SAIDA/PurplePen.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/fonts" "$APP/Contents/Resources/Samples"
 cp "$EXE" "$APP/Contents/MacOS/purple-pen"
+# O executável da aplicacao e o lancador (pacotes/macos/lancador.m): recebe os ficheiros abertos no Finder e arranca o
+# purple-pen com cada um como argumento.
+clang -fobjc-arc -O2 -mmacosx-version-min=11.0 -framework Cocoa -o "$APP/Contents/MacOS/PurplePen" \
+  "$RAIZ/pacotes/macos/lancador.m"
 sed "s/@VERSAO@/$VERSAO/g" "$RAIZ/pacotes/macos/Info.plist" > "$APP/Contents/Info.plist"
 # O programa procura ../Resources a partir de Contents/MacOS.
 cp "$PDFIUM" "$APP/Contents/Resources/libpdfium.dylib"

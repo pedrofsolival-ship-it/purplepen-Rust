@@ -6,7 +6,7 @@
   <key>CFBundleName</key><string>Purple Pen (Rust)</string>
   <key>CFBundleDisplayName</key><string>Purple Pen (Rust)</string>
   <key>CFBundleIdentifier</key><string>org.purple-pen.rust</string>
-  <key>CFBundleExecutable</key><string>purple-pen</string>
+  <key>CFBundleExecutable</key><string>PurplePen</string>
   <key>CFBundleIconFile</key><string>PurplePen</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSAO@</string>

@@ -119,7 +119,8 @@ jobs:
           bash pacotes/arrancar-ensaio.sh pacotes/saida/PurplePen.app/Contents/MacOS/purple-pen \
             "$PWD/pacotes/saida/PurplePen.app/Contents/Resources/Samples/Sample Event.ppen"
 
-      # Diagnóstico: um .ppen aberto pelo Finder (evento da aplicação) carrega o evento? Só informa.
+      # Um .ppen aberto como pelo Finder (evento da aplicação, pelo lançador) carrega o evento, também com o programa
+      # já aberto.
       - name: Abrir um .ppen como o Finder
         run: bash pacotes/macos/ensaio-abrir-ficheiro.sh pacotes/saida/PurplePen.app
 
