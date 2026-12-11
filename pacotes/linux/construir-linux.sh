@@ -5,7 +5,8 @@
 #
 # Precisa de: Linux x86_64 (Debian 12, Ubuntu 22.04 ou mais recentes), Rust estavel (rustup), os pacotes de
 #   desenvolvimento libfontconfig1-dev e libfreetype-dev (ligacao do Skia), curl e unzip (PDFium), dpkg-deb e, para o
-#   AppImage, appimagetool no PATH (opcional; SEM_APPIMAGE=1 salta-o).
+#   AppImage, o appimagetool fixo de pacotes/linux/obter-appimagetool.sh (ou um appimagetool no PATH; SEM_APPIMAGE=1
+#   salta o AppImage).
 # Descargas: o PDFium chromium/8100 (pacotes/obter-pdfium.sh, verificado por SHA-256) e os binarios Skia
 #   pre-compilados do skia-safe, que o cargo descarrega no primeiro build.
 # A versao do pacote e a do Cargo.toml da raiz.
@@ -72,8 +73,18 @@ dpkg-deb --build --root-owner-group "$DEB" "$SAIDA/purple-pen-rs_${VERSAO}_amd64
 # Alternativa: cargo install cargo-deb e cargo deb -p pp-app (precisa de [package.metadata.deb] com os mesmos activos).
 
 # ---- AppImage ----
-if [ -n "${SEM_APPIMAGE:-}" ] || ! command -v appimagetool >/dev/null; then
+# O appimagetool e o runtime fixos de pacotes/linux/obter-appimagetool.sh, se existirem; senao, o appimagetool do PATH.
+FERRAMENTAS="$RAIZ/vendor/appimagetool"
+if [ -x "$FERRAMENTAS/appimagetool-x86_64.AppImage" ] && [ -f "$FERRAMENTAS/runtime-x86_64" ]; then
+  appimagetool() {
+    "$FERRAMENTAS/appimagetool-x86_64.AppImage" --appimage-extract-and-run --runtime-file "$FERRAMENTAS/runtime-x86_64" "$@"
+  }
+elif [ -n "${SEM_APPIMAGE:-}" ] || ! command -v appimagetool >/dev/null; then
   echo "AppImage saltado (SEM_APPIMAGE ou sem appimagetool). Feito: $SAIDA"
+  exit 0
+fi
+if [ -n "${SEM_APPIMAGE:-}" ]; then
+  echo "AppImage saltado (SEM_APPIMAGE). Feito: $SAIDA"
   exit 0
 fi
 APPDIR="$SAIDA/PurplePen.AppDir"

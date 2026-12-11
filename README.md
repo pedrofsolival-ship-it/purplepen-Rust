@@ -150,12 +150,17 @@ Para publicar uma versão nova:
 2. Escreva as notas em `docs/releases/vX.Y.Z.md`. Aparecem na página da release e no diálogo de atualização do programa.
 3. Integre estas alterações no `main` e crie a etiqueta `vX.Y.Z` sobre esse commit (por exemplo `git tag vX.Y.Z && git push origin vX.Y.Z`).
 
-A etiqueta dispara o workflow `.github/workflows/release.yml`. Num servidor Windows do GitHub, o workflow:
+A etiqueta dispara o workflow `.github/workflows/release.yml`, que faz o seguinte:
 
-- confirma que as três versões coincidem;
-- descarrega o `pdfium.dll` (verificado por SHA-256);
-- compila e gera o instalador com o Inno Setup;
-- publica a release estável `vX.Y.Z` com `purplepen-rs-setup-X.Y.Z.exe` anexado. O GitHub calcula o SHA-256 sozinho.
+- confirma que as três versões coincidem e que as notas existem;
+- compila em três servidores do GitHub, com o PDFium verificado por SHA-256:
+  - **Windows:** o instalador Inno Setup;
+  - **Linux (Ubuntu 22.04, para servir as distribuições com glibc 2.35 ou mais recente):** o `.deb` e o AppImage, este com o `appimagetool` 1.9.1 e o runtime `20251108` fixos (`pacotes/linux/obter-appimagetool.sh`);
+  - **macOS (processador Apple):** o `.dmg`;
+- antes de publicar, instala e arranca o `.deb`, arranca o AppImage e abre um `.ppen` na `.app`;
+- publica a release estável `vX.Y.Z` com quatro ficheiros anexados: `purplepen-rs-setup-X.Y.Z.exe`, `purple-pen-rs_X.Y.Z_amd64.deb`, `PurplePen-rs-X.Y.Z-x86_64.AppImage` e `PurplePen-rs-X.Y.Z-mac-arm64.dmg`. O GitHub calcula o SHA-256 de cada um.
+
+Num pull request que altere o workflow, o instalador ou `pacotes/`, o workflow só compila e guarda os pacotes como artefactos, sem publicar (ensaio).
 
 Para repetir a publicação de uma etiqueta que já existe, use em Actions «Release», «Run workflow», com essa etiqueta. Continua possível criar a release à mão, com um instalador gerado localmente. O nome do ficheiro tem de começar por `purplepen-rs-setup-` e acabar em `.exe`, e a release não pode estar marcada como pré-versão.
 

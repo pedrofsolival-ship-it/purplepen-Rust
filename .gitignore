@@ -3,6 +3,7 @@
 vendor/pdfium/**/*.dll
 vendor/pdfium/**/*.so
 vendor/pdfium/**/*.dylib
+vendor/appimagetool/
 pacotes/saida/
 instalador/saida/
 docs/RELATORIO-L2.md
