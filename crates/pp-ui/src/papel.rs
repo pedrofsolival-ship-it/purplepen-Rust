@@ -69,6 +69,8 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
         _ => tamanhos.len(),
     };
     let editavel = indice == tamanhos.len();
+    // The size list gives way on narrow screens so the whole grid stays in the window.
+    let largura_combo = (ui.ctx().content_rect().width() - 400.0).clamp(140.0, 260.0);
     egui::Grid::new((sal, "grelha")).num_columns(6).spacing([8.0, 6.0]).show(ui, |ui| {
         ui.label("Size:");
         let texto = if editavel {
@@ -77,8 +79,9 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
             get_paper_size_text(&tamanhos[indice], metrico)
         };
         let mut escolhido = None;
-        let combo =
-            egui::ComboBox::from_id_salt((sal, "tamanho")).width(260.0).selected_text(texto).show_ui(ui, |ui| {
+        let combo = egui::ComboBox::from_id_salt((sal, "tamanho")).width(largura_combo).selected_text(texto).show_ui(
+            ui,
+            |ui| {
                 for (k, p) in tamanhos.iter().enumerate() {
                     let t = get_paper_size_text(p, metrico);
                     let r = ui.selectable_label(k == indice, t.clone());
@@ -92,7 +95,8 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
                 if r.clicked() {
                     escolhido = Some(tamanhos.len());
                 }
-            });
+            },
+        );
         anotar(ui, &format!("combo:{sal}"), combo.response.rect);
         if let Some(k) = escolhido {
             if k < tamanhos.len() {

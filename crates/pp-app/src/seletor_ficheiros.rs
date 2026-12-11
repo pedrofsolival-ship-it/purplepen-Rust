@@ -139,7 +139,7 @@ impl SeletorFicheiros {
         if self.entradas.is_none() {
             self.ler_pasta();
         }
-        ui.set_min_width(520.0);
+        ui.set_min_width(520.0_f32.min(ui.ctx().content_rect().width() - 40.0));
         ui.label(
             RichText::new(if self.gravar { "Save As" } else { crate::t("MainFrame_openToolStripButton_Text", "Open") })
                 .strong(),
@@ -150,7 +150,10 @@ impl SeletorFicheiros {
             {
                 self.mudar_pasta(acima);
             }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.pasta_texto).desired_width(440.0));
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut self.pasta_texto)
+                    .desired_width((ui.available_width() - 8.0).clamp(120.0, 440.0)),
+            );
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let p = PathBuf::from(self.pasta_texto.clone());
                 if p.is_dir() {
@@ -160,10 +163,14 @@ impl SeletorFicheiros {
         });
         let mut abrir_pasta = None;
         let mut duplo = false;
+        // The list gives way on short screens so the name row and OK/Cancel stay in view.
+        let altura_lista = (ui.ctx().content_rect().height() - 230.0).clamp(80.0, 260.0);
         egui::Frame::group(ui.style()).show(ui, |ui| {
-            ScrollArea::vertical().max_height(260.0).min_scrolled_height(260.0).auto_shrink([false, false]).show(
-                ui,
-                |ui| {
+            ScrollArea::vertical()
+                .max_height(altura_lista)
+                .min_scrolled_height(altura_lista)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
                     for (nome, pasta) in self.entradas.clone().unwrap_or_default() {
                         let texto = if pasta { format!("[{nome}]") } else { nome.clone() };
                         let r = ui.selectable_label(!pasta && self.nome == nome, texto);
@@ -179,8 +186,7 @@ impl SeletorFicheiros {
                             self.a_confirmar = None;
                         }
                     }
-                },
-            );
+                });
         });
         if let Some(p) = abrir_pasta {
             self.mudar_pasta(p);
