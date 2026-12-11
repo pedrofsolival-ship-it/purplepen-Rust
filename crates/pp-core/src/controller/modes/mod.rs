@@ -58,6 +58,7 @@ mod default_mode;
 mod move_controls_mode;
 mod rectangle_select_mode;
 mod rotate_mode;
+mod select_route_choice_mode;
 mod stretch_mode;
 mod topology_drag_control_mode;
 
@@ -75,6 +76,7 @@ pub use move_controls_mode::{
 };
 pub use rectangle_select_mode::{RectangleSelectMode, SelectingRectangleCourseObj};
 pub use rotate_mode::RotateMode;
+pub use select_route_choice_mode::SelectRouteChoiceMode;
 pub use stretch_mode::StretchMode;
 pub use topology_drag_control_mode::TopologyDragControlMode;
 
@@ -394,7 +396,20 @@ impl Controller {
         let control_id1 = self.event_db().get_course_control(selection.selected_course_control)?.control;
         let control_id2 = self.event_db().get_course_control(selection.selected_course_control2)?.control;
         let mode = AddLegRouteMode::new(self, control_id1, control_id2)?;
+        self.set_show_route_choices(true);
         self.set_command_mode(Some(Box::new(mode)));
+        Ok(())
+    }
+
+    /// Starts the mode to select and edit the route choice lines of the active course; it ends the mode if it is
+    /// already active.
+    pub fn begin_select_route_choice(&mut self) -> ControllerResult<()> {
+        if self.is_selecting_route_choice() {
+            self.default_command_mode();
+        } else {
+            let mode = SelectRouteChoiceMode::new(self);
+            self.set_command_mode(Some(Box::new(mode)));
+        }
         Ok(())
     }
 

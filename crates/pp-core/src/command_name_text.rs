@@ -121,15 +121,23 @@ pub fn MOVE_BEND() -> &'static str {
 }
 /// `AddLegRoute`.
 pub fn ADD_LEG_ROUTE() -> &'static str {
-    crate::textos::com_recuo("CommandNameText", "AddLegRoute", "Add Route Option")
+    crate::textos::com_recuo("CommandNameText", "AddLegRoute", "Add Route Choice")
 }
 /// `RemoveLegRoute`.
 pub fn REMOVE_LEG_ROUTE() -> &'static str {
-    crate::textos::com_recuo("CommandNameText", "RemoveLegRoute", "Delete Route Option")
+    crate::textos::com_recuo("CommandNameText", "RemoveLegRoute", "Delete Route Choice")
 }
-/// `ChangeLegRouteClimb`.
-pub fn CHANGE_LEG_ROUTE_CLIMB() -> &'static str {
-    crate::textos::com_recuo("CommandNameText", "ChangeLegRouteClimb", "Change Route Climb")
+/// `ChangeLegRoute`: vertices of a route choice line moved, inserted or removed.
+pub fn CHANGE_LEG_ROUTE() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "ChangeLegRoute", "Change Route Choice")
+}
+/// `SetBestLegRoute`.
+pub fn SET_BEST_LEG_ROUTE() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "SetBestLegRoute", "Mark Best Route")
+}
+/// `ChangeRouteChoiceLength`.
+pub fn CHANGE_ROUTE_CHOICE_LENGTH() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "ChangeRouteChoiceLength", "Change Course Length Measure")
 }
 /// `AddBend`.
 pub fn ADD_BEND() -> &'static str {

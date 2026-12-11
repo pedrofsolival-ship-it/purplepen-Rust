@@ -1,5 +1,6 @@
-//! `LegRouteTests.cs` (PurplePenViewModels.Tests): the alternative route options of a leg (`LegRoute`): storing,
-//! undo, saving to XML and measuring routes between control centers.
+//! `LegRouteTests.cs` (PurplePenViewModels.Tests), adapted to the route choice lines: storing, undo, editing the
+//! vertices, marking the best route, saving to XML, measuring routes between control centers, and the course length
+//! along the best route choices.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::float_cmp, missing_docs)] // the literals of the C# tests
 
 mod common;
@@ -47,26 +48,42 @@ fn add_change_and_remove_routes_with_undo() {
     let (mut db, c1, c2) = set_up();
 
     begin(&mut db, 2, "Add route");
-    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 30.0)], 15.0).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 30.0)]).unwrap();
     end(&mut db, 2);
 
     begin(&mut db, 3, "Add route");
-    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(40.0, 5.0), PointF::new(60.0, 5.0)], 5.0).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(40.0, 5.0), PointF::new(60.0, 5.0)]).unwrap();
     end(&mut db, 3);
 
     let routes = query_event::get_leg_routes(&db, c1, c2).unwrap();
     assert_eq!(routes.len(), 2);
-    assert_eq!(routes[0].climb, 15.0f32);
+    assert_eq!(routes[0].points, vec![PointF::new(50.0, 30.0)]);
     assert_eq!(routes[1].points.len(), 2);
     db.validate().unwrap();
 
-    begin(&mut db, 4, "Change climb");
-    change_event::change_leg_route_climb(&mut db, c1, c2, 1, 25.0, true).unwrap();
+    // Move a vertex, insert one and remove one, then undo.
+    begin(&mut db, 4, "Change route");
+    change_event::change_leg_route_points(&mut db, c1, c2, 1, &[PointF::new(40.0, 8.0), PointF::new(50.0, 9.0)])
+        .unwrap();
     end(&mut db, 4);
-    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[1].climb, 25.0f32);
-
+    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[1].points[1], PointF::new(50.0, 9.0));
     db.undo().unwrap();
-    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[1].climb, 5.0f32);
+    assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[1].points[1], PointF::new(60.0, 5.0));
+
+    // Mark the second route as the best one: only it is marked; then remove the mark.
+    begin(&mut db, 6, "Best route");
+    change_event::set_preferred_leg_route(&mut db, c1, c2, Some(1)).unwrap();
+    end(&mut db, 6);
+    let routes = query_event::get_leg_routes(&db, c1, c2).unwrap();
+    assert!(!routes[0].preferred && routes[1].preferred);
+    begin(&mut db, 7, "Best route");
+    change_event::set_preferred_leg_route(&mut db, c1, c2, Some(0)).unwrap();
+    end(&mut db, 7);
+    let routes = query_event::get_leg_routes(&db, c1, c2).unwrap();
+    assert!(routes[0].preferred && !routes[1].preferred);
+    db.undo().unwrap();
+    db.undo().unwrap();
+    assert!(query_event::get_leg_routes(&db, c1, c2).unwrap().iter().all(|r| !r.preferred));
 
     begin(&mut db, 5, "Remove routes");
     change_event::remove_leg_route(&mut db, c1, c2, 0).unwrap();
@@ -86,7 +103,7 @@ fn add_change_and_remove_routes_with_undo() {
 fn routes_survive_save_and_load() {
     let (mut db, c1, c2) = set_up();
     begin(&mut db, 2, "Add route");
-    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(30.0, 20.0), PointF::new(75.5, 21.25)], 12.5).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(30.0, 20.0), PointF::new(75.5, 21.25)]).unwrap();
     end(&mut db, 2);
 
     // The whole event file contains the routes.
@@ -95,7 +112,9 @@ fn routes_survive_save_and_load() {
     let text = std::fs::read_to_string(&path);
     let _ = std::fs::remove_file(&path);
     saved.unwrap();
-    assert!(text.unwrap().contains("<routes>"));
+    let text = text.unwrap();
+    assert!(text.contains("<routes>"));
+    assert!(!text.contains("<route climb"), "routes have no climb");
 
     // The leg element reads back to an equal leg. (Loading a whole event file needs the map services of the
     // application, so the leg element is read on its own.)
@@ -114,7 +133,7 @@ fn routes_survive_save_and_load() {
 
     let routes = loaded.routes.clone().unwrap();
     assert_eq!(routes.len(), 1);
-    assert_eq!(routes[0].climb, 12.5f32);
+    assert!(!routes[0].preferred);
     assert_eq!(routes[0].points[1], PointF::new(75.5, 21.25));
     assert_eq!(loaded, *original);
 }
@@ -125,8 +144,8 @@ fn route_is_measured_between_control_centers() {
     let (mut db, c1, c2) = set_up();
     // 30-40-50 triangle: 50 mm + 50 mm on the map, 1000 m on the ground at 1:10000.
     begin(&mut db, 2, "Add route");
-    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 0.0)], 0.0).unwrap();
-    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(30.0, 40.0), PointF::new(70.0, 40.0)], 0.0).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 0.0)]).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(30.0, 40.0), PointF::new(70.0, 40.0)]).unwrap();
     end(&mut db, 2);
 
     let routes = query_event::get_leg_routes(&db, c1, c2).unwrap();
@@ -147,7 +166,7 @@ fn route_is_measured_between_control_centers() {
 fn routes_move_with_all_objects() {
     let (mut db, c1, c2) = set_up();
     begin(&mut db, 2, "Add route");
-    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 30.0)], 0.0).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 30.0)]).unwrap();
     end(&mut db, 2);
 
     begin(&mut db, 3, "Move all");
@@ -157,4 +176,33 @@ fn routes_move_with_all_objects() {
     end(&mut db, 3);
 
     assert_eq!(query_event::get_leg_routes(&db, c1, c2).unwrap()[0].points[0], PointF::new(60.0, 35.0));
+}
+
+/// The best route of a leg is the shortest one, unless another route is marked; the colors follow.
+#[test]
+fn best_route_and_colors() {
+    use pp_core::route_choice::{self, RouteColor};
+    let (mut db, c1, c2) = set_up();
+    begin(&mut db, 2, "Add route");
+    // 1400 m, then 1000 m (straight), then 1200 m.
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(30.0, 40.0), PointF::new(70.0, 40.0)]).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 0.0)]).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 33.16625)]).unwrap();
+    end(&mut db, 2);
+
+    let leg = route_choice::leg_route_choices(&db, c1, c2).unwrap().unwrap();
+    assert_eq!((leg.shortest_index, leg.best_index), (1, 1));
+    let colors: Vec<RouteColor> = leg.routes.iter().map(|r| r.color).collect();
+    assert_eq!(colors, vec![RouteColor::Other, RouteColor::Best, RouteColor::Other]);
+    assert!((leg.best().length - 1000.0).abs() < 0.01);
+    assert!((leg.leg_length - 1000.0).abs() < 0.01);
+
+    begin(&mut db, 3, "Best route");
+    change_event::set_preferred_leg_route(&mut db, c1, c2, Some(2)).unwrap();
+    end(&mut db, 3);
+    let leg = route_choice::leg_route_choices(&db, c1, c2).unwrap().unwrap();
+    assert_eq!((leg.shortest_index, leg.best_index), (1, 2));
+    let colors: Vec<RouteColor> = leg.routes.iter().map(|r| r.color).collect();
+    assert_eq!(colors, vec![RouteColor::Other, RouteColor::Shortest, RouteColor::Best]);
+    assert!((route_choice::best_route_length(&db, c1, c2).unwrap().unwrap() - 1200.0).abs() < 0.05);
 }

@@ -47,7 +47,6 @@ use crate::course_formatter;
 use crate::course_view::{CourseView, CourseViewKind};
 use crate::description_formatter::TextLineKind;
 use crate::description_localize::DescriptionLocalize;
-use crate::distance_climb_report::DistanceClimbReport;
 use crate::event_db::RelaySettings;
 use crate::event_db::{
     ControlLabelKind, ControlPoint, ControlPointKind, Course, CourseAppearance, CourseControl, CourseDesignator,
@@ -150,6 +149,9 @@ impl Controller {
     /// The selected object can be deleted: a control, special, text line or map exchange at a control, in the
     /// default mode (`CanDeleteSelection`).
     pub fn can_delete_selection(&mut self) -> ControllerResult<bool> {
+        if self.is_selecting_route_choice() {
+            return Ok(self.selected_route().is_some());
+        }
         if !self.is_default_mode() {
             return Ok(false);
         }
@@ -165,6 +167,10 @@ impl Controller {
 
     /// Deletes the selected object (`DeleteSelection`).
     pub fn delete_selection(&mut self) -> ControllerResult<bool> {
+        if self.is_selecting_route_choice() {
+            // The selected route choice line; the mode goes on.
+            return self.delete_selected_route();
+        }
         self.cancel_mode();
         let selection = self.selection()?;
         match selection.selection_kind {
@@ -833,7 +839,7 @@ impl Controller {
         intermediate_points: &[PointF],
     ) -> ControllerResult<()> {
         self.command(9101, command_name_text::ADD_LEG_ROUTE(), |db| {
-            change_event::add_leg_route(db, control_id1, control_id2, intermediate_points, 0.0)
+            change_event::add_leg_route(db, control_id1, control_id2, intermediate_points)
         })
     }
 
@@ -847,77 +853,6 @@ impl Controller {
         self.command(9102, command_name_text::REMOVE_LEG_ROUTE(), |db| {
             change_event::remove_leg_route(db, control_id1, control_id2, route_index)
         })
-    }
-
-    /// Sets the climb of a route option, entered by hand (`SetLegRouteClimb`).
-    pub fn set_leg_route_climb(
-        &mut self,
-        control_id1: Id<ControlPoint>,
-        control_id2: Id<ControlPoint>,
-        route_index: i32,
-        climb: f32,
-    ) -> ControllerResult<()> {
-        let routes = query_event::get_leg_routes(self.event_db(), control_id1, control_id2)?;
-        let route = usize::try_from(route_index).ok().and_then(|i| routes.get(i));
-        match route {
-            Some(r) if !(r.climb == climb && r.climb_manual) => {
-                self.command(9103, command_name_text::CHANGE_LEG_ROUTE_CLIMB(), |db| {
-                    change_event::change_leg_route_climb(db, control_id1, control_id2, route_index, climb, true)
-                })
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Discards the climb entered by hand for a route option, so that it is no longer counted as entered by
-    /// hand (`ResetLegRouteClimbToAuto`).
-    pub fn reset_leg_route_climb_to_auto(
-        &mut self,
-        control_id1: Id<ControlPoint>,
-        control_id2: Id<ControlPoint>,
-        route_index: i32,
-    ) -> ControllerResult<()> {
-        let routes = query_event::get_leg_routes(self.event_db(), control_id1, control_id2)?;
-        let route = usize::try_from(route_index).ok().and_then(|i| routes.get(i));
-        match route {
-            Some(r) if r.climb_manual => self.command(9104, command_name_text::CHANGE_LEG_ROUTE_CLIMB(), |db| {
-                change_event::change_leg_route_climb(db, control_id1, control_id2, route_index, 0.0, false)
-            }),
-            _ => Ok(()),
-        }
-    }
-
-    // -----------------------------------------------------------------------------------------------------------
-    // Distance and climb
-    // -----------------------------------------------------------------------------------------------------------
-
-    /// Measures the active course along the best route options, with the climbs entered by hand
-    /// (`GetDistanceClimbReport`).
-    pub fn get_distance_climb_report(&mut self) -> ControllerResult<DistanceClimbReport> {
-        let designator = self.active_designator()?;
-        let view = CourseView::create_viewing_course_view(self.doc.event_db(), &designator)?;
-        Ok(DistanceClimbReport::create(self.doc.event_db(), &view)?)
-    }
-
-    /// Sets the climb of the active course to the measured climb, rounded to the meter; false without an active
-    /// course or a climb to apply (`ApplyMeasuredClimbToCourse`).
-    pub fn apply_measured_climb_to_course(&mut self) -> ControllerResult<bool> {
-        let course_id = self.selection()?.active_course_designator.course_id();
-        if course_id.is_none() {
-            return Ok(false);
-        }
-        let report = self.get_distance_climb_report()?;
-        if report.legs.is_empty() {
-            return Ok(false);
-        }
-        let new_climb = f64::from(report.total_climb).round_ties_even() as f32;
-        if self.event_db().get_course(course_id)?.climb == new_climb {
-            return Ok(true);
-        }
-        self.command(9106, command_name_text::CHANGE_CLIMB(), |db| {
-            change_event::change_course_climb(db, course_id, new_climb)
-        })?;
-        Ok(true)
     }
 
     // -----------------------------------------------------------------------------------------------------------

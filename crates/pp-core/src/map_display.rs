@@ -26,6 +26,7 @@ use crate::course_obj::{CourseObjError, MapRenderOptions};
 use crate::event_db::MapType;
 use crate::geometry::{RectangleF, transform_distance, transform_rectangle};
 use crate::matrix::Matrix;
+use crate::route_choice::RouteColor;
 use crate::route_overlay_line::RouteOverlayLine;
 use crate::swop_color_converter::SwopColorConverter;
 use pp_graphics::graphics_target::{
@@ -131,24 +132,18 @@ impl std::error::Error for MapDisplayError {}
 /// A callback of the `Changed` event (`MapDisplayChanged`).
 pub type MapDisplayChanged = Arc<dyn Fn() + Send + Sync>;
 
-/// Colors of the other route options: the best route of a leg is lime green and opaque; the others take these
-/// colors in turn, faded (`otherRouteColors`).
-const OTHER_ROUTE_COLORS: [[f32; 3]; 6] = [
-    [1.00, 0.55, 0.00], // orange
-    [0.12, 0.47, 0.95], // blue
-    [0.85, 0.20, 0.65], // magenta
-    [0.00, 0.70, 0.80], // cyan
-    [0.60, 0.40, 0.20], // brown
-    [0.90, 0.20, 0.20], // red
-];
-/// Line width of the best route, in map mm (`BestRouteWidth`).
-const BEST_ROUTE_WIDTH: f32 = 0.45;
-/// Line width of the other routes, in map mm (`OtherRouteWidth`).
-const OTHER_ROUTE_WIDTH: f32 = 0.32;
-/// Opacity of the best route (`BestRouteAlpha`).
-const BEST_ROUTE_ALPHA: f32 = 0.8;
-/// Opacity of the other routes (`OtherRouteAlpha`).
-const OTHER_ROUTE_ALPHA: f32 = 0.65;
+/// Color of the best route choice line of a leg: green.
+const BEST_ROUTE_COLOR: [f32; 3] = [0.20, 0.80, 0.00];
+/// Color of the shortest route choice line when another route was marked as the best one: red.
+const SHORTEST_ROUTE_COLOR: [f32; 3] = [0.90, 0.20, 0.20];
+/// Color of the other route choice lines: blue.
+const OTHER_ROUTE_COLOR: [f32; 3] = [0.12, 0.47, 0.95];
+/// Line width of a route choice line, in map mm.
+const ROUTE_WIDTH: f32 = 0.35;
+/// Line width of the selected route choice line, in map mm.
+const SELECTED_ROUTE_WIDTH: f32 = 0.6;
+/// Opacity of the route choice lines.
+const ROUTE_ALPHA: f32 = 0.85;
 
 /// The map display (`MapDisplay`). Cloning shares the map, the bitmap and the course map, as the C#
 /// `MemberwiseClone` does.
@@ -605,8 +600,7 @@ impl MapDisplay {
         }
     }
 
-    /// Sets the alternative routes drawn over the course in the distance and climb view; never printed. An empty
-    /// list is none (`SetRouteOverlay`).
+    /// Sets the route choice lines drawn over the course; never printed. An empty list is none.
     pub fn set_route_overlay(&mut self, routes: Option<Vec<RouteOverlayLine>>) {
         let routes = routes.filter(|r| !r.is_empty());
         if RouteOverlayLine::same_lines(self.route_overlay.as_deref(), routes.as_deref()) {
@@ -859,23 +853,42 @@ impl MapDisplay {
         self.draw_print_area_outline(g, vis_rect)
     }
 
-    /// Draws the alternative routes: the faded ones first, then the best routes on top (`DrawRouteOverlay`).
+    /// Draws the route choice lines: the blue ones first, then the red and the green ones, then the selected one on
+    /// top.
     fn draw_route_overlay(&self, g: &mut dyn GraphicsTarget) -> GraphicsResult<()> {
         let Some(route_overlay) = self.route_overlay.as_ref().filter(|_| !self.printing) else { return Ok(()) };
+        let layer = |line: &RouteOverlayLine| -> u8 {
+            if line.selected {
+                3
+            } else {
+                match line.color {
+                    RouteColor::Other => 0,
+                    RouteColor::Shortest => 1,
+                    RouteColor::Best => 2,
+                }
+            }
+        };
         g.push_anti_aliasing(true)?;
-        for best in [false, true] {
+        for current in 0..4 {
             for line in route_overlay {
-                if line.is_best != best || line.path.len() < 2 {
+                if layer(line) != current || line.path.len() < 2 {
                     continue;
                 }
-                let pen = GraphicsKey::new();
-                let (color, width) = if best {
-                    (CmykColor::from_rgba(0.2, 1.0, 0.0, BEST_ROUTE_ALPHA), BEST_ROUTE_WIDTH)
-                } else {
-                    let rgb = OTHER_ROUTE_COLORS[line.color_index.rem_euclid(OTHER_ROUTE_COLORS.len() as i32) as usize];
-                    (CmykColor::from_rgba(rgb[0], rgb[1], rgb[2], OTHER_ROUTE_ALPHA), OTHER_ROUTE_WIDTH)
+                let rgb = match line.color {
+                    RouteColor::Best => BEST_ROUTE_COLOR,
+                    RouteColor::Shortest => SHORTEST_ROUTE_COLOR,
+                    RouteColor::Other => OTHER_ROUTE_COLOR,
                 };
-                g.create_pen(pen, color, width, LineCapMode::Round, LineJoinMode::Round, 5.0)?;
+                let width = if line.selected { SELECTED_ROUTE_WIDTH } else { ROUTE_WIDTH };
+                let pen = GraphicsKey::new();
+                g.create_pen(
+                    pen,
+                    CmykColor::from_rgba(rgb[0], rgb[1], rgb[2], ROUTE_ALPHA),
+                    width,
+                    LineCapMode::Round,
+                    LineJoinMode::Round,
+                    5.0,
+                )?;
                 g.draw_polyline(pen, &line.path)?;
             }
         }

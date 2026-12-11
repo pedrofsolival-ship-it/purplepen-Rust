@@ -12,7 +12,6 @@
 use crate::course_part_banner::CoursePartBannerViewModel;
 use crate::description_popup::SymbolImageCache;
 use crate::description_viewer::{DescriptionData, DescriptionViewerViewModel, SelectedLines};
-use crate::distance_climb::DistanceClimbViewModel;
 use crate::user_interface::{MainWindowUserInterface, UiShared, lock_shared};
 use crate::{SharedController, lock_controller};
 use pp_core::bitmap_creation::BitmapCreationSettings;
@@ -35,7 +34,6 @@ use pp_core::misc_text;
 use pp_core::ocad_creation::OcadCreationSettings;
 use pp_core::printing_abstractions::PrintingPaperSizeWithMargins;
 use pp_core::punch_printing::CorePunchPrintSettings;
-use pp_core::route_overlay_line::RouteOverlayLine;
 use pp_core::selection_describer::TextPart;
 use pp_core::services::{NonModalDialog, Services};
 use pp_core::symbol_db::{Symbol, SymbolDB};
@@ -136,10 +134,6 @@ pub struct MainWindowViewModel {
     pub show_topology: bool,
     /// The topology view can be chosen (`EnableTopology`).
     pub enable_topology: bool,
-    /// The Distance/Climb view is shown in the left column (`ShowDistanceClimb`).
-    pub show_distance_climb: bool,
-    /// `DistanceClimbViewModel`.
-    pub distance_climb: DistanceClimbViewModel,
     /// The names of the course tabs (`TabNames`).
     pub tab_names: Vec<String>,
     /// The selected tab (`SelectedTabIndex`).
@@ -217,8 +211,6 @@ impl MainWindowViewModel {
             course_part_banner: CoursePartBannerViewModel::new(),
             show_topology: false,
             enable_topology: false,
-            show_distance_climb: false,
-            distance_climb: DistanceClimbViewModel::default(),
             tab_names: Vec::new(),
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
@@ -301,14 +293,13 @@ impl MainWindowViewModel {
 
     /// The left column shows the descriptions (`ShowDescriptions`).
     pub fn show_descriptions(&self) -> bool {
-        !self.show_topology && !self.show_distance_climb
+        !self.show_topology
     }
 
     /// Shows the descriptions in the left column (`ShowDescriptions` setter).
     pub fn set_show_descriptions(&mut self, value: bool) -> ControllerResult<()> {
         if value {
             self.set_show_topology(false)?;
-            self.set_show_distance_climb(false)?;
         }
         Ok(())
     }
@@ -319,39 +310,20 @@ impl MainWindowViewModel {
             return Ok(());
         }
         self.show_topology = value;
-        if value {
-            self.set_show_distance_climb(false)?;
-        }
         Ok(())
     }
 
-    /// Shows or hides the Distance/Climb view (`OnShowDistanceClimbChanged`).
-    pub fn set_show_distance_climb(&mut self, value: bool) -> ControllerResult<()> {
-        if self.show_distance_climb == value {
-            return Ok(());
-        }
-        self.show_distance_climb = value;
-        if value {
-            self.set_show_topology(false)?;
-        }
-        self.update_distance_climb()
-    }
-
-    /// Refreshes the Distance/Climb view, and draws the route options over the course only while it is shown
-    /// (`UpdateDistanceClimb`).
-    fn update_distance_climb(&mut self) -> ControllerResult<()> {
+    /// Draws the route choice lines of the active course over the map while they are shown.
+    fn update_route_overlay(&mut self) -> ControllerResult<()> {
         let Some(shared) = self.controller.clone() else {
             return Ok(());
         };
-        let mut controller = lock_controller(&shared);
-        if self.show_distance_climb {
-            let report = self.distance_climb.update(&mut controller)?;
-            if self.map_display_attached {
-                controller.map_display_mut().set_route_overlay(Some(RouteOverlayLine::from_report(Some(&report))));
-            }
-        } else if self.map_display_attached {
-            controller.map_display_mut().set_route_overlay(None);
+        if !self.map_display_attached {
+            return Ok(());
         }
+        let mut controller = lock_controller(&shared);
+        let lines = controller.route_overlay_lines()?;
+        controller.map_display_mut().set_route_overlay(lines);
         Ok(())
     }
 
@@ -472,7 +444,7 @@ impl MainWindowViewModel {
             self.update_print_area()?;
             self.update_topology()?;
             self.update_topology_highlight();
-            self.update_distance_climb()?;
+            self.update_route_overlay()?;
             self.update_custom_symbol_text();
 
             // Warn about non-renderable objects and missing fonts: the controller reports each list only once

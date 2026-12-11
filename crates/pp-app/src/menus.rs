@@ -170,6 +170,10 @@ pub fn ligacao(nome: &str, i: &Instantaneo, ocultos: bool) -> Option<bool> {
         "EntireFlaggingChecked" => m.entire_flagging_checked,
         "BeginFlaggingChecked" => m.begin_flagging_checked,
         "EndFlaggingChecked" => m.end_flagging_checked,
+        "ShowRouteChoicesChecked" => m.show_route_choices_checked,
+        "SelectRouteChoiceChecked" => m.select_route_choice_checked,
+        "BestRouteChoiceChecked" => m.best_route_choice_checked,
+        "RouteChoiceLengthChecked" => m.route_choice_length_checked,
         _ => return None,
     })
 }
@@ -219,6 +223,9 @@ pngs!(
     "optionalCrossingPointItem.png",
     "outOfBoundsItem.png",
     "rectangleItem.png",
+    "routeChoiceDraw.png",
+    "routeChoiceSelect.png",
+    "routeChoiceShow.png",
     "registrationMarkItem.png",
     "specialItem.png",
     "textItem.png",

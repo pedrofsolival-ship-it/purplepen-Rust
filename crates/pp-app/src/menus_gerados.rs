@@ -3,7 +3,8 @@
 //! Do not edit: run the script again. Exception: the script and its sources are not in this repository, so the
 //! item "Check for _Updates..." of the Help menu (`CheckForUpdatesCommand`, new in Rust) was added by hand, and the
 //! two items of the terrain model ("Create _Terrain Model Files..." and "_Terrain Model...") were removed by hand: the
-//! terrain model is no longer part of this program.
+//! terrain model is no longer part of this program. The route choice submenu of the Item menu (`SUB_ROUTE_CHOICE`) and its
+//! key bindings were also added by hand (its tools are in the course bar above the map, `paineis::faixa_partes`).
 
 use crate::menus::{Entrada, Ferramenta, Item, Titulo};
 
@@ -1293,6 +1294,77 @@ pub const SUB_17: &[Entrada] = &[
     }),
 ];
 
+/// The route choice submenu of the Item menu (added by hand: route choice lines, as in Condes).
+pub const SUB_ROUTE_CHOICE: &[Entrada] = &[
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Draw Route Choice", "MainFrame_addRouteChoiceMenu_Text"),
+        comando: "AddRouteChoiceCommand",
+        parametro: None,
+        atalho: Some("Ctrl+R"),
+        icone: Some("png:routeChoiceDraw.png"),
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Select Route Choice Line", "MainFrame_selectRouteChoiceMenu_Text"),
+        comando: "SelectRouteChoiceCommand",
+        parametro: None,
+        atalho: Some("Ctrl+Shift+R"),
+        icone: Some("png:routeChoiceSelect.png"),
+        marcada: Some("SelectRouteChoiceChecked"),
+        alternancia: Some("CheckBox"),
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("Mark as _Best Route", "MainFrame_setBestRouteChoiceMenu_Text"),
+        comando: "SetBestRouteChoiceCommand",
+        parametro: None,
+        atalho: None,
+        icone: None,
+        marcada: Some("BestRouteChoiceChecked"),
+        alternancia: Some("CheckBox"),
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("D_elete Route Choice", "MainFrame_deleteRouteChoiceMenu_Text"),
+        comando: "DeleteRouteChoiceCommand",
+        parametro: None,
+        atalho: None,
+        icone: Some("png:noIcon.png"),
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Separador { visivel: None },
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("S_how Route Choices", "MainFrame_showRouteChoicesMenu_Text"),
+        comando: "ToggleShowRouteChoicesCommand",
+        parametro: None,
+        atalho: None,
+        icone: Some("png:routeChoiceShow.png"),
+        marcada: Some("ShowRouteChoicesChecked"),
+        alternancia: Some("CheckBox"),
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("Course _Length Along Route Choices", "MainFrame_routeChoiceLengthMenu_Text"),
+        comando: "ToggleRouteChoiceLengthCommand",
+        parametro: None,
+        atalho: None,
+        icone: None,
+        marcada: Some("RouteChoiceLengthChecked"),
+        alternancia: Some("CheckBox"),
+        visivel: None,
+        ativa: None,
+    }),
+];
+
 /// Generated from `MainWindow.axaml`.
 pub const SUB_16: &[Entrada] = &[
     Entrada::Item(Item {
@@ -1362,6 +1434,13 @@ pub const SUB_16: &[Entrada] = &[
         visivel: None,
         ativa: None,
     }),
+    Entrada::Sub {
+        titulo: Titulo::Texto("_Route Choice", "MainFrame_routeChoiceMenu_Text"),
+        visivel: None,
+        ativa: None,
+        icone: Some("png:routeChoiceShow.png"),
+        filhos: SUB_ROUTE_CHOICE,
+    },
     Entrada::Separador { visivel: None },
     Entrada::Item(Item {
         titulo: Titulo::Texto("Change _Text...", "MainFrame_changeTextMenu_Text"),
@@ -2092,5 +2171,7 @@ pub const TECLAS: &[(&str, &str)] = &[
     ("Ctrl+Shift+B", "RemoveBendCommand"),
     ("Ctrl+G", "AddGapCommand"),
     ("Ctrl+Shift+G", "RemoveGapCommand"),
+    ("Ctrl+R", "AddRouteChoiceCommand"),
+    ("Ctrl+Shift+R", "SelectRouteChoiceCommand"),
     ("F1", "HelpContentsCommand"),
 ];
