@@ -71,30 +71,35 @@ pub fn desenhar(
         relatorio::desenhar(ui, "relatorioEquipas", rel, 300.0_f32.min(altura_area(ui)));
     });
     ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        if botao_ajuda(ui).clicked() {
-            crate::servicos::abrir_url("http://help.purple-pen.org/CourseRelayTeamVariations.htm");
-        }
-        ui.add_enabled_ui(!ocupado, |ui| {
-            if botao(ui, crate::t("TeamVariationsForm_buttonExport_Text", "Export..."), EstiloBotao::Normal).clicked() {
-                lancar(est, srv, vm, |copia, servico| copia.export(servico));
+    super::rodape_livre(ui, |ui| {
+        ui.horizontal(|ui| {
+            if botao_ajuda(ui).clicked() {
+                crate::servicos::abrir_url("http://help.purple-pen.org/CourseRelayTeamVariations.htm");
             }
-            if botao(ui, crate::t("ReportForm_printButton_Text", "Print..."), EstiloBotao::Normal).clicked() {
-                relatorio::imprimir(
-                    "PurplePen-RelayTeamVariations.html",
-                    crate::t("CommandNameText_RelayTeamVariations", "Relay Team Variations"),
-                    &vm.report_body,
-                );
-            }
-        });
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_enabled_ui(!ocupado, |ui| {
-                if botao(ui, crate::t("TeamVariationsForm_buttonClose_Text", "Close"), EstiloBotao::Primario).clicked()
+                if botao(ui, crate::t("TeamVariationsForm_buttonExport_Text", "Export..."), EstiloBotao::Normal)
+                    .clicked()
                 {
-                    fim = Some(true);
+                    lancar(est, srv, vm, |copia, servico| copia.export(servico));
+                }
+                if botao(ui, crate::t("ReportForm_printButton_Text", "Print..."), EstiloBotao::Normal).clicked() {
+                    relatorio::imprimir(
+                        "PurplePen-RelayTeamVariations.html",
+                        crate::t("CommandNameText_RelayTeamVariations", "Relay Team Variations"),
+                        &vm.report_body,
+                    );
                 }
             });
-        });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_enabled_ui(!ocupado, |ui| {
+                    if botao(ui, crate::t("TeamVariationsForm_buttonClose_Text", "Close"), EstiloBotao::Primario)
+                        .clicked()
+                    {
+                        fim = Some(true);
+                    }
+                });
+            });
+        })
     });
     if fim.is_none() && !ocupado && ui.input(|i| i.key_pressed(Key::Escape)) {
         fim = Some(true);
