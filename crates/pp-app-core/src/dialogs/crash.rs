@@ -1,7 +1,7 @@
 //! `CrashDialogViewModel`: the dialog shown when an unhandled error occurs (`AvPurplePen/ViewModels`). It holds what the
-//! dialog shows and collects. Sending the error report (`SendReportAsync`, `StatisticsReporter`) is not ported: the
-//! program has no network client, so the view model only records what the user chose (`send_error_report`, the
-//! description and the [`CrashDialogResult`]) for whoever shows the dialog.
+//! dialog shows and collects. The report is not sent from here (`SendReportAsync`, `StatisticsReporter`): the view
+//! model records what the user chose (`send_error_report`, the description and the [`CrashDialogResult`]), and the
+//! program saves the report and opens a filled-in issue on GitHub (`pp_app::relatorio_erro`).
 
 /// `CrashDialogResult`: what the user chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -171,9 +171,16 @@ Quando uma operação falha, o programa desfaz o comando que ficou a meio. Se o 
 - **«Continue Working» e «Exit»:** apagam a cópia.
 - **Cópias esquecidas:** no arranque, apagam-se as cópias com mais de 30 dias.
 
+**Relatório de erro.** O Purple Pen em C# envia os relatórios para o servidor do autor original (`StatisticsReporter`). Este programa não o faz: não é esse programa e o relatório contém dados do computador. Com «Send error report» marcado, ao escolher «Continue Working» ou «Restart», acontece o seguinte (`crates/pp-app/src/relatorio_erro.rs`):
+
+- O relatório é gravado em `PurplePen-rs/Reports/<data e hora UTC>-<processo>.md`, na pasta de dados locais do utilizador. A variável `PP_RELATORIOS` substitui esta pasta.
+- O navegador abre a página de uma *issue* nova deste repositório no GitHub, com o título e o texto preenchidos (versão, sistema, a descrição do utilizador e os detalhes do erro).
+- Nada é enviado antes de o utilizador rever o texto e o submeter. Se o relatório não couber no endereço da página, os detalhes são cortados e a *issue* indica o nome do ficheiro, para o anexar.
+
+As falhas que já não mostram diálogo (mais de 10 na mesma sessão) ficam em `PurplePen-crash.log`, na pasta temporária.
+
 ## Limitações conhecidas
 
-- Envio do relatório de erro depois de uma falha (`StatisticsReporter` do C#) por portar; as falhas sem diálogo ficam em `PurplePen-crash.log`, na pasta temporária.
 - macOS: só compilado e ensaiado no CI, nunca usado num Mac. Abrir um `.ppen` com duplo clique no Finder provavelmente não abre o evento, porque o macOS entrega o ficheiro por um evento da aplicação e o programa só lê a linha de comandos (não verificado).
 - Linux e macOS: a impressão envia o PDF inteiro ao CUPS (`lp`), sem a janela de propriedades da impressora. A atualização automática só mostra a ligação da release.
 

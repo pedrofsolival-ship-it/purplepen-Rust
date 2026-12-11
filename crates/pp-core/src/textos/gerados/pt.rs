@@ -1060,6 +1060,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "CrashDialog_recoveryLabel_Text",
         "As alterações não guardadas foram guardadas e serão repostas se reiniciar.",
     ),
+    (
+        "UIText",
+        "CrashDialog_reportNoteLabel_Text",
+        "O relatório é gravado num ficheiro e o GitHub abre-se no navegador com o relatório preenchido. Nada é enviado antes de o rever e submeter lá.",
+    ),
     ("UIText", "CrashDialog_restartButton_Text", "Reiniciar"),
     ("UIText", "CrashDialog_sendReportCheckBox_Text", "Enviar relatório de erro"),
     ("UIText", "CrashDialog_sendingLabel_Text", "A enviar relatório de erro..."),

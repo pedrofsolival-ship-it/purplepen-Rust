@@ -55,7 +55,7 @@ pub fn pasta_raiz() -> PathBuf {
 }
 
 #[cfg(windows)]
-fn pasta_de_dados_locais() -> PathBuf {
+pub(crate) fn pasta_de_dados_locais() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .filter(|p| !p.is_empty())
         .or_else(|| std::env::var_os("APPDATA"))
@@ -64,14 +64,14 @@ fn pasta_de_dados_locais() -> PathBuf {
 }
 
 #[cfg(target_os = "macos")]
-fn pasta_de_dados_locais() -> PathBuf {
+pub(crate) fn pasta_de_dados_locais() -> PathBuf {
     std::env::var_os("HOME")
         .map(|h| PathBuf::from(h).join("Library").join("Application Support"))
         .unwrap_or_else(std::env::temp_dir)
 }
 
 #[cfg(all(not(windows), not(target_os = "macos")))]
-fn pasta_de_dados_locais() -> PathBuf {
+pub(crate) fn pasta_de_dados_locais() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
@@ -80,7 +80,7 @@ fn pasta_de_dados_locais() -> PathBuf {
 }
 
 /// `yyyyMMdd-HHmmss` of a time (UTC).
-fn carimbo(momento: SystemTime) -> String {
+pub(crate) fn carimbo(momento: SystemTime) -> String {
     let s = momento.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (dias, resto) = (s / 86_400, s % 86_400);
     // The civil date of a count of days since 1970-01-01 (Howard Hinnant, `civil_from_days`).

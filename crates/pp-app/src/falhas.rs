@@ -17,9 +17,11 @@
 //!   copy, or the new process cannot start, "Restart" closes the program by the path of `ExitCommand`, which asks
 //!   whether to save the changes.
 //!
-//! Not ported: the error report (`StatisticsReporter`).
+//! - With "Send error report" checked, the report is saved to a file and the page of a new issue of the repository of
+//!   this program opens in the browser, filled in ([`crate::relatorio_erro`]), in place of the `StatisticsReporter` of
+//!   C#, which posts it to the server of the original Purple Pen.
 
-use crate::recuperacao;
+use crate::{recuperacao, relatorio_erro};
 use pp_app_core::dialogs::{CrashDialogResult, CrashDialogViewModel};
 use pp_app_core::lock_controller;
 use pp_app_core::main_window::MainWindowViewModel;
@@ -162,6 +164,11 @@ impl Falhas {
         let mut dialogo = CrashDialogViewModel::new(&falha.texto, true, copia.is_some());
         servico.show_dialog(&mut dialogo);
         self.fechados.insert(assinatura, Instant::now());
+        // "Send error report" checked and "Continue Working" or "Restart" (C#: `ReportInBackground`, and the report
+        // that the dialog waits for before restarting): the report is saved and the page of a new issue opens.
+        if dialogo.send_error_report && dialogo.result != CrashDialogResult::ContinueWithoutSending {
+            relatorio_erro::comunicar(falha, &dialogo.user_description);
+        }
         if dialogo.result == CrashDialogResult::Restart {
             let (original, sujo) = vm.controller().cloned().map_or((None, false), |shared| {
                 let c = lock_controller(&shared);

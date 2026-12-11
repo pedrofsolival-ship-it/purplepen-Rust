@@ -48,6 +48,7 @@ pub mod metricas;
 pub mod nucleo;
 pub mod paineis;
 pub mod recuperacao;
+pub mod relatorio_erro;
 pub mod seletor_ficheiros;
 pub mod seletor_percursos;
 pub mod servicos;
