@@ -10,13 +10,16 @@ Porte para Rust do [Purple Pen](http://purple-pen.org), o programa de traçado d
 
 ## Resumo em inglês (English summary)
 
-A Rust port of Purple Pen, the orienteering course-setting program written in C# by Peter Golde. During the migration the port was checked for equivalence against the C# program (test suites, reference outputs and byte-identical re-saves of `.ppen` files); the final acceptance gate (G6) was passed on Windows. Linux and macOS packaging scripts exist but have never been compiled or tested. Build with `cargo build --release -p pp-app`; test with `cargo test --workspace`. The PDFium library (chromium/8100) is not included and must be placed in `vendor/pdfium/win-x64/pdfium.dll`. Licence issues are still open (DotSpatial LGPL-2.1 derived code, PDFium licence, OFL text of the UI fonts) and have had no legal review. Licence: three-clause BSD, as the original Purple Pen (see `LICENSE`).
+A Rust port of Purple Pen, the orienteering course-setting program written in C# by Peter Golde. During the migration the port was checked for equivalence against the C# program (test suites, reference outputs and byte-identical re-saves of `.ppen` files); the final acceptance gate (G6) was passed on Windows. Since December 2026 the program is also built and tested on Linux (Ubuntu 24.04, where it was also run, packaged as .deb and AppImage and used to print through CUPS) and on macOS (arm64, only in GitHub Actions CI: tests, .app/.dmg and a start-up check). Build with `cargo build --release -p pp-app`; test with `cargo test --workspace`. The PDFium library (chromium/8100) is not included: `bash pacotes/obter-pdfium.sh <platform>` downloads it into `vendor/pdfium/`. Licence issues are still open (DotSpatial LGPL-2.1 derived code, PDFium licence, OFL text of the UI fonts) and have had no legal review. Licence: three-clause BSD, as the original Purple Pen (see `LICENSE`).
 
 ## Estado
 
 - **Equivalência:** durante a migração, cada fase foi verificada contra o programa C# (suites de testes portadas, saídas de referência do C# e regravação idêntica, byte a byte, dos ficheiros `.ppen`). Essa verificação usou dados de referência que não vêm neste repositório (ver [docs/TESTES-EXCLUIDOS.md](docs/TESTES-EXCLUIDOS.md)).
 - **Portão final (G6):** aceite em Windows (dezembro de 2026).
-- **Plataformas:** Windows 10 ou mais recente (x64). Linux e macOS só estão preparados (guiões em `pacotes/`), sem nunca terem sido compilados nem testados.
+- **Plataformas:** Windows 10 ou mais recente (x64), a plataforma principal.
+  - **Linux x86_64:** compilado, testado e usado em Ubuntu 24.04 (dezembro de 2026). Gera o `.deb` e o AppImage, e o programa instalado pelo `.deb` abre o evento de exemplo. A impressão por CUPS foi ensaiada numa impressora PDF virtual.
+  - **macOS (arm64):** só no CI do GitHub, num servidor macOS 26. Compila, passa os testes, gera a `.app` e o `.dmg`, e o programa arranca. Ninguém o experimentou num Mac.
+  - O fluxo [`.github/workflows/plataformas.yml`](.github/workflows/plataformas.yml) repete estes ensaios nas três plataformas a cada envio.
 
 ## Organização
 
@@ -34,7 +37,7 @@ A Rust port of Purple Pen, the orienteering course-setting program written in C#
 | `crates/pp-proj-pilot` | Piloto de projeções (testes contra a referência C#) |
 | `assets/` | Recursos copiados do Purple Pen em C# (ícones, imagens, tipos de letra, evento de exemplo) |
 | `instalador/` | Guião do Inno Setup para Windows |
-| `pacotes/` | Guiões para Linux e macOS (não testados) |
+| `pacotes/` | Guiões para Linux e macOS e para obter o PDFium |
 
 O modelo de terreno (cálculo do desnível a partir das curvas de nível, crates `pp-terrain` e `pp-terrain-cli`) foi retirado deste programa e está no repositório [TerrainModel-fork-rust](https://github.com/pedrofsolival-ship-it/TerrainModel-fork-rust). O antigo painel Distância e desnível foi substituído pela **escolha de rota** (inspirada na função *route choice* do Condes), descrita abaixo.
 
@@ -65,17 +68,25 @@ Requisitos: Rust 1.99.1 ou compatível (edição 2024) e acesso à rede na prime
 cargo build --release -p pp-app
 ```
 
-O executável fica em `target/release/purple-pen.exe` (ou na pasta indicada por `CARGO_TARGET_DIR`).
+O executável fica em `target/release/purple-pen.exe` (`purple-pen` em Linux e macOS), ou na pasta indicada por `CARGO_TARGET_DIR`.
+
+Em Linux, a ligação do Skia precisa dos pacotes de desenvolvimento `libfontconfig1-dev` e `libfreetype-dev` (Debian e Ubuntu).
 
 ### PDFium
 
-A leitura e a rasterização de PDF (mapas em PDF, pré-visualização de impressão) usam a biblioteca PDFium, carregada em tempo de execução. A versão usada na migração é a **chromium/8100**. O binário **não vem no repositório**: a migração usou o `pdfium.dll` (win-x64) do pacote NuGet `bblanchon.pdfium.win32` 157.0.8100 (https://github.com/bblanchon/pdfium-binaries; licenças em `licenses/`). Coloque-o em
+A leitura e a rasterização de PDF (mapas em PDF, pré-visualização de impressão) usam a biblioteca PDFium, carregada em tempo de execução. A versão usada na migração é a **chromium/8100**. O binário **não vem no repositório**: a migração usou o `pdfium.dll` (win-x64) do pacote NuGet `bblanchon.pdfium.win32` 157.0.8100 (https://github.com/bblanchon/pdfium-binaries; licenças em `licenses/`). O guião `pacotes/obter-pdfium.sh` descarrega a mesma versão para cada plataforma (pacotes NuGet `bblanchon.pdfium.win32`, `.linux` e `.macos`), confirma o SHA-256 e copia a biblioteca para `vendor/pdfium/`:
+
+```
+bash pacotes/obter-pdfium.sh win-x64     # ou linux-x64, mac-arm64, mac-x64
+```
+
+Em Windows, também pode colocar o ficheiro à mão em
 
 ```
 vendor/pdfium/win-x64/pdfium.dll
 ```
 
-O programa procura o `pdfium.dll` ao lado do executável, depois no caminho da variável `PP_PDFIUM_DLL` e por fim em `vendor/pdfium/win-x64/`. Para usar o executável fora deste repositório, copie o `pdfium.dll` para a pasta do `purple-pen.exe`.
+O programa procura o `pdfium.dll` (`libpdfium.so` em Linux, `libpdfium.dylib` em macOS) ao lado do executável. Em Linux e macOS procura também em `../share/purple-pen`, `../lib/purple-pen` e `../Resources`. Depois usa o caminho da variável `PP_PDFIUM_DLL` e, por fim, `vendor/pdfium/<plataforma>/`. Para usar o executável fora deste repositório, copie o `pdfium.dll` para a pasta do `purple-pen.exe`.
 
 ### Executar
 
@@ -93,6 +104,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
+O teste de rasterização com o PDFium é saltado, com um aviso, se a biblioteca não estiver em `vendor/pdfium/`; com a variável `PP_EXIGIR_PDFIUM` definida (no CI), falha. Os testes de impressão por CUPS (Linux e macOS) só imprimem com `PP_IMPRESSORA_CUPS` definida com o nome de uma impressora virtual, por exemplo a do pacote `printer-driver-cups-pdf`.
+
+O CI ([`plataformas.yml`](.github/workflows/plataformas.yml)) corre os testes com o Rust estável. O `rustfmt` e o `clippy` correm com o Rust 1.99.1, a versão do projeto, porque os avisos do `clippy` mudam de versão para versão.
+
 Os testes que dependem das fontes C# ou dos dados de referência da migração não vêm neste repositório ou estão marcados como ignorados. A lista está em [docs/TESTES-EXCLUIDOS.md](docs/TESTES-EXCLUIDOS.md).
 
 ## Instalador (Windows)
@@ -104,6 +119,19 @@ ISCC.exe instalador\PurplePen-rs.iss
 ```
 
 Se a pasta de compilação não for `target`, indique-a com `/DExeDir=<pasta do purple-pen.exe>`. O instalador fica em `instalador/saida/`. Não há assinatura digital.
+
+## Pacotes de Linux e macOS
+
+Os guiões compilam o programa, obtêm o PDFium e geram os pacotes em `pacotes/saida/`, com a versão do `Cargo.toml` e os mesmos ficheiros e licenças do instalador de Windows:
+
+```
+bash pacotes/linux/construir-linux.sh    # .deb e, com appimagetool no PATH, AppImage (SEM_APPIMAGE=1 salta-o)
+bash pacotes/macos/construir-macos.sh    # PurplePen.app e .dmg da arquitetura do Mac
+```
+
+- **Linux:** o `.deb` instala o programa em `/usr/bin/purple-pen` e os dados em `/usr/share/purple-pen`. Também regista o tipo de ficheiro `.ppen` e o atalho no menu.
+- **macOS:** a `.app` e o `.dmg` não têm assinatura nem notarização (é precisa uma conta Apple Developer). O Gatekeeper pede «Abrir mesmo assim»; em alternativa, `xattr -cr PurplePen.app`.
+- O CI guarda o `.deb` e o `.dmg` como artefactos de cada execução.
 
 ## Atualizações automáticas
 
@@ -143,7 +171,8 @@ Quando uma operação falha, o programa desfaz o comando que ficou a meio. Se o 
 
 - Envio do relatório de erro depois de uma falha (`StatisticsReporter` do C#) por portar; as falhas sem diálogo ficam em `PurplePen-crash.log`, na pasta temporária.
 - Impressão: cada página é rasterizada inteira em memória (achado M12 da revisão G5).
-- Linux e macOS: guiões preparados, nunca compilados nem testados.
+- macOS: só compilado e ensaiado no CI, nunca usado num Mac. Abrir um `.ppen` com duplo clique no Finder provavelmente não abre o evento, porque o macOS entrega o ficheiro por um evento da aplicação e o programa só lê a linha de comandos (não verificado).
+- Linux e macOS: a impressão envia o PDF inteiro ao CUPS (`lp`), sem a janela de propriedades da impressora. A atualização automática só mostra a ligação da release.
 
 ## Licenças
 
