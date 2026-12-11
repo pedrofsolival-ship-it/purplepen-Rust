@@ -94,15 +94,99 @@ pub fn painel_selecao(ui: &mut Ui, partes: &[TextPart]) {
 // Course part banner
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The course part banner (`CoursePartBanner.axaml`); `None` when nothing was chosen.
-pub fn faixa_partes(ui: &mut Ui, b: &CoursePartBannerViewModel, livre: bool) -> Option<AcaoPainel> {
-    if !b.banner_visible {
-        return None;
+/// A route choice tool of the course bar.
+struct FerramentaRota {
+    /// The command of the main window.
+    comando: &'static str,
+    /// The short label: key and English text.
+    rotulo: (&'static str, &'static str),
+    /// The tooltip: key and English text.
+    dica: (&'static str, &'static str),
+    /// The icon.
+    icone: &'static str,
+    /// The binding of its on state, if it has one.
+    ligado: Option<&'static str>,
+}
+
+/// The route choice tools of the course bar.
+const FERRAMENTAS_ROTA: [FerramentaRota; 3] = [
+    FerramentaRota {
+        comando: "AddRouteChoiceCommand",
+        rotulo: ("RouteChoiceBar_draw", "Draw Route"),
+        dica: ("MainFrame_addRouteChoiceToolStripButton_ToolTipText", "Draw Route Choice on the Selected Leg (Ctrl+R)"),
+        icone: "png:routeChoiceDraw.png",
+        ligado: None,
+    },
+    FerramentaRota {
+        comando: "SelectRouteChoiceCommand",
+        rotulo: ("RouteChoiceBar_select", "Select Route"),
+        dica: ("MainFrame_selectRouteChoiceToolStripButton_ToolTipText", "Select Route Choice Line (Ctrl+Shift+R)"),
+        icone: "png:routeChoiceSelect.png",
+        ligado: Some("SelectRouteChoiceChecked"),
+    },
+    FerramentaRota {
+        comando: "ToggleShowRouteChoicesCommand",
+        rotulo: ("RouteChoiceBar_show", "Show Routes"),
+        dica: ("MainFrame_showRouteChoicesToolStripButton_ToolTipText", "Show or Hide Route Choices"),
+        icone: "png:routeChoiceShow.png",
+        ligado: Some("ShowRouteChoicesChecked"),
+    },
+];
+
+/// What the course bar gives back: the action of the part banner, the commands of the route choice tools, and the
+/// rectangle of the bar when it is shown.
+#[derive(Default)]
+pub struct SaidaFaixa {
+    /// The action of the course part banner.
+    pub acao: Option<AcaoPainel>,
+    /// The route choice commands clicked.
+    pub comandos: Vec<&'static str>,
+    /// The rectangle of the bar, when it is shown.
+    pub rect: Option<Rect>,
+}
+
+/// The course bar above the map: the route choice tools (as the course layout bar of Condes) when a course is open,
+/// then the course part banner (`CoursePartBanner.axaml`) when it is visible.
+pub fn faixa_partes(
+    ui: &mut Ui,
+    b: &CoursePartBannerViewModel,
+    inst: &crate::nucleo::Instantaneo,
+    icones: &mut crate::menus::Icones,
+) -> SaidaFaixa {
+    let livre = inst.livre;
+    // Tab 0 is the all controls view, which has no legs.
+    let com_percurso = inst.com_evento && inst.separador > 0;
+    let mut saida = SaidaFaixa::default();
+    if !b.banner_visible && !com_percurso {
+        return saida;
     }
     let mut acao = None;
-    egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
+    let resposta = egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
         ui.add_enabled_ui(livre, |ui| {
             ui.horizontal(|ui| {
+                if com_percurso {
+                    for f in &FERRAMENTAS_ROTA {
+                        let comando = f.comando;
+                        let ativa = inst.pode(comando);
+                        let ligado = f.ligado.is_some_and(|l| crate::menus::ligacao(l, inst, false).unwrap_or(false));
+                        let rotulo = crate::t(f.rotulo.0, f.rotulo.1);
+                        let mut botao = match icones.imagem(ui, f.icone, ativa, inst) {
+                            Some(img) => egui::Button::image_and_text(img, rotulo),
+                            None => egui::Button::new(rotulo),
+                        };
+                        botao = botao.selected(ligado);
+                        let r = ui.add_enabled(ativa, botao).on_hover_text(crate::t(f.dica.0, f.dica.1));
+                        if r.clicked() {
+                            saida.comandos.push(comando);
+                        }
+                    }
+                    if b.banner_visible {
+                        ui.separator();
+                    }
+                }
+                if !b.banner_visible {
+                    return;
+                }
                 if b.enable_variations {
                     ui.label(crate::t("CoursePartBanner_variationsLabel_Text", "Course Variation: "));
                     let atual = b.current_variation.as_ref().map(ToString::to_string).unwrap_or_default();
@@ -146,7 +230,9 @@ pub fn faixa_partes(ui: &mut Ui, b: &CoursePartBannerViewModel, livre: bool) -> 
             });
         });
     });
-    acao
+    saida.acao = acao;
+    saida.rect = Some(resposta.response.rect);
+    saida
 }
 
 // ---------------------------------------------------------------------------------------------------------------

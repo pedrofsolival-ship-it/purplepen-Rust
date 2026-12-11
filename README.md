@@ -40,7 +40,7 @@ O modelo de terreno (cálculo do desnível a partir das curvas de nível, crates
 
 ## Escolha de rota
 
-As linhas de escolha de rota servem para comparar os caminhos possíveis de uma pernada. Ficam no menu **Item > Escolha de rota** e na barra de ferramentas:
+As linhas de escolha de rota servem para comparar os caminhos possíveis de uma pernada. Ficam no menu **Item > Escolha de rota** e na faixa por cima do mapa, à frente da parte e da variação do percurso (só quando um percurso está aberto; na Matriz de Pontos de Controlo não aparecem):
 
 | Comando | Atalho | Função |
 |---|---|---|

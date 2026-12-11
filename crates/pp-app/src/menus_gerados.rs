@@ -3,8 +3,8 @@
 //! Do not edit: run the script again. Exception: the script and its sources are not in this repository, so the
 //! item "Check for _Updates..." of the Help menu (`CheckForUpdatesCommand`, new in Rust) was added by hand, and the
 //! two items of the terrain model ("Create _Terrain Model Files..." and "_Terrain Model...") were removed by hand: the
-//! terrain model is no longer part of this program. The route choice submenu of the Item menu (`SUB_ROUTE_CHOICE`), its
-//! three toolbar buttons and their key bindings were also added by hand.
+//! terrain model is no longer part of this program. The route choice submenu of the Item menu (`SUB_ROUTE_CHOICE`) and its
+//! key bindings were also added by hand (its tools are in the course bar above the map, `paineis::faixa_partes`).
 
 use crate::menus::{Entrada, Ferramenta, Item, Titulo};
 
@@ -2149,34 +2149,6 @@ pub const BARRA: &[Ferramenta] = &[
         dica: Titulo::Texto("Add Gap (Ctrl+G)", "MainFrame_addGapToolStripButton_ToolTipText"),
         texto: Titulo::Nenhum,
         icone: Some("png:addGap.png"),
-    },
-    Ferramenta::Separador,
-    Ferramenta::Botao {
-        nome: "addRouteChoiceToolStripButton",
-        comando: "AddRouteChoiceCommand",
-        dica: Titulo::Texto(
-            "Draw Route Choice on the Selected Leg (Ctrl+R)",
-            "MainFrame_addRouteChoiceToolStripButton_ToolTipText",
-        ),
-        texto: Titulo::Nenhum,
-        icone: Some("png:routeChoiceDraw.png"),
-    },
-    Ferramenta::Botao {
-        nome: "selectRouteChoiceToolStripButton",
-        comando: "SelectRouteChoiceCommand",
-        dica: Titulo::Texto(
-            "Select Route Choice Line (Ctrl+Shift+R)",
-            "MainFrame_selectRouteChoiceToolStripButton_ToolTipText",
-        ),
-        texto: Titulo::Nenhum,
-        icone: Some("png:routeChoiceSelect.png"),
-    },
-    Ferramenta::Botao {
-        nome: "showRouteChoicesToolStripButton",
-        comando: "ToggleShowRouteChoicesCommand",
-        dica: Titulo::Texto("Show or Hide Route Choices", "MainFrame_showRouteChoicesToolStripButton_ToolTipText"),
-        texto: Titulo::Nenhum,
-        icone: Some("png:routeChoiceShow.png"),
     },
 ];
 

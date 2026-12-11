@@ -275,8 +275,18 @@ impl JanelaPrincipal {
 
             // The banner and the map.
             egui::CentralPanel::no_frame().show(ui, |ui| {
-                if let Some(a) = paineis::faixa_partes(ui, &self.faixa, inst.livre) {
+                let faixa = paineis::faixa_partes(ui, &self.faixa, inst, &mut self.icones);
+                if let Some(a) = faixa.acao {
                     paineis_acoes.push(a);
+                }
+                acoes.extend(faixa.comandos.into_iter().map(|c| Acao::Comando(c, None)));
+                match faixa.rect {
+                    Some(r) => {
+                        self.rects.insert("faixa-percurso".to_string(), r);
+                    }
+                    None => {
+                        self.rects.remove("faixa-percurso");
+                    }
                 }
                 let r = self.mapa.show_with(ui, guarda.as_deref_mut(), Some(adiar));
                 self.rects.insert("mapa".to_string(), r.rect);
