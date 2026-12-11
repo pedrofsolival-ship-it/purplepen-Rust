@@ -158,6 +158,10 @@ A etiqueta dispara o workflow `.github/workflows/release.yml`. Num servidor Wind
 
 Para repetir a publicação de uma etiqueta que já existe, use em Actions «Release», «Run workflow», com essa etiqueta. Continua possível criar a release à mão, com um instalador gerado localmente. O nome do ficheiro tem de começar por `purplepen-rs-setup-` e acabar em `.exe`, e a release não pode estar marcada como pré-versão.
 
+## Impressão em Windows
+
+Em Windows, cada página é desenhada pelo PDFium à resolução da impressora (no máximo 720 ppp, como no C#) e enviada pela impressão do .NET Framework, através de um pequeno guião PowerShell (`crates/pp-pdf/src/system_printing.rs`). A página é desenhada em faixas horizontais de até 16 MiB: cada faixa é gravada num ficheiro BMP próprio, e o guião carrega, desenha e liberta uma faixa de cada vez. Antes, a página inteira ficava em memória (achado M12 da revisão G5). Medição em Linux, com uma página A4 a 720 ppp (5950 × 8420 píxeis): pico de 401 MB com a página inteira e de 42 MB em faixas. Em algumas arestas suavizadas, os píxeis das faixas diferem em 1 nível (em 255) dos da página inteira. Em Linux e macOS, o PDF segue inteiro para o CUPS.
+
 ## Recuperação depois de uma falha
 
 Quando uma operação falha, o programa desfaz o comando que ficou a meio. Se o evento tiver alterações por gravar, grava uma cópia antes de mostrar o diálogo de erro (porte do `RecoveryManager` do Purple Pen em C#, `crates/pp-app/src/recuperacao.rs`).
@@ -170,7 +174,6 @@ Quando uma operação falha, o programa desfaz o comando que ficou a meio. Se o 
 ## Limitações conhecidas
 
 - Envio do relatório de erro depois de uma falha (`StatisticsReporter` do C#) por portar; as falhas sem diálogo ficam em `PurplePen-crash.log`, na pasta temporária.
-- Impressão: cada página é rasterizada inteira em memória (achado M12 da revisão G5).
 - macOS: só compilado e ensaiado no CI, nunca usado num Mac. Abrir um `.ppen` com duplo clique no Finder provavelmente não abre o evento, porque o macOS entrega o ficheiro por um evento da aplicação e o programa só lê a linha de comandos (não verificado).
 - Linux e macOS: a impressão envia o PDF inteiro ao CUPS (`lp`), sem a janela de propriedades da impressora. A atualização automática só mostra a ligação da release.
 
