@@ -13,9 +13,12 @@
 //! - the script checks the printer and writes `DPI <n>` (the resolution of the printer), or `ERRO <type>|<message>`
 //!   (for a printer that does not exist, the `InvalidPrinterException` of .NET: "Settings to access printer 'foobar'
 //!   are not valid.", the message of the C# tests);
-//! - for each page it writes `PAGINA <n>`, and waits for `OK` (the page is in the file `pagina.bmp` of the work
-//!   folder, rendered by this program at the resolution of the printer, at most 720 dpi as in C#) or `CANCELAR`
-//!   (the job is cancelled: `PrintPageEventArgs.Cancel`, the spooler drops it);
+//! - for each page it writes `PAGINA <n>`, and waits for `OK <height> <rows>,<rows>,...` or `CANCELAR` (the job is
+//!   cancelled: `PrintPageEventArgs.Cancel`, the spooler drops it). The page is rendered by this program at the
+//!   resolution of the printer, at most 720 dpi as in C#, in horizontal bands written to the files `faixa-0.bmp`,
+//!   `faixa-1.bmp`, ... of the work folder; the answer gives the height of the page in pixels and the rows of each
+//!   band, and the script draws the bands one after the other, each in its share of the paper (finding M12 of the
+//!   review of gate G5: neither process holds the whole page in memory any more);
 //! - at the end it writes `FIM`, `CANCELADO` or `ERRO <type>|<message>`.
 //!
 //! Batch 5.7-2b (review of gate G5): PowerShell is started by its full path (M7) without a console window (I2), and
@@ -35,7 +38,7 @@
 // On Linux and macOS the script of PowerShell is not used (batch 6.3).
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 
-use crate::raster::rasterize_page_to_bmp;
+use crate::raster::{BandedPage, MAX_BAND_BYTES, rasterize_page_to_bmp_bands};
 use pp_core::map_display::ColorModel;
 use pp_core::pdf_print_target::PdfPrintTarget;
 use pp_core::printing_abstractions::{
@@ -102,13 +105,24 @@ try {
     $script:pagina++
     Enviar ('PAGINA ' + $script:pagina)
     $resposta = [Console]::In.ReadLine()
-    if ($resposta -ne 'OK') { $script:cancelado = $true; $e.Cancel = $true; return }
+    if ($resposta -eq $null -or -not $resposta.StartsWith('OK ')) { $script:cancelado = $true; $e.Cancel = $true; return }
+    $partes = $resposta.Substring(3).Split(' ')
+    $altura = [double]$partes[0]
+    $faixas = $partes[1].Split(',')
     $t = $tamanhos[$script:pagina - 1]
     $e.Graphics.TranslateTransform(-$e.PageSettings.HardMarginX, -$e.PageSettings.HardMarginY)
     $e.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
     $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
-    $imagem = [System.Drawing.Image]::FromFile($env:PP_PASTA + '\pagina.bmp')
-    try { $e.Graphics.DrawImage($imagem, (New-Object System.Drawing.RectangleF(0, 0, $t[0], $t[1]))) } finally { $imagem.Dispose() }
+    # Each band in its share of the paper; the bottom of a band and the top of the next are the same number.
+    $y = 0
+    for ($i = 0; $i -lt $faixas.Count; $i++) {
+      $linhas = [int]$faixas[$i]
+      $topo = [double]$t[1] * $y / $altura
+      $fundo = [double]$t[1] * ($y + $linhas) / $altura
+      $imagem = [System.Drawing.Image]::FromFile($env:PP_PASTA + '\faixa-' + $i + '.bmp')
+      try { $e.Graphics.DrawImage($imagem, (New-Object System.Drawing.RectangleF(0, $topo, $t[0], ($fundo - $topo)))) } finally { $imagem.Dispose() }
+      $y += $linhas
+    }
     $e.HasMorePages = ($script:pagina -lt $tamanhos.Count)
   })
   # No status window of Windows Forms (PrintControllerWithStatusDialog): the program shows its own progress.
@@ -549,8 +563,7 @@ fn run_job(
         None => command.env_remove("PP_SAIDA"),
     };
     let mut script = ScriptProcess::start(&mut command)?;
-    let page_file = folder.join("pagina.bmp");
-    drive_job(&mut script, job, pdf, page_count, &page_file, progress, SILENCE_LIMIT)
+    drive_job(&mut script, job, pdf, page_count, folder, progress, SILENCE_LIMIT)
 }
 
 /// Talks to the printing script of a job (see the module) until it ends. While the script writes nothing (it checks
@@ -563,7 +576,7 @@ fn drive_job(
     job: &PrintJob<'_>,
     pdf: &[u8],
     page_count: usize,
-    page_file: &Path,
+    folder: &Path,
     progress: &mut dyn ProgressSink,
     silence_limit: Duration,
 ) -> PrintResult<()> {
@@ -600,19 +613,20 @@ fn drive_job(
                 .replace("{1}", &page_count.to_string())
                 .replace("{2}", job.printer);
             let answer = if progress.update(&info, fraction(page.saturating_sub(1), page_count)) {
-                "CANCELAR"
+                CANCEL.to_string()
             } else {
-                match rasterize_page_to_bmp(pdf, page.saturating_sub(1), dpi, page_file) {
+                remove_bands(folder);
+                match rasterize_page_to_bmp_bands(pdf, page.saturating_sub(1), dpi, folder, MAX_BAND_BYTES) {
                     // The rendering of the page cannot be interrupted; a cancelling during it is seen here.
-                    Ok(_) if progress.cancelled() => "CANCELAR",
-                    Ok(_) => "OK",
+                    Ok(_) if progress.cancelled() => CANCEL.to_string(),
+                    Ok(banded) => page_answer(&banded),
                     Err(e) => {
                         outcome = Some(Err(PrintingError::Failed(e.to_string())));
-                        "CANCELAR"
+                        CANCEL.to_string()
                     }
                 }
             };
-            if !script.answer(answer) {
+            if !script.answer(&answer) {
                 break;
             }
         } else if line == "FIM" {
@@ -625,6 +639,28 @@ fn drive_job(
     }
     script.finish();
     outcome.unwrap_or_else(|| Err(not_available("the printing script stopped without an answer")))
+}
+
+/// The answer that cancels the job.
+const CANCEL: &str = "CANCELAR";
+
+/// The answer for a page rendered in bands: `OK <height> <rows>,<rows>,...` (see the module).
+pub fn page_answer(page: &BandedPage) -> String {
+    let rows = page.bands.iter().map(|b| b.rows.to_string()).collect::<Vec<_>>().join(",");
+    format!("OK {} {rows}", page.height)
+}
+
+/// Removes the band files of the previous page from the work folder, so that a page never draws a band of another.
+fn remove_bands(folder: &Path) {
+    if let Ok(entries) = std::fs::read_dir(folder) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("faixa-") && name.ends_with(".bmp") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
 }
 
 /// What [`SystemPrinting`] keeps.
@@ -807,6 +843,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_answer_of_a_page_gives_its_height_and_the_rows_of_each_band() {
+        let band = |top, rows| crate::raster::BandFile { path: PathBuf::new(), top, rows };
+        let page = BandedPage { width: 5100, height: 1700, bands: vec![band(0, 822), band(822, 822), band(1644, 56)] };
+        assert_eq!(page_answer(&page), "OK 1700 822,822,56");
+    }
+
+    #[test]
     fn raster_dpi_as_the_windows_printer_of_csharp() {
         assert_eq!(600.0, raster_dpi(600.0));
         assert_eq!(720.0, raster_dpi(720.0));
@@ -906,7 +949,7 @@ mod tests {
     fn cancelling_ends_the_script_at_once_while_it_writes_nothing() {
         let mut script = silent_script_process();
         let cancel = Instant::now() + Duration::from_secs(2);
-        let page = std::env::temp_dir().join("pp-5-7-2b-none.bmp");
+        let page = std::env::temp_dir().join("pp-5-7-2b-none");
         let result =
             drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut CancelFrom(cancel), SILENCE_LIMIT);
         let late = Instant::now().saturating_duration_since(cancel);
@@ -922,7 +965,7 @@ mod tests {
         let mut script = silent_script_process();
         let limit = Duration::from_secs(3);
         let start = Instant::now();
-        let page = std::env::temp_dir().join("pp-5-7-2b-none.bmp");
+        let page = std::env::temp_dir().join("pp-5-7-2b-none");
         let result = drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut NoProgress, limit);
         assert_eq!(Err(silent_script(limit)), result);
         assert!(start.elapsed() < Duration::from_secs(6), "the limit took {:?}", start.elapsed());
@@ -939,7 +982,7 @@ mod tests {
         const SCRIPT_OF_TEST: &str =
             "[Console]::Out.WriteLine('DPI 600'); Start-Sleep -Seconds 10; [Console]::Out.WriteLine('FIM')";
         let limit = Duration::from_secs(4);
-        let page = std::env::temp_dir().join("pp-5-7-2b-none.bmp");
+        let page = std::env::temp_dir().join("pp-5-7-2b-none");
         let mut script = ScriptProcess::start(&mut powershell_command(SCRIPT_OF_TEST)).unwrap();
         let result = drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut NoProgress, limit);
         assert_eq!(Ok(()), result, "without an output file");
