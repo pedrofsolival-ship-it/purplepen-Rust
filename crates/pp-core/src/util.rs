@@ -439,9 +439,32 @@ pub fn same_except_revision(s1: &str, s2: &str) -> bool {
 }
 
 /// `Path.GetFullPath`: the absolute form of a path, relative to the current directory, with `.` and `..`
-/// resolved by the rules of the operating system. A path that cannot be made absolute is returned unchanged.
+/// resolved. A path that cannot be made absolute is returned unchanged.
+///
+/// `std::path::absolute` resolves `..` only on Windows; elsewhere the components are folded here, without looking at
+/// the disk, as .NET does on Linux and macOS (a `..` at the root stays at the root).
 pub fn get_full_path(path: &str) -> String {
-    std::path::absolute(path).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| path.to_string())
+    use std::path::{Component, PathBuf};
+    let Ok(absolute) = std::path::absolute(path) else { return path.to_string() };
+    let mut folded = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if folded.parent().is_some() {
+                    folded.pop();
+                }
+            }
+            other => folded.push(other),
+        }
+    }
+    let mut text = folded.to_string_lossy().into_owned();
+    // A final separator is kept, as by .NET.
+    let ends_with_separator = absolute.as_os_str().to_string_lossy().ends_with(std::path::is_separator);
+    if ends_with_separator && !text.ends_with(std::path::is_separator) {
+        text.push(std::path::MAIN_SEPARATOR);
+    }
+    text
 }
 
 /// How long the name of a control point is (`Util.NameStyle`).
@@ -498,6 +521,22 @@ pub fn course_name(event_db: &EventDB, course_id: Id<Course>) -> Result<String, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn get_full_path_folds_dots_as_dotnet() {
+        assert_eq!(get_full_path("/a/b/../c/./d.ppen"), "/a/c/d.ppen");
+        assert_eq!(get_full_path("/a/x/y/../../b/m.ocd"), "/a/b/m.ocd");
+        assert_eq!(get_full_path("/../a"), "/a");
+        assert_eq!(get_full_path("/a/b/"), "/a/b/");
+        assert_eq!(get_full_path("/a/b/.."), "/a");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn get_full_path_folds_dots_as_dotnet() {
+        assert_eq!(get_full_path(r"C:\a\b\..\c\.\d.ppen"), r"C:\a\c\d.ppen");
+    }
 
     /// `GetBit` and `SetBit` of `UtilTests`.
     #[test]

@@ -128,3 +128,58 @@ fn uma_impressora_que_nao_existe_e_uma_impressora_invalida() {
         print_pdf_file(&job, &mut pp_core::progress::NoProgress)
     );
 }
+
+/// A PDF file of one Letter page (612 x 792 points) drawn by `content`, written by hand.
+fn pdf_com_conteudo(pasta: &Path, content: &str) -> PathBuf {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+    ];
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, o) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    for o in offsets {
+        pdf.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(
+        format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+    );
+    let ficheiro = pasta.join("conteudo.pdf");
+    std::fs::write(&ficheiro, pdf).unwrap();
+    ficheiro
+}
+
+/// Finding M12: the page is sent in bands (a Letter page at 600 dpi has 9 bands of at most 16 MiB) and the script
+/// draws each in its place: in the printed file the left half is black on every row (no white line between two
+/// bands) and the right half white.
+#[test]
+fn a_pagina_impressa_em_faixas_nao_tem_falhas_entre_faixas() {
+    let p = pasta("faixas");
+    let pdf = pdf_com_conteudo(&p, "0 0 0 rg 0 0 306 792 re f");
+    let saida = p.join("faixas-impresso.pdf");
+    imprimir(&pdf, &saida, &mut Progresso::default()).unwrap();
+    esperar_pdf(&saida);
+    let dpi = 600.0;
+    let pagina = pp_pdf::rasterize_page_of_file(&saida, 0, dpi).unwrap();
+    let (w, h) = (pagina.width, pagina.height);
+    let luz = |x: u32, y: u32| {
+        let [r, g, b, _] = pagina.pixel(x, y).unwrap();
+        (u32::from(r) + u32::from(g) + u32::from(b)) / 3
+    };
+    // Away from the edges of the paper and from the limit between the halves.
+    for y in h / 50..h - h / 50 {
+        for x in [w / 8, w / 4, w * 3 / 8] {
+            assert!(luz(x, y) < 64, "a light pixel at ({x}, {y}) of the black half (page {w} x {h})");
+        }
+        for x in [w * 5 / 8, w * 3 / 4, w * 7 / 8] {
+            assert!(luz(x, y) > 192, "a dark pixel at ({x}, {y}) of the white half (page {w} x {h})");
+        }
+    }
+}

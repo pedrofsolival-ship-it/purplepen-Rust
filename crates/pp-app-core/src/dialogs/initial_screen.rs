@@ -24,6 +24,14 @@ pub enum InitialScreenAction {
     OpenFile(String),
     /// Open the sample event (`LoadInitialFile(file, false)`, then the description language of the culture).
     OpenSample(String),
+    /// Open a copy of the unsaved work kept after a failure, presented as the original file and with unsaved changes
+    /// (`LoadRecoveryFile(recovery, original)`, the restart of `CrashHandler`).
+    OpenRecovery {
+        /// The copy (`RecoveryFileName`).
+        recovery: String,
+        /// The file the user was editing (`FileName`).
+        original: String,
+    },
 }
 
 /// `InitialScreenViewModel`.

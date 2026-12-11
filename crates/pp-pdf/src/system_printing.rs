@@ -13,9 +13,12 @@
 //! - the script checks the printer and writes `DPI <n>` (the resolution of the printer), or `ERRO <type>|<message>`
 //!   (for a printer that does not exist, the `InvalidPrinterException` of .NET: "Settings to access printer 'foobar'
 //!   are not valid.", the message of the C# tests);
-//! - for each page it writes `PAGINA <n>`, and waits for `OK` (the page is in the file `pagina.bmp` of the work
-//!   folder, rendered by this program at the resolution of the printer, at most 720 dpi as in C#) or `CANCELAR`
-//!   (the job is cancelled: `PrintPageEventArgs.Cancel`, the spooler drops it);
+//! - for each page it writes `PAGINA <n>`, and waits for `OK <height> <rows>,<rows>,...` or `CANCELAR` (the job is
+//!   cancelled: `PrintPageEventArgs.Cancel`, the spooler drops it). The page is rendered by this program at the
+//!   resolution of the printer, at most 720 dpi as in C#, in horizontal bands written to the files `faixa-0.bmp`,
+//!   `faixa-1.bmp`, ... of the work folder; the answer gives the height of the page in pixels and the rows of each
+//!   band, and the script draws the bands one after the other, each in its share of the paper (finding M12 of the
+//!   review of gate G5: neither process holds the whole page in memory any more);
 //! - at the end it writes `FIM`, `CANCELADO` or `ERRO <type>|<message>`.
 //!
 //! Batch 5.7-2b (review of gate G5): PowerShell is started by its full path (M7) without a console window (I2), and
@@ -32,10 +35,10 @@
 //! The printer "Microsoft Print to PDF" asks for a file name; [`SystemPrinting::print_to_file`] gives it one instead
 //! (`PrinterSettings.PrintToFile`), for the tests: no test sends a job to another printer.
 
-// On Linux and macOS the script of PowerShell is not used (batch 6.3, NOT COMPILED there).
+// On Linux and macOS the script of PowerShell is not used (batch 6.3).
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 
-use crate::raster::rasterize_page_to_bmp;
+use crate::raster::{BandedPage, MAX_BAND_BYTES, rasterize_page_to_bmp_bands};
 use pp_core::map_display::ColorModel;
 use pp_core::pdf_print_target::PdfPrintTarget;
 use pp_core::printing_abstractions::{
@@ -102,13 +105,24 @@ try {
     $script:pagina++
     Enviar ('PAGINA ' + $script:pagina)
     $resposta = [Console]::In.ReadLine()
-    if ($resposta -ne 'OK') { $script:cancelado = $true; $e.Cancel = $true; return }
+    if ($resposta -eq $null -or -not $resposta.StartsWith('OK ')) { $script:cancelado = $true; $e.Cancel = $true; return }
+    $partes = $resposta.Substring(3).Split(' ')
+    $altura = [double]$partes[0]
+    $faixas = $partes[1].Split(',')
     $t = $tamanhos[$script:pagina - 1]
     $e.Graphics.TranslateTransform(-$e.PageSettings.HardMarginX, -$e.PageSettings.HardMarginY)
     $e.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
     $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
-    $imagem = [System.Drawing.Image]::FromFile($env:PP_PASTA + '\pagina.bmp')
-    try { $e.Graphics.DrawImage($imagem, (New-Object System.Drawing.RectangleF(0, 0, $t[0], $t[1]))) } finally { $imagem.Dispose() }
+    # Each band in its share of the paper; the bottom of a band and the top of the next are the same number.
+    $y = 0
+    for ($i = 0; $i -lt $faixas.Count; $i++) {
+      $linhas = [int]$faixas[$i]
+      $topo = [double]$t[1] * $y / $altura
+      $fundo = [double]$t[1] * ($y + $linhas) / $altura
+      $imagem = [System.Drawing.Image]::FromFile($env:PP_PASTA + '\faixa-' + $i + '.bmp')
+      try { $e.Graphics.DrawImage($imagem, (New-Object System.Drawing.RectangleF(0, $topo, $t[0], ($fundo - $topo)))) } finally { $imagem.Dispose() }
+      $y += $linhas
+    }
     $e.HasMorePages = ($script:pagina -lt $tamanhos.Count)
   })
   # No status window of Windows Forms (PrintControllerWithStatusDialog): the program shows its own progress.
@@ -320,7 +334,7 @@ fn not_available(e: impl std::fmt::Display) -> PrintingError {
 /// The printers of the system and the default one (`PrinterSettings.InstalledPrinters`). Starts a process: never call
 /// it on the thread of the interface.
 pub fn installed_printers() -> PrintResult<InstalledPrinters> {
-    // NOT COMPILED (batch 6.3): CUPS on Linux and macOS, no PowerShell there.
+    // CUPS on Linux and macOS, no PowerShell there (batch 6.3).
     #[cfg(not(windows))]
     {
         cups::installed_printers()
@@ -373,8 +387,8 @@ fn list_printers(command: &mut Command) -> PrintResult<InstalledPrinters> {
     )))
 }
 
-/// The printing of Linux and macOS through CUPS (`lpstat` and `lp`). NOT COMPILED (batch 6.3): written on a Windows
-/// computer, to be built and tested on Linux and on macOS (see `pilot/fase6/PORTABILIDADE-6.3.md`).
+/// The printing of Linux and macOS through CUPS (`lpstat` and `lp`), batch 6.3. Tested on Linux with a virtual
+/// PDF printer of CUPS (`tests/impressao_cups.rs`); on macOS only compiled by the CI.
 #[cfg(not(windows))]
 mod cups {
     use super::*;
@@ -403,7 +417,11 @@ mod cups {
         Ok(printers)
     }
 
-    /// Sends the whole PDF file with `lp -d <printer> -t <title> <file>`; for a file, copies it.
+    /// Sends the PDF file with `lp`; for a file, copies it. Each run of consecutive pages of the same size is a job of
+    /// its own (`lp -P <first>-<last>`) that asks for paper of that size (`-o media=Custom.<width>x<height>`, in points,
+    /// portrait): without it CUPS prints on the default paper of the printer and shrinks a page that does not fit (a
+    /// Letter page on A4 came out at 97 %, changing the scale of the map). Landscape pages are turned by CUPS, not
+    /// shrunk. When the sizes cannot be read, the whole file is sent without a size, as before.
     pub(super) fn print_pdf_file(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> PrintResult<()> {
         progress.show(false);
         if progress.update("Printing", 0.0) {
@@ -413,11 +431,34 @@ mod cups {
             std::fs::copy(job.pdf_path, output).map_err(|e| PrintingError::Failed(e.to_string()))?;
             return Ok(());
         }
+        let sizes = crate::raster::page_sizes_of_file(job.pdf_path).unwrap_or_default();
+        let jobs = lp_jobs(&sizes);
+        if jobs.is_empty() {
+            return run_lp(job, job.title, &[]);
+        }
+        for (n, options) in jobs.iter().enumerate() {
+            if n > 0 && progress.update("Printing", fraction(n, jobs.len())) {
+                return Err(PrintingError::Cancelled);
+            }
+            // Several jobs: each named with its part, so that the queue of the printer tells them apart.
+            let title = if jobs.len() > 1 {
+                format!("{} ({}/{})", job.title, n + 1, jobs.len())
+            } else {
+                job.title.to_string()
+            };
+            run_lp(job, &title, options)?;
+        }
+        Ok(())
+    }
+
+    /// `lp -d <printer> -t <title> <options> <file>`.
+    fn run_lp(job: &PrintJob<'_>, title: &str, options: &[String]) -> PrintResult<()> {
         let result = Command::new("lp")
             .arg("-d")
             .arg(job.printer)
             .arg("-t")
-            .arg(job.title)
+            .arg(title)
+            .args(options)
             .arg(job.pdf_path)
             .stdin(Stdio::null())
             .output()
@@ -428,6 +469,33 @@ mod cups {
             Err(PrintingError::Failed(String::from_utf8_lossy(&result.stderr).trim().to_string()))
         }
     }
+}
+
+/// The options of `lp` for the pages of a PDF file of the given sizes (points): one job for each run of consecutive
+/// pages of the same size (rounded to the point), `-P <first>-<last> -o media=Custom.<width>x<height>`, the paper
+/// portrait (the narrow side first). Empty for no pages.
+pub fn lp_jobs(sizes: &[pp_graphics::geometry::SizeF]) -> Vec<Vec<String>> {
+    let paper = |s: &pp_graphics::geometry::SizeF| {
+        let (w, h) = (s.width.round() as i64, s.height.round() as i64);
+        (w.min(h), w.max(h))
+    };
+    let mut jobs = Vec::new();
+    let mut first = 0;
+    while first < sizes.len() {
+        let size = paper(&sizes[first]);
+        let mut last = first;
+        while last + 1 < sizes.len() && paper(&sizes[last + 1]) == size {
+            last += 1;
+        }
+        jobs.push(vec![
+            "-P".to_string(),
+            format!("{}-{}", first + 1, last + 1),
+            "-o".to_string(),
+            format!("media=Custom.{}x{}", size.0, size.1),
+        ]);
+        first = last + 1;
+    }
+    jobs
 }
 
 /// The resolution at which the pages are rendered for a printer of `printer_dpi` (`WindowsPrinter.RasterDpi`).
@@ -469,7 +537,7 @@ pub struct PrintJob<'a> {
 /// cancels, the job is cancelled, the file that the printer may have begun is removed, and the error is
 /// [`PrintingError::Cancelled`].
 pub fn print_pdf_file(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> PrintResult<()> {
-    // NOT COMPILED (batch 6.3): CUPS on Linux and macOS, no PowerShell there.
+    // CUPS on Linux and macOS, no PowerShell there (batch 6.3).
     #[cfg(not(windows))]
     {
         cups::print_pdf_file(job, progress)
@@ -549,8 +617,7 @@ fn run_job(
         None => command.env_remove("PP_SAIDA"),
     };
     let mut script = ScriptProcess::start(&mut command)?;
-    let page_file = folder.join("pagina.bmp");
-    drive_job(&mut script, job, pdf, page_count, &page_file, progress, SILENCE_LIMIT)
+    drive_job(&mut script, job, pdf, page_count, folder, progress, SILENCE_LIMIT)
 }
 
 /// Talks to the printing script of a job (see the module) until it ends. While the script writes nothing (it checks
@@ -563,7 +630,7 @@ fn drive_job(
     job: &PrintJob<'_>,
     pdf: &[u8],
     page_count: usize,
-    page_file: &Path,
+    folder: &Path,
     progress: &mut dyn ProgressSink,
     silence_limit: Duration,
 ) -> PrintResult<()> {
@@ -600,19 +667,20 @@ fn drive_job(
                 .replace("{1}", &page_count.to_string())
                 .replace("{2}", job.printer);
             let answer = if progress.update(&info, fraction(page.saturating_sub(1), page_count)) {
-                "CANCELAR"
+                CANCEL.to_string()
             } else {
-                match rasterize_page_to_bmp(pdf, page.saturating_sub(1), dpi, page_file) {
+                remove_bands(folder);
+                match rasterize_page_to_bmp_bands(pdf, page.saturating_sub(1), dpi, folder, MAX_BAND_BYTES) {
                     // The rendering of the page cannot be interrupted; a cancelling during it is seen here.
-                    Ok(_) if progress.cancelled() => "CANCELAR",
-                    Ok(_) => "OK",
+                    Ok(_) if progress.cancelled() => CANCEL.to_string(),
+                    Ok(banded) => page_answer(&banded),
                     Err(e) => {
                         outcome = Some(Err(PrintingError::Failed(e.to_string())));
-                        "CANCELAR"
+                        CANCEL.to_string()
                     }
                 }
             };
-            if !script.answer(answer) {
+            if !script.answer(&answer) {
                 break;
             }
         } else if line == "FIM" {
@@ -625,6 +693,28 @@ fn drive_job(
     }
     script.finish();
     outcome.unwrap_or_else(|| Err(not_available("the printing script stopped without an answer")))
+}
+
+/// The answer that cancels the job.
+const CANCEL: &str = "CANCELAR";
+
+/// The answer for a page rendered in bands: `OK <height> <rows>,<rows>,...` (see the module).
+pub fn page_answer(page: &BandedPage) -> String {
+    let rows = page.bands.iter().map(|b| b.rows.to_string()).collect::<Vec<_>>().join(",");
+    format!("OK {} {rows}", page.height)
+}
+
+/// Removes the band files of the previous page from the work folder, so that a page never draws a band of another.
+fn remove_bands(folder: &Path) {
+    if let Ok(entries) = std::fs::read_dir(folder) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("faixa-") && name.ends_with(".bmp") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
 }
 
 /// What [`SystemPrinting`] keeps.
@@ -807,6 +897,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lp_asks_for_the_paper_of_each_run_of_pages() {
+        let size = |w, h| pp_graphics::geometry::SizeF::new(w, h);
+        assert!(lp_jobs(&[]).is_empty());
+        let jobs = lp_jobs(&[size(595.28, 841.89), size(841.89, 595.28), size(612.0, 792.0), size(595.0, 842.0)]);
+        let text: Vec<String> = jobs.iter().map(|j| j.join(" ")).collect();
+        assert_eq!(
+            text,
+            [
+                "-P 1-2 -o media=Custom.595x842", // A4 portrait and landscape: the same paper, turned by CUPS
+                "-P 3-3 -o media=Custom.612x792",
+                "-P 4-4 -o media=Custom.595x842",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_answer_of_a_page_gives_its_height_and_the_rows_of_each_band() {
+        let band = |top, rows| crate::raster::BandFile { path: PathBuf::new(), top, rows };
+        let page = BandedPage { width: 5100, height: 1700, bands: vec![band(0, 822), band(822, 822), band(1644, 56)] };
+        assert_eq!(page_answer(&page), "OK 1700 822,822,56");
+    }
+
+    #[test]
     fn raster_dpi_as_the_windows_printer_of_csharp() {
         assert_eq!(600.0, raster_dpi(600.0));
         assert_eq!(720.0, raster_dpi(720.0));
@@ -906,7 +1019,7 @@ mod tests {
     fn cancelling_ends_the_script_at_once_while_it_writes_nothing() {
         let mut script = silent_script_process();
         let cancel = Instant::now() + Duration::from_secs(2);
-        let page = std::env::temp_dir().join("pp-5-7-2b-none.bmp");
+        let page = std::env::temp_dir().join("pp-5-7-2b-none");
         let result =
             drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut CancelFrom(cancel), SILENCE_LIMIT);
         let late = Instant::now().saturating_duration_since(cancel);
@@ -922,7 +1035,7 @@ mod tests {
         let mut script = silent_script_process();
         let limit = Duration::from_secs(3);
         let start = Instant::now();
-        let page = std::env::temp_dir().join("pp-5-7-2b-none.bmp");
+        let page = std::env::temp_dir().join("pp-5-7-2b-none");
         let result = drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut NoProgress, limit);
         assert_eq!(Err(silent_script(limit)), result);
         assert!(start.elapsed() < Duration::from_secs(6), "the limit took {:?}", start.elapsed());
@@ -934,10 +1047,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn no_limit_while_the_printer_may_ask_for_the_file_name() {
+        // The limit has to be longer than the start of PowerShell (more than 2 s on a busy server of the CI) and
+        // shorter than the silence after `DPI`.
         const SCRIPT_OF_TEST: &str =
-            "[Console]::Out.WriteLine('DPI 600'); Start-Sleep -Seconds 5; [Console]::Out.WriteLine('FIM')";
-        let limit = Duration::from_secs(2);
-        let page = std::env::temp_dir().join("pp-5-7-2b-none.bmp");
+            "[Console]::Out.WriteLine('DPI 600'); Start-Sleep -Seconds 10; [Console]::Out.WriteLine('FIM')";
+        let limit = Duration::from_secs(4);
+        let page = std::env::temp_dir().join("pp-5-7-2b-none");
         let mut script = ScriptProcess::start(&mut powershell_command(SCRIPT_OF_TEST)).unwrap();
         let result = drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut NoProgress, limit);
         assert_eq!(Ok(()), result, "without an output file");

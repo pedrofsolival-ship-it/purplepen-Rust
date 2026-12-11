@@ -12,10 +12,16 @@
 //!   only written to `PurplePen-crash.log` in the temporary folder (`repeatSuppressionWindow`,
 //!   `maxDialogsPerSession`, `LogWithoutDialog`).
 //!
-//! Not ported: the recovery snapshot (`RecoveryManager.SaveSnapshot`) and the error report (`StatisticsReporter`).
-//! "Restart" therefore closes the program by the path of `ExitCommand`, which asks whether to save the changes; the
-//! program is not started again.
+//! - Before the dialog, the unsaved work is copied to the recovery folder; "Restart" starts the program again on that
+//!   copy and ends this process (`RecoveryManager`, see [`crate::recuperacao`]). When there is unsaved work but no
+//!   copy, or the new process cannot start, "Restart" closes the program by the path of `ExitCommand`, which asks
+//!   whether to save the changes.
+//!
+//! - With "Send error report" checked, the report is saved to a file and the page of a new issue of the repository of
+//!   this program opens in the browser, filled in ([`crate::relatorio_erro`]), in place of the `StatisticsReporter` of
+//!   C#, which posts it to the server of the original Purple Pen.
 
+use crate::{recuperacao, relatorio_erro};
 use pp_app_core::dialogs::{CrashDialogResult, CrashDialogViewModel};
 use pp_app_core::lock_controller;
 use pp_app_core::main_window::MainWindowViewModel;
@@ -149,16 +155,41 @@ impl Falhas {
             return;
         };
         self.dialogos += 1;
-        let mut dialogo = CrashDialogViewModel::new(&falha.texto, true, false);
+        // The copy is written before the dialog, not after: the process may die while the dialog is open, and the
+        // unsaved work is the one thing that cannot be made again (`SaveSnapshot`).
+        let copia = vm.controller().cloned().and_then(|shared| {
+            let c = lock_controller(&shared);
+            recuperacao::gravar_copia(&c, &recuperacao::pasta_raiz())
+        });
+        let mut dialogo = CrashDialogViewModel::new(&falha.texto, true, copia.is_some());
         servico.show_dialog(&mut dialogo);
         self.fechados.insert(assinatura, Instant::now());
+        // "Send error report" checked and "Continue Working" or "Restart" (C#: `ReportInBackground`, and the report
+        // that the dialog waits for before restarting): the report is saved and the page of a new issue opens.
+        if dialogo.send_error_report && dialogo.result != CrashDialogResult::ContinueWithoutSending {
+            relatorio_erro::comunicar(falha, &dialogo.user_description);
+        }
         if dialogo.result == CrashDialogResult::Restart {
-            // "Restart" without the recovery snapshot: `ExitCommand`, which asks whether to save, then closes.
+            let (original, sujo) = vm.controller().cloned().map_or((None, false), |shared| {
+                let c = lock_controller(&shared);
+                (c.file_name().map(str::to_string), c.is_dirty())
+            });
+            // A new process with the original file and the copy, then this one ends at once, without the question of
+            // `ExitCommand` about saving: the copy holds the work, and the process may be too damaged to go on
+            // (`RestartApplication`, `Environment.Exit(0)`).
+            if (copia.is_some() || !sujo) && recuperacao::reiniciar(original.as_deref(), copia.as_ref()) {
+                std::process::exit(0);
+            }
+            // No copy of unsaved work, or no new process: `ExitCommand`, which asks whether to save, then closes.
+            recuperacao::descartar(copia.as_ref());
             if vm.controller().is_some() {
                 vm.exit();
             } else {
                 vm.exit_requested = true;
             }
+            return;
         }
+        // No restart: nobody will restore the copy (`DiscardSnapshot`).
+        recuperacao::descartar(copia.as_ref());
     }
 }

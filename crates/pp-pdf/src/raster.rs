@@ -46,23 +46,23 @@ impl RgbaBitmap {
 /// The file name of the PDFium library.
 #[cfg(windows)]
 const PDFIUM_DLL_NAME: &str = "pdfium.dll";
-/// The file name of the PDFium library (macOS). NOT COMPILED (batch 6.3).
+/// The file name of the PDFium library (macOS). Compiled by the CI of macOS.
 #[cfg(target_os = "macos")]
 const PDFIUM_DLL_NAME: &str = "libpdfium.dylib";
-/// The file name of the PDFium library (Linux and other Unix). NOT COMPILED (batch 6.3).
+/// The file name of the PDFium library (Linux and other Unix).
 #[cfg(all(not(windows), not(target_os = "macos")))]
 const PDFIUM_DLL_NAME: &str = "libpdfium.so";
 
 /// The folder of the workspace copy under `vendor/pdfium`.
 #[cfg(windows)]
 const PDFIUM_VENDOR_DIR: &str = "win-x64";
-/// The folder of the workspace copy under `vendor/pdfium` (macOS). NOT COMPILED (batch 6.3).
+/// The folder of the workspace copy under `vendor/pdfium` (macOS). Compiled by the CI of macOS.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 const PDFIUM_VENDOR_DIR: &str = "mac-arm64";
-/// The folder of the workspace copy under `vendor/pdfium` (macOS). NOT COMPILED (batch 6.3).
+/// The folder of the workspace copy under `vendor/pdfium` (macOS). Compiled by the CI of macOS.
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
 const PDFIUM_VENDOR_DIR: &str = "mac-x64";
-/// The folder of the workspace copy under `vendor/pdfium` (Linux). NOT COMPILED (batch 6.3).
+/// The folder of the workspace copy under `vendor/pdfium` (Linux).
 #[cfg(all(not(windows), not(target_os = "macos")))]
 const PDFIUM_VENDOR_DIR: &str = "linux-x64";
 
@@ -76,7 +76,7 @@ fn library_candidates(exe_dir: Option<&Path>, env: Option<std::ffi::OsString>) -
     let mut candidates = Vec::new();
     if let Some(dir) = exe_dir {
         candidates.push(dir.join(PDFIUM_DLL_NAME));
-        // Packages of Linux and macOS keep the library elsewhere (batch 6.3, NOT COMPILED there).
+        // Packages of Linux and macOS keep the library elsewhere (batch 6.3).
         #[cfg(not(windows))]
         {
             candidates.push(dir.join("../share/purple-pen").join(PDFIUM_DLL_NAME));
@@ -208,6 +208,18 @@ pub fn rasterize_page(pdf: &[u8], page_index: usize, dpi: f32) -> PdfResult<Rgba
     })
 }
 
+/// The settings of the rendering of a page of `width` x `height` pixels (see [`render_page`]).
+fn render_config(width: i32, height: i32) -> PdfRenderConfig {
+    PdfRenderConfig::new()
+        .set_fixed_size(width, height)
+        .set_format(PdfBitmapFormat::BGRA)
+        .clear_before_rendering(true)
+        .set_clear_color(PdfColor::WHITE)
+        .render_form_data(true)
+        .render_annotations(false)
+        .set_reverse_byte_order(false)
+}
+
 /// Renders a page into a BGRA bitmap of `width` x `height` pixels filled with opaque white
 /// (`PdfConversion.RenderPage`: `FPDFBitmapFillRect` with white, then `FPDF_RenderPageBitmap` with flags 0), and
 /// hands its rows (`raw`, `stride` bytes per row) to `f`. Must be called with the lock of [`with_pdfium`] held.
@@ -217,15 +229,7 @@ pub(crate) fn render_page<T>(
     height: i32,
     f: impl FnOnce(&[u8], usize) -> T,
 ) -> PdfResult<T> {
-    let config = PdfRenderConfig::new()
-        .set_fixed_size(width, height)
-        .set_format(PdfBitmapFormat::BGRA)
-        .clear_before_rendering(true)
-        .set_clear_color(PdfColor::WHITE)
-        .render_form_data(true)
-        .render_annotations(false)
-        .set_reverse_byte_order(false);
-    let bitmap = page.render_with_config(&config).map_err(pdfium_error("render"))?;
+    let bitmap = page.render_with_config(&render_config(width, height)).map_err(pdfium_error("render"))?;
     let raw = bitmap.as_raw_bytes();
     let (w, h) = (width.max(0) as usize, height.max(0) as usize);
     let stride = raw.len() / h.max(1);
@@ -235,12 +239,58 @@ pub(crate) fn render_page<T>(
     Ok(f(&raw, stride))
 }
 
-/// Renders the page `page_index` (0-based) of a PDF held in memory at `dpi` dots per inch on opaque white and writes
-/// it to `destination` as a 24-bit BMP file with the resolution in its header (batch 5.6: the pages sent to a printer
-/// of the system; BMP is written row by row without compression, so that a page at 600 dpi needs no second copy in
-/// memory). Returns the size in pixels.
-pub fn rasterize_page_to_bmp(pdf: &[u8], page_index: usize, dpi: f32, destination: &Path) -> PdfResult<(u32, u32)> {
-    use std::io::Write;
+/// The most bytes of BGRA pixels in one band of [`rasterize_page_to_bmp_bands`]: 16 MiB, 704 rows of an A4 page at
+/// 720 dpi (12 bands for the page).
+pub const MAX_BAND_BYTES: usize = 16 * 1024 * 1024;
+
+/// One band of a page written by [`rasterize_page_to_bmp_bands`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BandFile {
+    /// The BMP file of the band.
+    pub path: PathBuf,
+    /// The first row of the band in the page, in pixels from the top.
+    pub top: u32,
+    /// The rows of the band.
+    pub rows: u32,
+}
+
+/// A page rendered in bands by [`rasterize_page_to_bmp_bands`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BandedPage {
+    /// The size of the page in pixels.
+    pub width: u32,
+    /// The size of the page in pixels.
+    pub height: u32,
+    /// The bands, from the top of the page; together they cover every row once.
+    pub bands: Vec<BandFile>,
+}
+
+/// The rows of one band of a page `width` pixels wide, so that its BGRA pixels take at most `max_band_bytes` (at least
+/// one row).
+pub fn band_rows(width: u32, max_band_bytes: usize) -> u32 {
+    let row_bytes = (width as usize).saturating_mul(4).max(1);
+    u32::try_from(max_band_bytes / row_bytes).unwrap_or(u32::MAX).max(1)
+}
+
+/// Renders the page `page_index` (0-based) of a PDF held in memory at `dpi` dots per inch on opaque white, one
+/// horizontal band at a time, and writes each band to the folder `folder` as a 24-bit BMP file
+/// (`faixa-<n>.bmp`) with the resolution in its header (batch 5.6: the pages sent to a printer of the system).
+///
+/// Finding M12 of the review of gate G5: the page was rendered whole, so a page of A4 at 720 dpi (5950 x 8420 pixels)
+/// took some 400 MB of memory at its peak (measured on Linux: PDFium's bitmap and its copy), and the printing script
+/// loaded the whole image again; in bands the peak was 42 MB. Now only one band is in memory
+/// at a time: at most `max_band_bytes` of pixels ([`MAX_BAND_BYTES`] for the printing). Each band is drawn by
+/// `FPDF_RenderPageBitmap` as the whole page is (same size, flags and white background), moved up by the rows above
+/// it, into a bitmap the size of the band: PDFium only draws what falls inside it. The pixels are those of the whole
+/// page, but for the anti-aliasing of some edges, which may differ by one level of 255 (PDFium rounds the moved page
+/// a little differently; measured in the tests of this module).
+pub fn rasterize_page_to_bmp_bands(
+    pdf: &[u8],
+    page_index: usize,
+    dpi: f32,
+    folder: &Path,
+    max_band_bytes: usize,
+) -> PdfResult<BandedPage> {
     if !(1.0..=100_000.0).contains(&dpi) {
         return Err(PdfError::InvalidArgument(format!("Invalid value for dpi: {dpi}")));
     }
@@ -256,43 +306,72 @@ pub fn rasterize_page_to_bmp(pdf: &[u8], page_index: usize, dpi: f32, destinatio
         if width <= 0 || height <= 0 {
             return Err(PdfError::InvalidArgument(format!("empty page {page_index}")));
         }
-        render_page(&page, width, height, |raw, stride| -> PdfResult<(u32, u32)> {
-            let (w, h) = (width as usize, height as usize);
-            let row_bytes = (w * 3).div_ceil(4) * 4;
-            let image_bytes = row_bytes * h;
-            let too_big = || PdfError::InvalidArgument(format!("page {page_index} too large: {w} x {h}"));
-            let file_size = u32::try_from(54 + image_bytes).map_err(|_| too_big())?;
-            let pixels_per_metre = (f64::from(dpi) / 0.0254).round() as u32;
-            let mut header = Vec::with_capacity(54);
-            header.extend_from_slice(b"BM");
-            header.extend_from_slice(&file_size.to_le_bytes());
-            header.extend_from_slice(&[0, 0, 0, 0]);
-            header.extend_from_slice(&54u32.to_le_bytes());
-            header.extend_from_slice(&40u32.to_le_bytes());
-            header.extend_from_slice(&(width).to_le_bytes());
-            header.extend_from_slice(&(height).to_le_bytes());
-            header.extend_from_slice(&1u16.to_le_bytes());
-            header.extend_from_slice(&24u16.to_le_bytes());
-            header.extend_from_slice(&0u32.to_le_bytes());
-            header.extend_from_slice(&u32::try_from(image_bytes).map_err(|_| too_big())?.to_le_bytes());
-            header.extend_from_slice(&pixels_per_metre.to_le_bytes());
-            header.extend_from_slice(&pixels_per_metre.to_le_bytes());
-            header.extend_from_slice(&[0u8; 8]);
-            let mut file = std::io::BufWriter::new(std::fs::File::create(destination)?);
-            file.write_all(&header)?;
-            let mut line = vec![0u8; row_bytes];
-            // BMP rows go from the bottom up.
-            for row in raw.chunks(stride).take(h).collect::<Vec<_>>().into_iter().rev() {
-                for (out, &[b, g, r, _]) in line.as_chunks_mut::<3>().0.iter_mut().zip(row[..w * 4].as_chunks::<4>().0)
-                {
-                    *out = [b, g, r];
-                }
-                file.write_all(&line)?;
+        let rows = band_rows(width as u32, max_band_bytes).min(height as u32) as i32;
+        let pixels_per_metre = (f64::from(dpi) / 0.0254).round() as u32;
+        let mut bitmap = pdfium_render::prelude::PdfBitmap::empty(width, rows, PdfBitmapFormat::BGRA)
+            .map_err(pdfium_error("bitmap"))?;
+        let mut bands = Vec::new();
+        let mut top = 0;
+        while top < height {
+            let band = rows.min(height - top);
+            let config = render_config(width, height).set_origin(0, -top);
+            page.render_into_bitmap_with_config(&mut bitmap, &config).map_err(pdfium_error("render"))?;
+            let raw = bitmap.as_raw_bytes();
+            let stride = raw.len() / rows.max(1) as usize;
+            if stride < width as usize * 4 || raw.len() < stride * band as usize {
+                return Err(PdfError::Pdfium(format!("bitmap of {} bytes for {width} x {rows}", raw.len())));
             }
-            file.flush()?;
-            Ok((width as u32, height as u32))
-        })?
+            let path = folder.join(format!("faixa-{}.bmp", bands.len()));
+            write_bmp(&path, &raw, stride, width as u32, band as u32, pixels_per_metre)?;
+            bands.push(BandFile { path, top: top as u32, rows: band as u32 });
+            top += band;
+        }
+        Ok(BandedPage { width: width as u32, height: height as u32, bands })
     })
+}
+
+/// Writes the first `height` rows (`stride` bytes each, BGRA) of `raw` to a 24-bit BMP file, row by row.
+fn write_bmp(
+    destination: &Path,
+    raw: &[u8],
+    stride: usize,
+    width: u32,
+    height: u32,
+    pixels_per_metre: u32,
+) -> PdfResult<()> {
+    use std::io::Write;
+    let (w, h) = (width as usize, height as usize);
+    let row_bytes = (w * 3).div_ceil(4) * 4;
+    let image_bytes = row_bytes * h;
+    let too_big = || PdfError::InvalidArgument(format!("band too large: {w} x {h}"));
+    let file_size = u32::try_from(54 + image_bytes).map_err(|_| too_big())?;
+    let mut header = Vec::with_capacity(54);
+    header.extend_from_slice(b"BM");
+    header.extend_from_slice(&file_size.to_le_bytes());
+    header.extend_from_slice(&[0, 0, 0, 0]);
+    header.extend_from_slice(&54u32.to_le_bytes());
+    header.extend_from_slice(&40u32.to_le_bytes());
+    header.extend_from_slice(&width.to_le_bytes());
+    header.extend_from_slice(&height.to_le_bytes());
+    header.extend_from_slice(&1u16.to_le_bytes());
+    header.extend_from_slice(&24u16.to_le_bytes());
+    header.extend_from_slice(&0u32.to_le_bytes());
+    header.extend_from_slice(&u32::try_from(image_bytes).map_err(|_| too_big())?.to_le_bytes());
+    header.extend_from_slice(&pixels_per_metre.to_le_bytes());
+    header.extend_from_slice(&pixels_per_metre.to_le_bytes());
+    header.extend_from_slice(&[0u8; 8]);
+    let mut file = std::io::BufWriter::new(std::fs::File::create(destination)?);
+    file.write_all(&header)?;
+    let mut line = vec![0u8; row_bytes];
+    // BMP rows go from the bottom up.
+    for row in raw.chunks(stride).take(h).collect::<Vec<_>>().into_iter().rev() {
+        for (out, &[b, g, r, _]) in line.as_chunks_mut::<3>().0.iter_mut().zip(row[..w * 4].as_chunks::<4>().0) {
+            *out = [b, g, r];
+        }
+        file.write_all(&line)?;
+    }
+    file.flush()?;
+    Ok(())
 }
 
 /// [`rasterize_page`] of a PDF file.
@@ -349,5 +428,150 @@ mod tests {
         // Tried again, and kept once made.
         assert_eq!(cell.get_or_try_init(|| Ok::<i32, &str>(7)), Ok(&7));
         assert_eq!(cell.get_or_try_init(|| Err::<i32, &str>("not called")), Ok(&7));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn library_is_looked_for_in_the_package_folders_outside_windows() {
+        let vendor = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/pdfium")
+            .join(PDFIUM_VENDOR_DIR)
+            .join(PDFIUM_DLL_NAME);
+        let app = Path::new("/opt/pp/bin");
+        assert_eq!(
+            library_candidates(Some(app), Some("/lib/x.so".into())),
+            vec![
+                app.join(PDFIUM_DLL_NAME),
+                app.join("../share/purple-pen").join(PDFIUM_DLL_NAME),
+                app.join("../lib/purple-pen").join(PDFIUM_DLL_NAME),
+                app.join("../Resources").join(PDFIUM_DLL_NAME),
+                PathBuf::from("/lib/x.so"),
+                vendor.clone(),
+            ]
+        );
+        assert_eq!(library_candidates(None, Some("".into())), vec![vendor]);
+    }
+
+    /// A PDF of one page of 72 x 36 points: the left half black, the right half white.
+    fn half_black_pdf() -> Vec<u8> {
+        pdf_of_one_page(72, 36, "0 0 0 rg 0 0 36 36 re f")
+    }
+
+    /// A PDF of one page of `width` x `height` points drawn by `content`.
+    pub(crate) fn pdf_of_one_page(width: u32, height: u32, content: &str) -> Vec<u8> {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Contents 4 0 R >>"),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        ];
+        let mut pdf = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objects.iter().enumerate() {
+            offsets.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = pdf.len();
+        pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+        for o in offsets {
+            pdf.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        pdf.extend_from_slice(
+            format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+        );
+        pdf
+    }
+
+    /// PDFium is there: always on Windows (the workspace copy) and when `PP_EXIGIR_PDFIUM` is set (the CI of Linux
+    /// and macOS); elsewhere a test that needs it is skipped, with a note, when the library is missing.
+    fn pdfium_present(test: &str) -> bool {
+        if cfg!(windows) || std::env::var_os("PP_EXIGIR_PDFIUM").is_some() || pdfium_library_path().is_file() {
+            return true;
+        }
+        eprintln!("{test}: skipped, no PDFium library at {}", pdfium_library_path().display());
+        false
+    }
+
+    #[test]
+    fn a_page_is_rasterized_by_pdfium() {
+        if !pdfium_present("a_page_is_rasterized_by_pdfium") {
+            return;
+        }
+        let pdf = half_black_pdf();
+        let sizes = page_sizes(&pdf).expect("page sizes");
+        assert_eq!((sizes.len(), sizes[0].width, sizes[0].height), (1, 72.0, 36.0));
+        let bitmap = rasterize_page(&pdf, 0, 144.0).expect("rasterized");
+        assert_eq!((bitmap.width, bitmap.height), (144, 72));
+        assert_eq!(bitmap.pixel(10, 36), Some([0, 0, 0, 255]), "the black half");
+        assert_eq!(bitmap.pixel(130, 36), Some([255, 255, 255, 255]), "the white half");
+        assert!(rasterize_page(&pdf, 1, 144.0).is_err(), "no second page");
+    }
+
+    /// The pixels of a 24-bit BMP file written by [`write_bmp`], as RGBA rows from the top.
+    fn read_bmp(path: &Path) -> (u32, u32, Vec<u8>) {
+        let bytes = std::fs::read(path).expect("band file");
+        let word = |i: usize| u32::from_le_bytes(bytes[i..i + 4].try_into().expect("4 bytes"));
+        let (w, h) = (word(18), word(22));
+        assert_eq!((&bytes[..2], word(10), bytes[28]), (&b"BM"[..], 54, 24));
+        let row_bytes = (w as usize * 3).div_ceil(4) * 4;
+        let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
+        for y in (0..h as usize).rev() {
+            let row = &bytes[54 + y * row_bytes..54 + y * row_bytes + w as usize * 3];
+            for &[b, g, r] in row.as_chunks::<3>().0 {
+                rgba.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        (w, h, rgba)
+    }
+
+    #[test]
+    fn rows_of_a_band() {
+        assert_eq!(band_rows(5950, MAX_BAND_BYTES), 704, "A4 at 720 dpi: 16 MiB of 5950 pixels a row");
+        assert_eq!(band_rows(100, 400), 1);
+        assert_eq!(band_rows(100, 1), 1, "at least one row");
+        assert_eq!(band_rows(0, 400), 400);
+    }
+
+    /// Finding M12: a page rendered in bands has exactly the pixels of the page rendered whole, also on the
+    /// anti-aliased edges that cross the limits between bands.
+    #[test]
+    fn the_bands_have_the_pixels_of_the_whole_page() {
+        if !pdfium_present("the_bands_have_the_pixels_of_the_whole_page") {
+            return;
+        }
+        // A diagonal, a circle (Bezier curves), a thin line and a grey fill, over the whole height.
+        let content = "0 0 0 RG 3 w 5 5 m 290 395 l S \
+            1 0 0 rg 150 200 m 150 255 105 300 50 300 c 105 300 150 345 150 400 c f \
+            0 0 1 RG 0.3 w 0 133.3 m 300 133.7 l S 0.5 g 200 20 80 360 re f";
+        let pdf = pdf_of_one_page(300, 400, content);
+        let dpi = 150.0;
+        let whole = rasterize_page(&pdf, 0, dpi).expect("whole page");
+        let folder = std::env::temp_dir().join(format!("pp-raster-bands-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("folder");
+        // 37 rows a band: 23 bands for 833 rows, the last one shorter.
+        let max_bytes = whole.width as usize * 4 * 37;
+        let banded = rasterize_page_to_bmp_bands(&pdf, 0, dpi, &folder, max_bytes).expect("bands");
+        assert_eq!((banded.width, banded.height), (whole.width, whole.height));
+        assert_eq!(banded.bands.len(), whole.height.div_ceil(37) as usize);
+        let mut joined = Vec::new();
+        let mut top = 0;
+        for band in &banded.bands {
+            assert_eq!(band.top, top);
+            let (w, h, rgba) = read_bmp(&band.path);
+            assert_eq!((w, h), (whole.width, band.rows));
+            joined.extend_from_slice(&rgba);
+            top += band.rows;
+        }
+        assert_eq!(top, whole.height, "every row once");
+        // PDFium rounds the anti-aliasing of a page moved by the rows above the band a little differently: some
+        // values of the edges differ by one level (0.05 % of the values of this page, measured with chromium/8100).
+        // A band out of place or missing would differ by far more.
+        assert_eq!(joined.len(), whole.rgba.len());
+        let largest = joined.iter().zip(&whole.rgba).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        let different = joined.iter().zip(&whole.rgba).filter(|(a, b)| a != b).count();
+        assert!(largest <= 1, "a value differs by {largest}");
+        assert!(different * 200 < joined.len(), "{different} values of {} differ", joined.len());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

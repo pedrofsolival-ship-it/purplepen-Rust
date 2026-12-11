@@ -52,7 +52,7 @@ fn pasta_de_definicoes() -> PathBuf {
     std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }
 
-/// The base folder of the settings of the user on macOS: `~/Library/Application Support`. NOT COMPILED (batch 6.3).
+/// The base folder of the settings of the user on macOS: `~/Library/Application Support`. Compiled by the CI of macOS.
 #[cfg(target_os = "macos")]
 fn pasta_de_definicoes() -> PathBuf {
     std::env::var_os("HOME")
@@ -60,8 +60,7 @@ fn pasta_de_definicoes() -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
 }
 
-/// The base folder of the settings of the user on Linux: `$XDG_CONFIG_HOME`, else `~/.config`. NOT COMPILED
-/// (batch 6.3).
+/// The base folder of the settings of the user on Linux: `$XDG_CONFIG_HOME`, else `~/.config`.
 #[cfg(all(not(windows), not(target_os = "macos")))]
 fn pasta_de_definicoes() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
@@ -73,7 +72,6 @@ fn pasta_de_definicoes() -> PathBuf {
 
 /// The folder `nome` of an installed package that keeps its data away from the executable: `../share/purple-pen`
 /// (Linux packages) or `../Resources` (the `.app` of macOS). Windows keeps everything next to the executable.
-/// NOT COMPILED (batch 6.3).
 #[cfg(not(windows))]
 fn pasta_de_dados_instalada(exe: &Path, nome: &str) -> Option<PathBuf> {
     ["../share/purple-pen", "../Resources"].iter().map(|p| exe.join(p).join(nome)).find(|p| p.is_dir())

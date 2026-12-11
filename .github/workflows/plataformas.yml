@@ -1,0 +1,209 @@
+# Compila e testa o Purple Pen (Rust) em Linux, macOS e Windows, em cada envio para o main ou para um ramo claude/*, em
+# cada pull request e à mão (Actions, «Plataformas», «Run workflow»). Em Linux e macOS também gera os pacotes (.deb,
+# .app e .dmg) com os guiões de pacotes/ e confirma que o programa arranca; os pacotes ficam como artefactos.
+# O PDFium (chromium/8100) vem dos pacotes NuGet bblanchon.pdfium.*, verificados por SHA-256, como no release.yml.
+name: Plataformas
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plataformas-${{ github.ref }}
+  # Um envio novo espera que a execução em curso acabe (não a cancela).
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Os testes que usam o PDFium falham (em vez de serem saltados) se a biblioteca faltar.
+  PP_EXIGIR_PDFIUM: "1"
+  # Sem verificação de atualizações nos arranques de ensaio.
+  PP_SEM_ATUALIZACAO: "1"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pacotes do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libfreetype-dev \
+            libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libegl1 libegl-mesa0 xvfb dpkg-dev
+
+      - name: Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-
+
+      - name: PDFium
+        run: bash pacotes/obter-pdfium.sh linux-x64
+
+      - name: Testes
+        run: cargo test --workspace --locked --no-fail-fast
+
+      # A impressão por CUPS numa impressora PDF virtual: o papel e a escala de cada página.
+      - name: Impressão por CUPS
+        run: |
+          sudo apt-get install -y --no-install-recommends cups cups-client printer-driver-cups-pdf
+          sudo systemctl start cups || sudo /usr/sbin/cupsd
+          sleep 2
+          lpstat -e | grep -qx PDF || sudo lpadmin -p PDF -E -v cups-pdf:/ -m lsb/usr/cups-pdf/CUPS-PDF_noopt.ppd
+          mkdir -p "$HOME/PDF"
+          PP_IMPRESSORA_CUPS=PDF PP_PASTA_CUPS_PDF="$HOME/PDF" cargo test -p pp-pdf --test impressao_cups --locked
+
+      - name: Pacote .deb
+        run: SEM_APPIMAGE=1 bash pacotes/linux/construir-linux.sh
+
+      - name: Instalar o .deb e arrancar o programa
+        run: |
+          sudo apt-get install -y ./pacotes/saida/purple-pen-rs_*_amd64.deb
+          dpkg -L purple-pen-rs | grep -E 'bin/purple-pen$|libpdfium.so$|Sample Event.ppen$'
+          bash pacotes/arrancar-ensaio.sh xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/purple-pen \
+            "/usr/share/purple-pen/Samples/Sample Event.ppen"
+
+      # A atualização de um .deb: o guião instala o pacote depois de o programa fechar.
+      - name: Atualização do .deb
+        run: |
+          sudo apt-get remove -y purple-pen-rs
+          PP_ENSAIO_DEB="$(ls "$PWD"/pacotes/saida/purple-pen-rs_*_amd64.deb)" PP_ENSAIO_DEB_ELEVAR="sudo -n" \
+            cargo test -p pp-app-core --lib --locked the_deb_is_installed -- --nocapture
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purple-pen-linux
+          path: pacotes/saida/*.deb
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-
+
+      - name: PDFium
+        run: bash pacotes/obter-pdfium.sh mac-arm64
+
+      - name: Testes
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: PurplePen.app e .dmg
+        run: bash pacotes/macos/construir-macos.sh
+
+      - name: Arrancar o programa da .app
+        run: |
+          bash pacotes/arrancar-ensaio.sh pacotes/saida/PurplePen.app/Contents/MacOS/purple-pen \
+            "$PWD/pacotes/saida/PurplePen.app/Contents/Resources/Samples/Sample Event.ppen"
+
+      # Um .ppen aberto como pelo Finder (evento da aplicação, pelo lançador) carrega o evento, também com o programa
+      # já aberto.
+      - name: Abrir um .ppen como o Finder
+        run: bash pacotes/macos/ensaio-abrir-ficheiro.sh pacotes/saida/PurplePen.app
+
+      # A atualização de uma .app instalada: o guião monta o .dmg, substitui a .app e abre-a.
+      - name: Atualização da .app
+        run: |
+          mkdir -p "$RUNNER_TEMP/Instalado"
+          ditto pacotes/saida/PurplePen.app "$RUNNER_TEMP/Instalado/PurplePen.app"
+          PP_ENSAIO_APP="$RUNNER_TEMP/Instalado/PurplePen.app" \
+          PP_ENSAIO_DMG="$(ls "$PWD"/pacotes/saida/PurplePen-rs-*-mac-arm64.dmg)" \
+            cargo test -p pp-app-core --lib --locked the_app_is_replaced -- --nocapture
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purple-pen-macos
+          path: pacotes/saida/*.dmg
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-testes-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-testes-
+
+      - name: PDFium
+        run: bash pacotes/obter-pdfium.sh win-x64
+
+      - name: Testes
+        run: cargo test --workspace --locked --no-fail-fast
+
+  estilo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pacotes do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libfreetype-dev
+
+      # A versão do projeto (README, Compilar): os avisos do clippy mudam de versão para versão.
+      - name: Rust 1.99.1
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.99.1
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: estilo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: estilo-
+
+      - name: rustfmt
+        run: cargo fmt --all --check
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings

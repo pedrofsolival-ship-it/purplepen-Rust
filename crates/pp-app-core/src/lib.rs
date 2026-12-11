@@ -15,6 +15,7 @@ pub mod course_part_banner;
 pub mod description_popup;
 pub mod description_viewer;
 pub mod dialogs;
+pub mod installation;
 pub mod main_window;
 pub mod main_window_commands;
 pub mod pdf_loading_ui;

@@ -1,8 +1,8 @@
 //! `CrashDialog` ("Purple Pen has crashed"): what happened, the "Send error report" box with "View Error Details...", the
 //! box where the user describes what they did, what happens next, and the buttons "Continue Working" (only when the
 //! program can continue) and "Restart". "View Error Details..." opens the details dialog on top of this one, from a helper
-//! thread. Sending the report is not ported (see `CrashDialogViewModel`): the dialog fills the view model and the caller
-//! reads `result`, `send_error_report` and `user_description`. Closing the dialog without a choice (Esc) leaves the
+//! thread. The dialog fills the view model and the caller reads `result`, `send_error_report` and
+//! `user_description`; the report is saved and a filled-in issue opens on GitHub (`crate::relatorio_erro`). Closing the dialog without a choice (Esc) leaves the
 //! result `ContinueWithoutSending`, as the window close button does in C#.
 
 use super::{Estado, caixa_texto, lancar, trazer_de_volta};
@@ -62,6 +62,15 @@ fn RECUPERACAO() -> &'static str {
     )
 }
 
+/// What happens to the report (not in C#: there it is posted to the server of the original Purple Pen).
+#[allow(non_snake_case)]
+fn NOTA_RELATORIO() -> &'static str {
+    crate::t(
+        "CrashDialog_reportNoteLabel_Text",
+        "The report is saved to a file, and GitHub opens in your browser with the report filled in. Nothing is sent until you review it and submit it there.",
+    )
+}
+
 /// The view; `Some(true)` when "Continue Working" or "Restart" was chosen (see `result`), `Some(false)` when the dialog was
 /// closed without a choice.
 pub fn desenhar(
@@ -105,6 +114,9 @@ pub fn desenhar(
     ui.scope(|ui| {
         ui.set_opacity(vm.description_opacity() as f32);
         ui.add_enabled_ui(vm.send_error_report && livre, |ui| {
+            // What "Send error report" does in this program (`relatorio_erro`): nothing leaves without the user.
+            ui.add(egui::Label::new(NOTA_RELATORIO()).wrap());
+            ui.add_space(8.0);
             ui.add(egui::Label::new(DESCRICAO()).wrap());
             ui.add_space(6.0);
             let r = caixa_texto(

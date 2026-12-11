@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- NAO TESTADO (lote 6.3). Vai para PurplePen.app/Contents/Info.plist -->
+<!-- Vai para PurplePen.app/Contents/Info.plist; @VERSAO@ e substituido pelo construir-macos.sh (versao do Cargo.toml). -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Purple Pen (Rust)</string>
   <key>CFBundleDisplayName</key><string>Purple Pen (Rust)</string>
   <key>CFBundleIdentifier</key><string>org.purple-pen.rust</string>
-  <key>CFBundleExecutable</key><string>purple-pen</string>
+  <key>CFBundleExecutable</key><string>PurplePen</string>
   <key>CFBundleIconFile</key><string>PurplePen</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>@VERSAO@</string>
+  <key>CFBundleVersion</key><string>@VERSAO@</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>

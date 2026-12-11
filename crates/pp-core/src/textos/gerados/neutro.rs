@@ -976,6 +976,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "CrashDialog_recoveryLabel_Text",
         "Your unsaved changes have been saved, and will be restored if you restart.",
     ),
+    (
+        "UIText",
+        "CrashDialog_reportNoteLabel_Text",
+        "The report is saved to a file, and GitHub opens in your browser with the report filled in. Nothing is sent until you review it and submit it there.",
+    ),
     ("UIText", "CrashDialog_restartButton_Text", "Restart"),
     ("UIText", "CrashDialog_sendReportCheckBox_Text", "Send error report"),
     ("UIText", "CrashDialog_sendingLabel_Text", "Sending error report..."),

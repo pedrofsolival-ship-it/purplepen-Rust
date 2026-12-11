@@ -1,8 +1,12 @@
-# Compila o Purple Pen (Rust) num servidor Windows, gera o instalador Inno Setup e publica a release do GitHub com ele
-# anexado. Dispara com o envio de uma etiqueta vX.Y.Z (igual à versão do Cargo.toml e do .iss) ou à mão, em Actions,
+# Compila o Purple Pen (Rust) em Windows, Linux e macOS e publica a release do GitHub com os pacotes anexados:
+#   - Windows: instalador Inno Setup (purplepen-rs-setup-X.Y.Z.exe);
+#   - Linux x86_64: purple-pen-rs_X.Y.Z_amd64.deb e PurplePen-rs-X.Y.Z-x86_64.AppImage;
+#   - macOS (processador Apple): PurplePen-rs-X.Y.Z-mac-arm64.dmg.
+# Dispara com o envio de uma etiqueta vX.Y.Z (igual à versão do Cargo.toml e do .iss) ou à mão, em Actions,
 # «Run workflow», para uma etiqueta que já existe. As notas da release vêm de docs/releases/vX.Y.Z.md.
-# Num pull request que altere o workflow ou o instalador, só compila e guarda o instalador como artefacto (ensaio).
-# O atualizador do programa lê a última release estável e verifica o SHA-256 que o GitHub calcula para o instalador.
+# Num pull request que altere o workflow, o instalador ou os pacotes, só compila e guarda os pacotes como artefactos
+# (ensaio). O atualizador do programa lê a última release estável e verifica o SHA-256 que o GitHub calcula para
+# cada pacote.
 name: Release
 
 on:
@@ -12,6 +16,7 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "instalador/**"
+      - "pacotes/**"
   workflow_dispatch:
     inputs:
       tag:
@@ -28,38 +33,55 @@ concurrency:
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
   ENSAIO: ${{ github.event_name == 'pull_request' }}
+  # O commit a compilar: o do pull request no ensaio, senão o da etiqueta.
+  REF: ${{ github.event_name == 'pull_request' && github.sha || github.event.inputs.tag || github.ref_name }}
   # PDFium chromium/8100: o mesmo pdfium.dll da migração (README, secção PDFium), do pacote NuGet bblanchon.pdfium.win32.
   PDFIUM_URL: https://api.nuget.org/v3-flatcontainer/bblanchon.pdfium.win32/157.0.8100/bblanchon.pdfium.win32.157.0.8100.nupkg
   PDFIUM_SHA256: 5d4f22cd4cab25377e36bc32018cc2051fa8334c2ee5b187449a02e22c092f91
   CARGO_TERM_COLOR: always
+  PP_SEM_ATUALIZACAO: "1"
 
 jobs:
+  versao:
+    runs-on: ubuntu-24.04
+    outputs:
+      versao: ${{ steps.versao.outputs.versao }}
+      tag: ${{ steps.versao.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+
+      - name: Confirmar a versão
+        id: versao
+        run: |
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          iss=$(sed -n 's/^#define MyAppVersion "\(.*\)"/\1/p' instalador/PurplePen-rs.iss | head -n 1)
+          tag="$TAG"
+          # Ensaio: a etiqueta é a da versão do Cargo.toml.
+          if [ "$ENSAIO" = true ]; then tag="v$cargo"; fi
+          if ! [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then echo "Etiqueta inválida: $tag (esperado vX.Y.Z)"; exit 1; fi
+          versao="${BASH_REMATCH[1]}"
+          if [ "$cargo" != "$versao" ] || [ "$iss" != "$versao" ]; then
+            echo "Versões diferentes: etiqueta $versao, Cargo.toml $cargo, .iss $iss"; exit 1
+          fi
+          if [ ! -f "docs/releases/$tag.md" ]; then echo "Faltam as notas docs/releases/$tag.md"; exit 1; fi
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   windows:
+    needs: versao
     runs-on: windows-latest
     timeout-minutes: 120
     defaults:
       run:
         shell: pwsh
+    env:
+      VERSAO: ${{ needs.versao.outputs.versao }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.sha || env.TAG }}
-
-      - name: Confirmar a versão
-        run: |
-          if ($env:ENSAIO -eq 'true') {
-            # Ensaio: a etiqueta é a da versão do Cargo.toml.
-            $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-            $env:TAG = "v$v"
-            "TAG=v$v" | Out-File -FilePath $env:GITHUB_ENV -Append
-          }
-          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Etiqueta inválida: $env:TAG (esperado vX.Y.Z)" }
-          $versao = $Matches[1]
-          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          $iss = (Select-String -Path instalador/PurplePen-rs.iss -Pattern '#define MyAppVersion "(.+)"').Matches[0].Groups[1].Value
-          if ($cargo -ne $versao -or $iss -ne $versao) { throw "Versões diferentes: etiqueta $versao, Cargo.toml $cargo, .iss $iss" }
-          if (-not (Test-Path "docs/releases/$env:TAG.md")) { throw "Faltam as notas docs/releases/$env:TAG.md" }
-          "VERSAO=$versao" | Out-File -FilePath $env:GITHUB_ENV -Append
+          ref: ${{ env.REF }}
 
       - name: Rust estável
         run: |
@@ -100,27 +122,146 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC falhou ($LASTEXITCODE)" }
           $exe = "instalador\saida\purplepen-rs-setup-$env:VERSAO.exe"
           if (-not (Test-Path $exe)) { throw "Instalador não gerado: $exe" }
-          "INSTALADOR=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append
           (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 
       - uses: actions/upload-artifact@v4
         with:
-          name: purplepen-rs-setup-${{ env.VERSAO }}
-          path: ${{ env.INSTALADOR }}
+          name: pacote-windows
+          path: instalador/saida/purplepen-rs-setup-${{ env.VERSAO }}.exe
+          if-no-files-found: error
+
+  linux:
+    needs: versao
+    # A versão mais antiga disponível do Ubuntu: o AppImage e o .deb correm nas distribuições com uma glibc igual ou
+    # mais recente do que a da compilação.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      VERSAO: ${{ needs.versao.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+
+      - name: Pacotes do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfontconfig1-dev libfreetype-dev dpkg-dev xvfb \
+            libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libegl1 libegl-mesa0
+
+      - name: Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-release-
+
+      - name: PDFium e appimagetool
+        run: |
+          bash pacotes/obter-pdfium.sh linux-x64
+          bash pacotes/linux/obter-appimagetool.sh
+
+      - name: .deb e AppImage
+        run: bash pacotes/linux/construir-linux.sh
+
+      - name: Arrancar o programa do .deb e do AppImage
+        run: |
+          deb="pacotes/saida/purple-pen-rs_${VERSAO}_amd64.deb"
+          appimage="pacotes/saida/PurplePen-rs-${VERSAO}-x86_64.AppImage"
+          ls -la "$deb" "$appimage"
+          sudo apt-get install -y "./$deb"
+          bash pacotes/arrancar-ensaio.sh xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/purple-pen \
+            "/usr/share/purple-pen/Samples/Sample Event.ppen"
+          bash pacotes/arrancar-ensaio.sh xvfb-run -a -s "-screen 0 1280x800x24" "$appimage" \
+            --appimage-extract-and-run "$PWD/assets/Samples/Sample Event.ppen"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote-linux
+          path: |
+            pacotes/saida/purple-pen-rs_${{ env.VERSAO }}_amd64.deb
+            pacotes/saida/PurplePen-rs-${{ env.VERSAO }}-x86_64.AppImage
+          if-no-files-found: error
+
+  macos:
+    needs: versao
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      VERSAO: ${{ needs.versao.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+
+      - name: Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-release-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-release-
+
+      - name: PurplePen.app e .dmg
+        run: bash pacotes/macos/construir-macos.sh
+
+      - name: Abrir um .ppen na .app
+        run: bash pacotes/macos/ensaio-abrir-ficheiro.sh pacotes/saida/PurplePen.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote-macos
+          path: pacotes/saida/PurplePen-rs-${{ env.VERSAO }}-mac-arm64.dmg
+          if-no-files-found: error
+
+  publicar:
+    needs: [versao, windows, linux, macos]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefactos
+          merge-multiple: true
 
       - name: Publicar a release
-        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ needs.versao.outputs.versao }}
+          ETIQUETA: ${{ needs.versao.outputs.tag }}
         run: |
-          $titulo = "Purple Pen (Rust) $env:VERSAO"
-          $notas = "docs/releases/$env:TAG.md"
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG $env:INSTALADOR --clobber
-            if ($LASTEXITCODE -ne 0) { throw "gh release upload falhou" }
-            gh release edit $env:TAG --title $titulo --notes-file $notas --draft=false --prerelease=false --latest
-          } else {
-            gh release create $env:TAG $env:INSTALADOR --title $titulo --notes-file $notas --latest --verify-tag
-          }
-          if ($LASTEXITCODE -ne 0) { throw "A publicação da release falhou" }
+          ficheiros=(
+            "artefactos/purplepen-rs-setup-$VERSAO.exe"
+            "artefactos/purple-pen-rs_${VERSAO}_amd64.deb"
+            "artefactos/PurplePen-rs-$VERSAO-x86_64.AppImage"
+            "artefactos/PurplePen-rs-$VERSAO-mac-arm64.dmg"
+          )
+          ls -la "${ficheiros[@]}"
+          sha256sum "${ficheiros[@]}"
+          titulo="Purple Pen (Rust) $VERSAO"
+          notas="docs/releases/$ETIQUETA.md"
+          if gh release view "$ETIQUETA" >/dev/null 2>&1; then
+            gh release upload "$ETIQUETA" "${ficheiros[@]}" --clobber
+            gh release edit "$ETIQUETA" --title "$titulo" --notes-file "$notas" --draft=false --prerelease=false --latest
+          else
+            gh release create "$ETIQUETA" "${ficheiros[@]}" --title "$titulo" --notes-file "$notas" --latest --verify-tag
+          fi

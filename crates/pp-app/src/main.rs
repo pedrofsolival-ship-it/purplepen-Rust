@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! `purple-pen`: the Purple Pen program in egui (batch 5.5a). The first argument, if any, is a `.ppen` file to open
-//! (`CommandLineOptions`); without it the initial screen is shown.
+//! `purple-pen`: the Purple Pen program in egui (batch 5.5a). The first argument, if any, is a `.ppen` file to open,
+//! possibly followed by `-recovery <copy>` after a failure (`CommandLineOptions`, see [`pp_app::recuperacao`]);
+//! without it the initial screen is shown.
 
 use pp_app::app::PurplePenApp;
 use pp_app::servicos::Configuracao;
@@ -37,12 +38,16 @@ fn main() -> eframe::Result {
             let _ = std::fs::write(ficheiro, texto);
         });
     }
-    // `PROTO_FICHEIRO`: the event of the measurements (`measure.ps1` starts the program without arguments).
-    let ficheiro = std::env::args()
-        .nth(1)
-        .filter(|a| !a.starts_with('-'))
-        .or_else(|| pp_app::gancho("PROTO_FICHEIRO").filter(|f| !f.is_empty()));
-    let (tamanho, titulo, redimensionavel) = if ficheiro.is_some() {
+    // The copies of the work kept by earlier failures and never restored (`PurgeStaleSnapshots`).
+    let raiz = pp_app::recuperacao::pasta_raiz();
+    pp_app::recuperacao::purgar_antigas(&raiz, pp_app::recuperacao::IDADE_MAXIMA);
+    // `CommandLineOptions`; `PROTO_FICHEIRO`: the event of the measurements (`measure.ps1` starts the program without
+    // arguments).
+    let mut opcoes = pp_app::recuperacao::Opcoes::ler(std::env::args().skip(1));
+    if opcoes.ficheiro.is_none() {
+        opcoes.ficheiro = pp_app::gancho("PROTO_FICHEIRO").filter(|f| !f.is_empty());
+    }
+    let (tamanho, titulo, redimensionavel) = if opcoes.ficheiro.is_some() {
         (janela_principal::TAMANHO, "Purple Pen", true)
     } else {
         (ecra_inicial::TAMANHO, ecra_inicial::TITULO(), false)
@@ -64,7 +69,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let escuro = pp_app::gancho("PROTO_THEME").is_some_and(|t| t == "dark");
             pp_ui::aplicar(&cc.egui_ctx, if escuro { pp_ui::Modo::Escuro } else { pp_ui::Modo::Claro });
-            Ok(Box::new(Programa(PurplePenApp::new(&cc.egui_ctx, cfg, ficheiro))))
+            Ok(Box::new(Programa(PurplePenApp::com_opcoes(&cc.egui_ctx, cfg, opcoes))))
         }),
     )
 }
