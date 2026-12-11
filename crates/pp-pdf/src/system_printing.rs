@@ -32,7 +32,7 @@
 //! The printer "Microsoft Print to PDF" asks for a file name; [`SystemPrinting::print_to_file`] gives it one instead
 //! (`PrinterSettings.PrintToFile`), for the tests: no test sends a job to another printer.
 
-// On Linux and macOS the script of PowerShell is not used (batch 6.3, NOT COMPILED there).
+// On Linux and macOS the script of PowerShell is not used (batch 6.3).
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 
 use crate::raster::rasterize_page_to_bmp;
@@ -320,7 +320,7 @@ fn not_available(e: impl std::fmt::Display) -> PrintingError {
 /// The printers of the system and the default one (`PrinterSettings.InstalledPrinters`). Starts a process: never call
 /// it on the thread of the interface.
 pub fn installed_printers() -> PrintResult<InstalledPrinters> {
-    // NOT COMPILED (batch 6.3): CUPS on Linux and macOS, no PowerShell there.
+    // CUPS on Linux and macOS, no PowerShell there (batch 6.3).
     #[cfg(not(windows))]
     {
         cups::installed_printers()
@@ -373,8 +373,8 @@ fn list_printers(command: &mut Command) -> PrintResult<InstalledPrinters> {
     )))
 }
 
-/// The printing of Linux and macOS through CUPS (`lpstat` and `lp`). NOT COMPILED (batch 6.3): written on a Windows
-/// computer, to be built and tested on Linux and on macOS (see `pilot/fase6/PORTABILIDADE-6.3.md`).
+/// The printing of Linux and macOS through CUPS (`lpstat` and `lp`), batch 6.3. Tested on Linux with a virtual
+/// PDF printer of CUPS (`tests/impressao_cups.rs`); on macOS only compiled by the CI.
 #[cfg(not(windows))]
 mod cups {
     use super::*;
@@ -469,7 +469,7 @@ pub struct PrintJob<'a> {
 /// cancels, the job is cancelled, the file that the printer may have begun is removed, and the error is
 /// [`PrintingError::Cancelled`].
 pub fn print_pdf_file(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> PrintResult<()> {
-    // NOT COMPILED (batch 6.3): CUPS on Linux and macOS, no PowerShell there.
+    // CUPS on Linux and macOS, no PowerShell there (batch 6.3).
     #[cfg(not(windows))]
     {
         cups::print_pdf_file(job, progress)

@@ -1,29 +1,27 @@
 #!/usr/bin/env bash
-# NAO TESTADO (lote 6.3): escrito num computador Windows, sem Linux para o experimentar.
-# Constroi o .deb (dpkg-deb) e o AppImage do Purple Pen (Rust).
+# Constroi o .deb (dpkg-deb) e, se houver appimagetool, o AppImage do Purple Pen (Rust).
+# Ensaiado em Ubuntu 24.04 x86_64 (contentor e CI .github/workflows/plataformas.yml): compila, o .deb instala-se e o
+# programa arranca.
 #
-# Precisa de: uma maquina Linux x86_64 (Debian/Ubuntu; ou WSL2 com uma distribuicao), Rust 1.99.1 (rustup, alvo
-#   x86_64-unknown-linux-gnu), os pacotes de desenvolvimento do eframe/winit/glow (libxkbcommon-dev, libwayland-dev,
-#   libx11-dev, libgl1-mesa-dev, libfontconfig1-dev, libfreetype-dev: confirmar), dpkg-deb e, para o AppImage,
-#   appimagetool (fonte de descarga por confirmar).
-# Descargas (fora do git):
-#   - PDFium chromium/8100 para linux-x64 (fonte de descarga por confirmar; licenca do PDFium por obter, ver
-#     THIRD-PARTY-NOTICES.md): copiar libpdfium.so para vendor/pdfium/linux-x64/libpdfium.so.
-#   - Binarios Skia pre-compilados do skia-safe 0.157.0: o cargo descarrega-os no primeiro build, se existirem para
-#     x86_64-unknown-linux-gnu; senao compila o Skia a partir do codigo (precisa de Python 3, clang, ninja).
-#   - Antes: o eframe tem de ter as funcionalidades x11 e wayland (altera o Cargo.lock).
-# Uso (a partir da raiz do repositorio): bash pacotes/linux/construir-linux.sh
+# Precisa de: Linux x86_64 (Debian 12, Ubuntu 22.04 ou mais recentes), Rust estavel (rustup), os pacotes de
+#   desenvolvimento libfontconfig1-dev e libfreetype-dev (ligacao do Skia), curl e unzip (PDFium), dpkg-deb e, para o
+#   AppImage, appimagetool no PATH (opcional; SEM_APPIMAGE=1 salta-o).
+# Descargas: o PDFium chromium/8100 (pacotes/obter-pdfium.sh, verificado por SHA-256) e os binarios Skia
+#   pre-compilados do skia-safe, que o cargo descarrega no primeiro build.
+# A versao do pacote e a do Cargo.toml da raiz.
+# Uso (de qualquer pasta): bash pacotes/linux/construir-linux.sh
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 ASSETS="$RAIZ/assets"
-VERSAO="0.1.0"
+VERSAO="$(sed -n 's/^version = "\(.*\)"/\1/p' "$RAIZ/Cargo.toml" | head -n 1)"
 SAIDA="${SAIDA:-$RAIZ/pacotes/saida}"
 EXE="${CARGO_TARGET_DIR:-$RAIZ/target}/release/purple-pen"
 PDFIUM="$RAIZ/vendor/pdfium/linux-x64/libpdfium.so"
 
-(cd "$RAIZ" && cargo build --release -p pp-app)
-[ -f "$PDFIUM" ] || { echo "Falta $PDFIUM (ver o cabecalho)"; exit 1; }
+[ -n "$VERSAO" ] || { echo "Versao nao encontrada no Cargo.toml"; exit 1; }
+bash "$RAIZ/pacotes/obter-pdfium.sh" linux-x64
+(cd "$RAIZ" && cargo build --release -p pp-app --locked)
 
 # Disposicao: o programa procura ../share/purple-pen a partir da pasta do executavel (usr/bin).
 instalar_em() {
@@ -31,8 +29,12 @@ instalar_em() {
   install -Dm755 "$EXE" "$D/usr/bin/purple-pen"
   install -Dm644 "$PDFIUM" "$D/usr/share/purple-pen/libpdfium.so"
   mkdir -p "$D/usr/share/purple-pen/fonts" "$D/usr/share/purple-pen/Samples"
-  cp "$ASSETS"/fonts/*.ttf "$ASSETS"/fonts/*.otf "$ASSETS"/fonts/LICENSE.txt \
+  # Os mesmos ficheiros do instalador de Windows (instalador/PurplePen-rs.iss), licencas incluidas.
+  cp "$ASSETS"/fonts/*.ttf "$ASSETS"/fonts/*.otf "$ASSETS"/fonts/LICENSE.txt "$ASSETS"/fonts/GUST-FONT-LICENSE.txt \
      "$D/usr/share/purple-pen/fonts/"
+  cp "$RAIZ/crates/pp-ui/assets/fonts/OFL.txt" "$D/usr/share/purple-pen/fonts/OFL-Inter-SourceSans3.txt"
+  mkdir -p "$D/usr/share/doc/purple-pen/licenses"
+  cp "$RAIZ"/licenses/*.txt "$D/usr/share/doc/purple-pen/licenses/"
   cp -r "$ASSETS"/Samples/. "$D/usr/share/purple-pen/Samples/"
   install -Dm644 "$RAIZ/LICENSE" "$D/usr/share/doc/purple-pen/copyright"
   install -Dm644 "$RAIZ/THIRD-PARTY-NOTICES.md" "$D/usr/share/doc/purple-pen/THIRD-PARTY-NOTICES.md"
@@ -58,8 +60,9 @@ Section: graphics
 Priority: optional
 Architecture: amd64
 Maintainer: Purple Pen (Rust) <desconhecido@example.invalid>
-Depends: libc6, libgl1, libfontconfig1, libfreetype6, libxkbcommon0, libx11-6, libwayland-client0
-Recommends: cups-client, fonts-liberation
+Depends: libc6, libstdc++6, libgcc-s1, libfontconfig1, libfreetype6, libegl1, libxkbcommon0, libxkbcommon-x11-0,
+ libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libwayland-client0, libwayland-egl1
+Recommends: libegl-mesa0, cups-client
 Description: Purple Pen (Rust), orienteering course designer
  Porte para Rust do Purple Pen. Associa os ficheiros .ppen.
 CTRL
@@ -69,6 +72,10 @@ dpkg-deb --build --root-owner-group "$DEB" "$SAIDA/purple-pen-rs_${VERSAO}_amd64
 # Alternativa: cargo install cargo-deb e cargo deb -p pp-app (precisa de [package.metadata.deb] com os mesmos activos).
 
 # ---- AppImage ----
+if [ -n "${SEM_APPIMAGE:-}" ] || ! command -v appimagetool >/dev/null; then
+  echo "AppImage saltado (SEM_APPIMAGE ou sem appimagetool). Feito: $SAIDA"
+  exit 0
+fi
 APPDIR="$SAIDA/PurplePen.AppDir"
 rm -rf "$APPDIR"
 instalar_em "$APPDIR"

@@ -46,23 +46,23 @@ impl RgbaBitmap {
 /// The file name of the PDFium library.
 #[cfg(windows)]
 const PDFIUM_DLL_NAME: &str = "pdfium.dll";
-/// The file name of the PDFium library (macOS). NOT COMPILED (batch 6.3).
+/// The file name of the PDFium library (macOS). Compiled by the CI of macOS.
 #[cfg(target_os = "macos")]
 const PDFIUM_DLL_NAME: &str = "libpdfium.dylib";
-/// The file name of the PDFium library (Linux and other Unix). NOT COMPILED (batch 6.3).
+/// The file name of the PDFium library (Linux and other Unix).
 #[cfg(all(not(windows), not(target_os = "macos")))]
 const PDFIUM_DLL_NAME: &str = "libpdfium.so";
 
 /// The folder of the workspace copy under `vendor/pdfium`.
 #[cfg(windows)]
 const PDFIUM_VENDOR_DIR: &str = "win-x64";
-/// The folder of the workspace copy under `vendor/pdfium` (macOS). NOT COMPILED (batch 6.3).
+/// The folder of the workspace copy under `vendor/pdfium` (macOS). Compiled by the CI of macOS.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 const PDFIUM_VENDOR_DIR: &str = "mac-arm64";
-/// The folder of the workspace copy under `vendor/pdfium` (macOS). NOT COMPILED (batch 6.3).
+/// The folder of the workspace copy under `vendor/pdfium` (macOS). Compiled by the CI of macOS.
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
 const PDFIUM_VENDOR_DIR: &str = "mac-x64";
-/// The folder of the workspace copy under `vendor/pdfium` (Linux). NOT COMPILED (batch 6.3).
+/// The folder of the workspace copy under `vendor/pdfium` (Linux).
 #[cfg(all(not(windows), not(target_os = "macos")))]
 const PDFIUM_VENDOR_DIR: &str = "linux-x64";
 
@@ -76,7 +76,7 @@ fn library_candidates(exe_dir: Option<&Path>, env: Option<std::ffi::OsString>) -
     let mut candidates = Vec::new();
     if let Some(dir) = exe_dir {
         candidates.push(dir.join(PDFIUM_DLL_NAME));
-        // Packages of Linux and macOS keep the library elsewhere (batch 6.3, NOT COMPILED there).
+        // Packages of Linux and macOS keep the library elsewhere (batch 6.3).
         #[cfg(not(windows))]
         {
             candidates.push(dir.join("../share/purple-pen").join(PDFIUM_DLL_NAME));
@@ -349,5 +349,76 @@ mod tests {
         // Tried again, and kept once made.
         assert_eq!(cell.get_or_try_init(|| Ok::<i32, &str>(7)), Ok(&7));
         assert_eq!(cell.get_or_try_init(|| Err::<i32, &str>("not called")), Ok(&7));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn library_is_looked_for_in_the_package_folders_outside_windows() {
+        let vendor =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium").join(PDFIUM_VENDOR_DIR).join(PDFIUM_DLL_NAME);
+        let app = Path::new("/opt/pp/bin");
+        assert_eq!(
+            library_candidates(Some(app), Some("/lib/x.so".into())),
+            vec![
+                app.join(PDFIUM_DLL_NAME),
+                app.join("../share/purple-pen").join(PDFIUM_DLL_NAME),
+                app.join("../lib/purple-pen").join(PDFIUM_DLL_NAME),
+                app.join("../Resources").join(PDFIUM_DLL_NAME),
+                PathBuf::from("/lib/x.so"),
+                vendor.clone(),
+            ]
+        );
+        assert_eq!(library_candidates(None, Some("".into())), vec![vendor]);
+    }
+
+    /// A PDF of one page of 72 x 36 points: the left half black, the right half white.
+    fn half_black_pdf() -> Vec<u8> {
+        let content = "0 0 0 rg 0 0 36 36 re f";
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 36] /Contents 4 0 R >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        ];
+        let mut pdf = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objects.iter().enumerate() {
+            offsets.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = pdf.len();
+        pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+        for o in offsets {
+            pdf.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        pdf.extend_from_slice(
+            format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1).as_bytes(),
+        );
+        pdf
+    }
+
+    /// PDFium is there: always on Windows (the workspace copy) and when `PP_EXIGIR_PDFIUM` is set (the CI of Linux
+    /// and macOS); elsewhere a test that needs it is skipped, with a note, when the library is missing.
+    fn pdfium_present(test: &str) -> bool {
+        if cfg!(windows) || std::env::var_os("PP_EXIGIR_PDFIUM").is_some() || pdfium_library_path().is_file() {
+            return true;
+        }
+        eprintln!("{test}: skipped, no PDFium library at {}", pdfium_library_path().display());
+        false
+    }
+
+    #[test]
+    fn a_page_is_rasterized_by_pdfium() {
+        if !pdfium_present("a_page_is_rasterized_by_pdfium") {
+            return;
+        }
+        let pdf = half_black_pdf();
+        let sizes = page_sizes(&pdf).expect("page sizes");
+        assert_eq!((sizes.len(), sizes[0].width, sizes[0].height), (1, 72.0, 36.0));
+        let bitmap = rasterize_page(&pdf, 0, 144.0).expect("rasterized");
+        assert_eq!((bitmap.width, bitmap.height), (144, 72));
+        assert_eq!(bitmap.pixel(10, 36), Some([0, 0, 0, 255]), "the black half");
+        assert_eq!(bitmap.pixel(130, 36), Some([255, 255, 255, 255]), "the white half");
+        assert!(rasterize_page(&pdf, 1, 144.0).is_err(), "no second page");
     }
 }
