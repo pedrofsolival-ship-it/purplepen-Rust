@@ -417,7 +417,11 @@ mod cups {
         Ok(printers)
     }
 
-    /// Sends the whole PDF file with `lp -d <printer> -t <title> <file>`; for a file, copies it.
+    /// Sends the PDF file with `lp`; for a file, copies it. Each run of consecutive pages of the same size is a job of
+    /// its own (`lp -P <first>-<last>`) that asks for paper of that size (`-o media=Custom.<width>x<height>`, in points,
+    /// portrait): without it CUPS prints on the default paper of the printer and shrinks a page that does not fit (a
+    /// Letter page on A4 came out at 97 %, changing the scale of the map). Landscape pages are turned by CUPS, not
+    /// shrunk. When the sizes cannot be read, the whole file is sent without a size, as before.
     pub(super) fn print_pdf_file(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> PrintResult<()> {
         progress.show(false);
         if progress.update("Printing", 0.0) {
@@ -427,11 +431,34 @@ mod cups {
             std::fs::copy(job.pdf_path, output).map_err(|e| PrintingError::Failed(e.to_string()))?;
             return Ok(());
         }
+        let sizes = crate::raster::page_sizes_of_file(job.pdf_path).unwrap_or_default();
+        let jobs = lp_jobs(&sizes);
+        if jobs.is_empty() {
+            return run_lp(job, job.title, &[]);
+        }
+        for (n, options) in jobs.iter().enumerate() {
+            if n > 0 && progress.update("Printing", fraction(n, jobs.len())) {
+                return Err(PrintingError::Cancelled);
+            }
+            // Several jobs: each named with its part, so that the queue of the printer tells them apart.
+            let title = if jobs.len() > 1 {
+                format!("{} ({}/{})", job.title, n + 1, jobs.len())
+            } else {
+                job.title.to_string()
+            };
+            run_lp(job, &title, options)?;
+        }
+        Ok(())
+    }
+
+    /// `lp -d <printer> -t <title> <options> <file>`.
+    fn run_lp(job: &PrintJob<'_>, title: &str, options: &[String]) -> PrintResult<()> {
         let result = Command::new("lp")
             .arg("-d")
             .arg(job.printer)
             .arg("-t")
-            .arg(job.title)
+            .arg(title)
+            .args(options)
             .arg(job.pdf_path)
             .stdin(Stdio::null())
             .output()
@@ -442,6 +469,33 @@ mod cups {
             Err(PrintingError::Failed(String::from_utf8_lossy(&result.stderr).trim().to_string()))
         }
     }
+}
+
+/// The options of `lp` for the pages of a PDF file of the given sizes (points): one job for each run of consecutive
+/// pages of the same size (rounded to the point), `-P <first>-<last> -o media=Custom.<width>x<height>`, the paper
+/// portrait (the narrow side first). Empty for no pages.
+pub fn lp_jobs(sizes: &[pp_graphics::geometry::SizeF]) -> Vec<Vec<String>> {
+    let paper = |s: &pp_graphics::geometry::SizeF| {
+        let (w, h) = (s.width.round() as i64, s.height.round() as i64);
+        (w.min(h), w.max(h))
+    };
+    let mut jobs = Vec::new();
+    let mut first = 0;
+    while first < sizes.len() {
+        let size = paper(&sizes[first]);
+        let mut last = first;
+        while last + 1 < sizes.len() && paper(&sizes[last + 1]) == size {
+            last += 1;
+        }
+        jobs.push(vec![
+            "-P".to_string(),
+            format!("{}-{}", first + 1, last + 1),
+            "-o".to_string(),
+            format!("media=Custom.{}x{}", size.0, size.1),
+        ]);
+        first = last + 1;
+    }
+    jobs
 }
 
 /// The resolution at which the pages are rendered for a printer of `printer_dpi` (`WindowsPrinter.RasterDpi`).
@@ -841,6 +895,22 @@ impl PrintingTarget for SystemPrintTarget {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lp_asks_for_the_paper_of_each_run_of_pages() {
+        let size = |w, h| pp_graphics::geometry::SizeF::new(w, h);
+        assert!(lp_jobs(&[]).is_empty());
+        let jobs = lp_jobs(&[size(595.28, 841.89), size(841.89, 595.28), size(612.0, 792.0), size(595.0, 842.0)]);
+        let text: Vec<String> = jobs.iter().map(|j| j.join(" ")).collect();
+        assert_eq!(
+            text,
+            [
+                "-P 1-2 -o media=Custom.595x842", // A4 portrait and landscape: the same paper, turned by CUPS
+                "-P 3-3 -o media=Custom.612x792",
+                "-P 4-4 -o media=Custom.595x842",
+            ]
+        );
+    }
 
     #[test]
     fn the_answer_of_a_page_gives_its_height_and_the_rows_of_each_band() {
