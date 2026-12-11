@@ -163,7 +163,10 @@ pub fn faixa_partes(
     let mut acao = None;
     let resposta = egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
         ui.add_enabled_ui(livre, |ui| {
-            ui.horizontal(|ui| {
+            // In a narrow window the controls go on to a second line instead of being cut off; a button keeps its
+            // text on one line.
+            ui.horizontal_wrapped(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 if com_percurso {
                     for f in &FERRAMENTAS_ROTA {
                         let comando = f.comando;
