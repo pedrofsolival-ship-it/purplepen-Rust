@@ -12,7 +12,6 @@ use crate::paineis::{self, AcaoPainel, VisorDescricao};
 use egui::{Align, Color32, Layout, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 use pp_app_core::course_part_banner::CoursePartBannerViewModel;
 use pp_app_core::description_viewer::{DescriptionData, SelectedLines};
-use pp_app_core::distance_climb::DistanceClimbViewModel;
 use pp_app_core::lock_controller;
 use pp_app_core::main_window::MainWindowViewModel;
 use pp_core::controller::Pane;
@@ -54,7 +53,6 @@ pub struct JanelaPrincipal {
     /// when the worker was busy in the frame of the click).
     popup_pendente: Option<PopupPendente>,
     faixa: CoursePartBannerViewModel,
-    distancia: DistanceClimbViewModel,
     icones: Icones,
     servicos_mapa: MapServices,
     /// The screen rectangles of the parts named by the tests: "separador:N", "mapa".
@@ -94,7 +92,6 @@ impl JanelaPrincipal {
     pub fn new(vm: MainWindowViewModel, repintar: Repintar, servicos_mapa: MapServices) -> JanelaPrincipal {
         let inst = Instantaneo::de(&vm);
         let faixa = vm.course_part_banner.clone();
-        let distancia = vm.distance_climb.clone();
         JanelaPrincipal {
             nucleo: Nucleo::new(vm, repintar),
             inst,
@@ -104,7 +101,6 @@ impl JanelaPrincipal {
             copia_descricao: (None, None),
             popup_pendente: None,
             faixa,
-            distancia,
             icones: Icones::default(),
             servicos_mapa,
             rects: HashMap::new(),
@@ -157,7 +153,6 @@ impl JanelaPrincipal {
                 }
                 self.copia_descricao.1 = vm.description_viewer.selection;
                 self.faixa.clone_from(&vm.course_part_banner);
-                self.distancia.clone_from(&vm.distance_climb);
             }
             // While the worker runs a short task (the idle update after an input), the window keeps its snapshot and
             // stays usable: what is asked is queued after the task. Only a modal dialog disables it.
@@ -233,8 +228,8 @@ impl JanelaPrincipal {
                         .frame(egui::Frame::new().fill(cor("SubtleBarBackground")).inner_margin(2.0))
                         .show(ui, |ui| {
                             ui.add_enabled_ui(inst.livre, |ui| {
-                                // The three `ButtonRadioButton`s of class `Small`: one line, truncated as in C#.
-                                ui.columns(3, |c| {
+                                // The two `ButtonRadioButton`s of class `Small`: one line, truncated as in C#.
+                                ui.columns(2, |c| {
                                     let opcoes = [
                                         (
                                             inst.mostrar_descricoes,
@@ -245,11 +240,6 @@ impl JanelaPrincipal {
                                             inst.mostrar_topologia,
                                             crate::t("MainFrame_radioButtonTopology_Text", "Ordering"),
                                             inst.ativar_topologia,
-                                        ),
-                                        (
-                                            inst.mostrar_distancia,
-                                            crate::t("MainFrame_radioButtonDistanceClimb_Text", "Distance/Climb"),
-                                            true,
                                         ),
                                     ];
                                     for (k, (escolhida, texto, ativa)) in opcoes.into_iter().enumerate() {
@@ -268,12 +258,6 @@ impl JanelaPrincipal {
                         self.rects.insert("painel-esquerdo".to_string(), ui.max_rect());
                         if inst.mostrar_topologia {
                             self.topologia.show_with(ui, guarda.as_deref_mut(), Some(adiar));
-                        } else if inst.mostrar_distancia {
-                            egui::Frame::new().inner_margin(4.0).show(ui, |ui| {
-                                if let Some(a) = paineis::painel_distancia(ui, &self.distancia, inst.livre) {
-                                    paineis_acoes.push(a);
-                                }
-                            });
                         } else {
                             let (data, sel) = (&self.copia_descricao.0, self.copia_descricao.1);
                             if let Some(a) =
@@ -370,8 +354,7 @@ impl JanelaPrincipal {
             self.nucleo.enviar(Box::new(move |vm| {
                 let _ = match v {
                     0 => vm.set_show_descriptions(true),
-                    1 => vm.set_show_topology(true),
-                    _ => vm.set_show_distance_climb(true),
+                    _ => vm.set_show_topology(true),
                 };
             }));
         }
@@ -399,16 +382,6 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
             let mut c = lock_controller(&shared);
             vm.course_part_banner.properties_button_clicked(&mut c, dialogos.as_ref())
         }
-        AcaoPainel::Perna(p) => vm.distance_climb.set_selected_leg(&mut lock_controller(&shared), p),
-        AcaoPainel::AplicarSubida => vm.distance_climb.apply_climb_to_course(&mut lock_controller(&shared)),
-        AcaoPainel::DesenharRota => vm.distance_climb.draw_route(&mut lock_controller(&shared)),
-        AcaoPainel::GravarRota => {
-            vm.distance_climb.save_route(&mut lock_controller(&shared));
-            Ok(())
-        }
-        AcaoPainel::ApagarRota(k) => vm.distance_climb.delete_route(&mut lock_controller(&shared), k),
-        AcaoPainel::MudarSubidaRota(k, v) => vm.distance_climb.set_route_climb(&mut lock_controller(&shared), k, v),
-        AcaoPainel::UsarSubidaCalculada(k) => vm.distance_climb.reset_climb(&mut lock_controller(&shared), k),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

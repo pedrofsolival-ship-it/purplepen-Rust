@@ -195,12 +195,10 @@ pub struct Instantaneo {
     pub zoom_deslizador: f32,
     /// `StatusBarLocationDisplay`.
     pub localizacao: String,
-    /// `ShowDescriptions`, `ShowTopology`, `ShowDistanceClimb`, `EnableTopology`.
+    /// `ShowDescriptions`, `ShowTopology`, `EnableTopology`.
     pub mostrar_descricoes: bool,
     /// See `mostrar_descricoes`.
     pub mostrar_topologia: bool,
-    /// See `mostrar_descricoes`.
-    pub mostrar_distancia: bool,
     /// See `mostrar_descricoes`.
     pub ativar_topologia: bool,
     /// `SelectedObjectDescription`.
@@ -238,7 +236,6 @@ impl Instantaneo {
             localizacao: vm.status_bar_location_display(),
             mostrar_descricoes: vm.show_descriptions(),
             mostrar_topologia: vm.show_topology,
-            mostrar_distancia: vm.show_distance_climb,
             ativar_topologia: vm.enable_topology,
             selecao: vm.selected_object_description.clone(),
             com_evento: vm.controller().is_some(),

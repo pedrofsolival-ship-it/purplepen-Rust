@@ -36,6 +36,9 @@ pub struct Course {
     pub climb: f32,
     /// Course length, or `None` for automatic measurement (`overrideCourseLength`).
     pub override_course_length: Option<f32>,
+    /// True if the measured length of the course follows the best route choice of each leg that has route choice
+    /// lines, instead of the straight leg line (`route-choice-length` in the file).
+    pub route_choice_length: bool,
     /// Competitor load, or negative for no load set (`load`).
     pub load: i32,
     /// Ordinal number of the first control, usually 1 for a normal course (`firstControlOrdinal`).
@@ -72,6 +75,7 @@ impl Default for Course {
             print_scale: 0.0,
             climb: 0.0,
             override_course_length: None,
+            route_choice_length: false,
             load: 0,
             first_control_ordinal: 0,
             score_column: 0,
@@ -241,6 +245,7 @@ impl PartialEq for Course {
             || other.sort_order != self.sort_order
             || other.climb != self.climb
             || other.override_course_length != self.override_course_length
+            || other.route_choice_length != self.route_choice_length
             || other.load != self.load
             || other.print_scale != self.print_scale
             || other.desc_kind != self.desc_kind
@@ -352,6 +357,7 @@ impl StorableObject for Course {
 
                     let len = xmlinput.get_attribute_float_or("course-length", -1.0)?;
                     self.override_course_length = if len > 0.0 { Some(len) } else { None };
+                    self.route_choice_length = xmlinput.get_attribute_bool_or("route-choice-length", false)?;
 
                     xmlinput.skip()?;
                 }
@@ -473,6 +479,9 @@ impl StorableObject for Course {
         }
         if let Some(length) = self.override_course_length {
             xmloutput.write_attribute_string("course-length", &xml_convert::to_string_f32(length))?;
+        }
+        if self.route_choice_length {
+            xmloutput.write_attribute_string("route-choice-length", &xml_convert::to_string_bool(true))?;
         }
         xmloutput.write_attribute_string("hide-from-reports", &xml_convert::to_string_bool(self.hide_from_reports))?;
 

@@ -36,7 +36,26 @@ A Rust port of Purple Pen, the orienteering course-setting program written in C#
 | `instalador/` | Guião do Inno Setup para Windows |
 | `pacotes/` | Guiões para Linux e macOS (não testados) |
 
-O modelo de terreno (cálculo do desnível a partir das curvas de nível, crates `pp-terrain` e `pp-terrain-cli`) foi retirado deste programa e está no repositório [TerrainModel-fork-rust](https://github.com/pedrofsolival-ship-it/TerrainModel-fork-rust). O painel Distância e desnível continua a medir as distâncias e a somar o desnível introduzido à mão nas opções de rota.
+O modelo de terreno (cálculo do desnível a partir das curvas de nível, crates `pp-terrain` e `pp-terrain-cli`) foi retirado deste programa e está no repositório [TerrainModel-fork-rust](https://github.com/pedrofsolival-ship-it/TerrainModel-fork-rust). O antigo painel Distância e desnível foi substituído pela **escolha de rota** (inspirada na função *route choice* do Condes), descrita abaixo.
+
+## Escolha de rota
+
+As linhas de escolha de rota servem para comparar os caminhos possíveis de uma pernada. Ficam no menu **Item > Escolha de rota** e na barra de ferramentas:
+
+| Comando | Atalho | Função |
+|---|---|---|
+| Desenhar escolha de rota | Ctrl+R | Desenha uma rota na pernada selecionada: cada clique acrescenta um ponto; duplo clique na roda do rato (ou no último ponto) grava; Esc cancela |
+| Selecionar linha de rota | Ctrl+Shift+R | Clicar numa linha seleciona-a; arrastar um ponto move-o; arrastar outro ponto da linha acrescenta um vértice; clique com o botão direito num ponto apaga-o; Delete apaga a rota |
+| Marcar como melhor rota | | Marca (ou desmarca) a rota selecionada como a melhor da pernada |
+| Apagar escolha de rota | | Apaga a rota selecionada |
+| Mostrar escolhas de rota | | Mostra ou oculta as rotas do percurso ativo (só no ecrã; nunca são impressas nem exportadas) |
+| Comprimento do percurso pela escolha de rota | | Opção do percurso ativo: mede o percurso pela melhor rota de cada pernada que as tenha |
+
+Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
+
+Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melhor rota e o da linha da pernada. Quando o percurso tem rotas, o painel de seleção do percurso mostra também o comprimento medido da outra forma (pelas linhas das pernadas ou pela escolha de rota).
+
+No ficheiro `.ppen`, cada rota é um elemento `route` dentro de `routes` no elemento `leg`, com o atributo `preferred="true"` na rota marcada como a melhor; a opção do percurso é o atributo `route-choice-length="true"` do elemento `options`. Os atributos `climb` e `climb-manual` de ficheiros antigos são ignorados ao ler e deixam de ser gravados.
 
 ## Compilar
 

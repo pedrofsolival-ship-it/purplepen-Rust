@@ -26,31 +26,28 @@ pub enum FlaggingKind {
     IssuePointMiddle,
 }
 
-/// An alternative route option for a leg, drawn by the course setter to measure the leg along the best route
-/// choice (`LegRoute`). The route always runs from the center of the start control of the leg to the center of
-/// its end control; only the intermediate vertices are stored, so the ends follow the controls when they move.
-#[derive(Debug, Clone, PartialEq)]
+/// An alternative route option for a leg (a route choice line), drawn by the course setter to compare the possible
+/// route choices of the leg (`LegRoute`). The route always runs from the center of the start control of the leg to the
+/// center of its end control; only the intermediate vertices are stored, so the ends follow the controls when they
+/// move.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LegRoute {
     /// Intermediate vertices of the route; may be empty (`points`).
     pub points: Vec<PointF>,
-    /// Climb along the route, in meters, as entered by hand; 0 if not entered (`climb`).
-    pub climb: f32,
-    /// True if `climb` was entered by hand and is to be used; false if the climb is to be computed from the
-    /// terrain model of the map, when there is one (`climbManual`).
-    pub climb_manual: bool,
+    /// True if the course setter marked this route as the best route of the leg; at most one route of a leg is
+    /// marked. Without a mark, the best route is the shortest one.
+    pub preferred: bool,
 }
 
 impl LegRoute {
-    /// Creates a route with the given intermediate vertices and climb. A climb other than zero counts as
-    /// entered by hand, as in files written before the climb could be computed (`new LegRoute(points, climb)`).
-    pub fn new(points: Vec<PointF>, climb: f32) -> LegRoute {
-        LegRoute::with_manual(points, climb, climb != 0.0)
+    /// Creates a route with the given intermediate vertices, not marked as the best route.
+    pub fn new(points: Vec<PointF>) -> LegRoute {
+        LegRoute { points, preferred: false }
     }
 
-    /// Creates a route with the given intermediate vertices, climb and manual flag
-    /// (`new LegRoute(points, climb, climbManual)`).
-    pub fn with_manual(points: Vec<PointF>, climb: f32, climb_manual: bool) -> LegRoute {
-        LegRoute { points, climb, climb_manual }
+    /// Creates a route with the given intermediate vertices and best-route mark.
+    pub fn with_preferred(points: Vec<PointF>, preferred: bool) -> LegRoute {
+        LegRoute { points, preferred }
     }
 }
 
@@ -209,11 +206,10 @@ impl StorableObject for Leg {
                     let mut route_list = Vec::new();
                     let mut first_route = true;
                     while xmlinput.find_sub_element(first_route, &["route"])? {
-                        let climb = xmlinput.get_attribute_float_or("climb", 0.0)?;
-                        // Older files have no attribute: a climb was always entered by hand.
-                        let climb_manual = xmlinput.get_attribute_bool_or("climb-manual", climb != 0.0)?;
+                        // Older files may have "climb" and "climb-manual" attributes: they are ignored.
+                        let preferred = xmlinput.get_attribute_bool_or("preferred", false)?;
                         let points = Leg::read_locations(xmlinput)?;
-                        route_list.push(LegRoute::with_manual(points, climb, climb_manual));
+                        route_list.push(LegRoute::with_preferred(points, preferred));
                         first_route = false;
                     }
                     self.routes = if route_list.is_empty() { None } else { Some(route_list) };
@@ -274,9 +270,8 @@ impl StorableObject for Leg {
             xmloutput.write_start_element("routes")?;
             for route in routes {
                 xmloutput.write_start_element("route")?;
-                xmloutput.write_attribute_string("climb", &xml_convert::to_string_f32(route.climb))?;
-                if route.climb_manual {
-                    xmloutput.write_attribute_string("climb-manual", &xml_convert::to_string_bool(true))?;
+                if route.preferred {
+                    xmloutput.write_attribute_string("preferred", &xml_convert::to_string_bool(true))?;
                 }
                 for &location in &route.points {
                     Leg::write_location(xmloutput, location)?;
@@ -347,9 +342,9 @@ mod tests {
         leg.flag_start_stop = PointF::new(-1.0, 3.0);
         leg.bends = Some(vec![PointF::new(-1.0, 3.0), PointF::new(0.5, 0.25)]);
         leg.routes = Some(vec![
-            LegRoute::new(vec![PointF::new(3.0, 4.0), PointF::new(5.5, 6.5)], 12.0),
-            LegRoute::with_manual(Vec::new(), 0.0, false),
-            LegRoute::with_manual(vec![PointF::new(1.0, 1.0)], 0.0, false),
+            LegRoute::new(vec![PointF::new(3.0, 4.0), PointF::new(5.5, 6.5)]),
+            LegRoute::new(Vec::new()),
+            LegRoute::with_preferred(vec![PointF::new(1.0, 1.0)], true),
         ]);
         legs.push(leg);
 
@@ -360,17 +355,37 @@ mod tests {
         }
     }
 
-    /// Vacuous legs, the flag position rule of `Equals` and the manual climb default.
+    /// The climb attributes of older files are ignored, and only a marked route writes `preferred`.
+    #[test]
+    fn old_climb_attributes_are_ignored() {
+        let text = "<?xml version=\"1.0\"?><leg start-control=\"1\" end-control=\"2\"><routes>\
+                    <route climb=\"12\" climb-manual=\"true\"><location x=\"1\" y=\"2\" /></route>\
+                    <route climb=\"0\" preferred=\"true\" /></routes></leg>";
+        let mut input = XmlInput::from_text(text, "test.xml").unwrap();
+        input.move_to_content().unwrap();
+        assert_eq!(input.name(), "leg");
+        let mut read = Leg::default();
+        read.read_attributes_and_content(&mut input).unwrap();
+        let routes = read.routes.clone().unwrap();
+        assert_eq!(
+            routes,
+            vec![LegRoute::new(vec![PointF::new(1.0, 2.0)]), LegRoute::with_preferred(Vec::new(), true)]
+        );
+        let (xml, _) = round_trip(&read);
+        assert!(!xml.contains("climb"), "{xml}");
+        assert_eq!(xml.matches("preferred").count(), 1, "{xml}");
+    }
+
+    /// Vacuous legs and the flag position rule of `Equals`.
     #[test]
     fn vacuous_and_equality() {
         let mut leg = Leg::new(Id::new(1), Id::new(2));
         assert!(leg.is_vacuous());
         leg.routes = Some(Vec::new());
         assert!(leg.is_vacuous());
-        leg.routes = Some(vec![LegRoute::new(Vec::new(), 3.0)]);
+        leg.routes = Some(vec![LegRoute::new(Vec::new())]);
         assert!(!leg.is_vacuous());
-        assert!(leg.routes.as_ref().unwrap()[0].climb_manual);
-        assert!(!LegRoute::new(Vec::new(), 0.0).climb_manual);
+        assert!(!leg.routes.as_ref().unwrap()[0].preferred);
 
         let mut a = Leg::new(Id::new(1), Id::new(2));
         a.flag_start_stop = PointF::new(1.0, 1.0);

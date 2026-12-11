@@ -116,6 +116,23 @@ pub fn ADDING_LEG_ROUTE() -> &'static str {
         "Click to add a point to the route; double-click the mouse wheel to save it. Esc cancels.",
     )
 }
+/// `SelectingRouteChoice`.
+pub fn SELECTING_ROUTE_CHOICE() -> &'static str {
+    crate::textos::com_recuo(
+        "StatusBarText",
+        "SelectingRouteChoice",
+        "Click a route choice line to select it. Drag a point to move it or to add one; right-click a point to delete it; Delete removes the route. Esc ends.",
+    )
+}
+/// `SelectedRouteChoice`: {0} route number, {1} number of routes, {2} length, {3} best route length, {4} leg line
+/// length.
+pub fn SELECTED_ROUTE_CHOICE() -> &'static str {
+    crate::textos::com_recuo(
+        "StatusBarText",
+        "SelectedRouteChoice",
+        "Route {0} of {1}: {2}  |  best route: {3}  |  leg line: {4}",
+    )
+}
 /// `AddingBend`.
 pub fn ADDING_BEND() -> &'static str {
     crate::textos::com_recuo("StatusBarText", "AddingBend", "Click left mouse button at the location of the bend")

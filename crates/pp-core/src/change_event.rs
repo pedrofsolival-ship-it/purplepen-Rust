@@ -574,6 +574,18 @@ pub fn change_course_climb(event_db: &mut EventDB, course_id: Id<Course>, new_cl
     Ok(())
 }
 
+/// Changes whether the measured length of a course follows the best route choice of each leg.
+pub fn change_course_route_choice_length(
+    event_db: &mut EventDB,
+    course_id: Id<Course>,
+    value: bool,
+) -> ChangeResult<()> {
+    let mut course = course_clone(event_db, course_id)?;
+    course.route_choice_length = value;
+    event_db.replace_course(course_id, &course)?;
+    Ok(())
+}
+
 /// Changes the course override length (`ChangeCourseOverrideLength`).
 pub fn change_course_override_length(
     event_db: &mut EventDB,
@@ -2163,10 +2175,9 @@ pub fn add_leg_route(
     control_id1: Id<ControlPoint>,
     control_id2: Id<ControlPoint>,
     intermediate_points: &[PointF],
-    climb: f32,
 ) -> ChangeResult<()> {
     let mut routes = query_event::get_leg_routes(event_db, control_id1, control_id2)?;
-    routes.push(LegRoute::new(intermediate_points.to_vec(), climb));
+    routes.push(LegRoute::new(intermediate_points.to_vec()));
     change_leg_routes(event_db, control_id1, control_id2, Some(&routes))
 }
 
@@ -2187,27 +2198,49 @@ pub fn remove_leg_route(
     }
 }
 
-/// Changes the climb of a route of a leg (`ChangeLegRouteClimb`; the C# default of `climb_manual` is true). A
-/// climb that is not manual is stored as zero. An index out of range, or no change, does nothing.
-#[allow(clippy::float_cmp)]
-pub fn change_leg_route_climb(
+/// Replaces the intermediate vertices of a route of a leg: this moves, inserts or removes vertices. An index out of
+/// range, or no change, does nothing.
+pub fn change_leg_route_points(
     event_db: &mut EventDB,
     control_id1: Id<ControlPoint>,
     control_id2: Id<ControlPoint>,
-    route_index: i32,
-    climb: f32,
-    climb_manual: bool,
+    route_index: usize,
+    new_points: &[PointF],
 ) -> ChangeResult<()> {
     let mut routes = query_event::get_leg_routes(event_db, control_id1, control_id2)?;
-    let climb = if climb_manual { climb } else { 0.0 };
-    let Some(route) = usize::try_from(route_index).ok().and_then(|i| routes.get_mut(i)) else {
+    let Some(route) = routes.get_mut(route_index) else {
         return Ok(());
     };
-    if route.climb == climb && route.climb_manual == climb_manual {
+    if route.points == new_points {
         return Ok(());
     }
-    route.climb = climb;
-    route.climb_manual = climb_manual;
+    route.points = new_points.to_vec();
+    change_leg_routes(event_db, control_id1, control_id2, Some(&routes))
+}
+
+/// Marks a route of a leg as its best route, and unmarks the others; `None` unmarks every route, so that the best
+/// route is again the shortest one. An index out of range, or no change, does nothing.
+pub fn set_preferred_leg_route(
+    event_db: &mut EventDB,
+    control_id1: Id<ControlPoint>,
+    control_id2: Id<ControlPoint>,
+    route_index: Option<usize>,
+) -> ChangeResult<()> {
+    let mut routes = query_event::get_leg_routes(event_db, control_id1, control_id2)?;
+    if route_index.is_some_and(|i| i >= routes.len()) {
+        return Ok(());
+    }
+    let mut changed = false;
+    for (i, route) in routes.iter_mut().enumerate() {
+        let preferred = route_index == Some(i);
+        if route.preferred != preferred {
+            route.preferred = preferred;
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(());
+    }
     change_leg_routes(event_db, control_id1, control_id2, Some(&routes))
 }
 

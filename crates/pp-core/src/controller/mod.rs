@@ -66,6 +66,7 @@
 pub mod commands;
 pub mod exports;
 pub mod modes;
+pub mod route_choices;
 
 pub use modes::DefaultMode;
 
@@ -634,6 +635,11 @@ pub trait CommandMode: Send {
 
     /// Saves the route option being drawn (`AddLegRouteMode.Finish`).
     fn finish_leg_route(&mut self, controller: &mut Controller) {}
+
+    /// This is the mode that selects and edits route choice lines.
+    fn is_select_route_choice_mode(&self) -> bool {
+        false
+    }
 }
 
 /// The tooltip text and title of text parts (`BaseMode.ConvertTextPartsToToolTip`): titles go to the title,
@@ -804,6 +810,10 @@ pub struct Controller {
     change_num: Arc<AtomicI64>,
     /// Prevents recursive checks of the map file (`inChangeMapFileCheck`).
     in_change_map_file_check: bool,
+    /// The route choice lines are shown over the course.
+    show_route_choices: bool,
+    /// The selected route choice line (start control, end control, route index).
+    selected_route: Option<route_choices::RouteRef>,
 }
 
 impl Controller {
@@ -829,6 +839,8 @@ impl Controller {
             check_for_unrenderable_objects: true,
             change_num,
             in_change_map_file_check: false,
+            show_route_choices: false,
+            selected_route: None,
         };
         // Reset state.
         controller.reset_state();
@@ -847,6 +859,7 @@ impl Controller {
         self.temporary_control_view = false;
         self.temporary_control_view_kind = ControlPointKind::None;
         self.scroll_highlight_into_view = false;
+        self.selected_route = None;
     }
 
     /// The services.
@@ -1292,6 +1305,11 @@ impl Controller {
     /// A route option is being drawn on a leg (`IsDrawingLegRoute`).
     pub fn is_drawing_leg_route(&self) -> bool {
         self.modes.current.as_ref().is_some_and(|m| m.is_add_leg_route_mode())
+    }
+
+    /// Route choice lines are being selected and edited.
+    pub fn is_selecting_route_choice(&self) -> bool {
+        self.modes.current.as_ref().is_some_and(|m| m.is_select_route_choice_mode())
     }
 
     /// Saves the route option being drawn, if one is being drawn (`FinishLegRoute`).

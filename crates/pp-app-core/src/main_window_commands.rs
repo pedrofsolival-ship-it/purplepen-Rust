@@ -3,7 +3,7 @@
 //!
 //! Each `[RelayCommand]` of C# is a method of [`MainWindowViewModel`]; each `CanExecute` condition is a field of
 //! [`MenuState`], computed at idle time by [`MainWindowViewModel::update_menus_toolbar_buttons`] as
-//! `UpdateMenusToolbarButtons` does. [`COMMANDS`] lists the 118 commands of the main window with their method,
+//! `UpdateMenusToolbarButtons` does. [`COMMANDS`] lists the 124 commands of the main window with their method,
 //! condition and visibility (the contract of `rust/fase5-inventario.md`), and
 //! [`MainWindowViewModel::execute_command`] runs one by its name, as the bindings of the views do.
 //!
@@ -79,6 +79,20 @@ pub struct MenuState {
     pub can_add_bend: bool,
     /// `CanRemoveBend`.
     pub can_remove_bend: bool,
+    /// A route choice line can be drawn on the selected leg.
+    pub can_add_route_choice: bool,
+    /// A route choice line is selected (it can be deleted or marked as the best route).
+    pub can_change_selected_route: bool,
+    /// The route choice lines are shown over the course.
+    pub show_route_choices_checked: bool,
+    /// The route choice lines are being selected and edited.
+    pub select_route_choice_checked: bool,
+    /// The selected route choice line is marked as the best route of its leg.
+    pub best_route_choice_checked: bool,
+    /// The active course can be measured along the route choices.
+    pub can_change_route_choice_length: bool,
+    /// The active course is measured along the best route choices.
+    pub route_choice_length_checked: bool,
     /// `CanAddGap`.
     pub can_add_gap: bool,
     /// `CanRemoveGap`.
@@ -195,6 +209,13 @@ impl MenuState {
             can_duplicate_course: false,
             can_add_bend: false,
             can_remove_bend: false,
+            can_add_route_choice: false,
+            can_change_selected_route: false,
+            show_route_choices_checked: false,
+            select_route_choice_checked: false,
+            best_route_choice_checked: false,
+            can_change_route_choice_length: false,
+            route_choice_length_checked: false,
             can_add_gap: false,
             can_remove_gap: false,
             can_rotate: false,
@@ -337,7 +358,8 @@ macro_rules! cmd {
     };
 }
 
-/// The 118 commands of the main window, in the order of the inventory (with `CheckForUpdatesCommand`, new in Rust).
+/// The 124 commands of the main window, in the order of the inventory (with `CheckForUpdatesCommand` and the six route
+/// choice commands, new in Rust).
 pub const COMMANDS: &[CommandInfo] = &[
     cmd!("AddBendCommand", "add_bend", can "CanAddBend" => |vm| vm.menu.can_add_bend),
     cmd!("AddBoundaryCommand", "add_boundary"),
@@ -411,6 +433,12 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("PunchPatternsCommand", "punch_patterns"),
     cmd!("RedoCommand", "redo", can "CanRedo" => |vm| vm.menu.can_redo),
     cmd!("RemoveBendCommand", "remove_bend", can "CanRemoveBend" => |vm| vm.menu.can_remove_bend),
+    cmd!("AddRouteChoiceCommand", "add_route_choice", can "CanAddRouteChoice" => |vm| vm.menu.can_add_route_choice),
+    cmd!("SelectRouteChoiceCommand", "select_route_choice"),
+    cmd!("DeleteRouteChoiceCommand", "delete_route_choice", can "CanChangeSelectedRoute" => |vm| vm.menu.can_change_selected_route),
+    cmd!("SetBestRouteChoiceCommand", "set_best_route_choice", can "CanChangeSelectedRoute" => |vm| vm.menu.can_change_selected_route),
+    cmd!("ToggleShowRouteChoicesCommand", "toggle_show_route_choices"),
+    cmd!("ToggleRouteChoiceLengthCommand", "toggle_route_choice_length", can "CanChangeRouteChoiceLength" => |vm| vm.menu.can_change_route_choice_length),
     cmd!("RemoveGapCommand", "remove_gap", can "CanRemoveGap" => |vm| vm.menu.can_remove_gap),
     cmd!("RemoveUnusedControlsCommand", "remove_unused_controls"),
     cmd!("RotateCommand", "rotate", can "CanRotate" => |vm| vm.menu.can_rotate),
@@ -609,6 +637,12 @@ impl MainWindowViewModel {
             "punch_patterns" => self.punch_patterns()?,
             "redo" => self.redo()?,
             "remove_bend" => self.remove_bend()?,
+            "add_route_choice" => self.add_route_choice()?,
+            "select_route_choice" => self.select_route_choice()?,
+            "delete_route_choice" => self.delete_route_choice()?,
+            "set_best_route_choice" => self.set_best_route_choice()?,
+            "toggle_show_route_choices" => self.toggle_show_route_choices()?,
+            "toggle_route_choice_length" => self.toggle_route_choice_length()?,
             "remove_gap" => self.remove_gap()?,
             "remove_unused_controls" => self.remove_unused_controls()?,
             "rotate" => self.rotate()?,
@@ -684,6 +718,13 @@ impl MainWindowViewModel {
         m.can_duplicate_course = c.can_duplicate_current_course()?;
         m.can_add_bend = status_enabled(c.can_add_bend())?;
         m.can_remove_bend = status_enabled(c.can_remove_bend())?;
+        m.can_add_route_choice = status_enabled(c.can_add_leg_route())?;
+        m.can_change_selected_route = status_enabled(Ok(c.can_change_selected_route()))?;
+        m.show_route_choices_checked = c.show_route_choices();
+        m.select_route_choice_checked = c.is_selecting_route_choice();
+        m.best_route_choice_checked = c.selected_route_is_marked_best();
+        m.can_change_route_choice_length = status_enabled(c.can_change_route_choice_length())?;
+        m.route_choice_length_checked = c.route_choice_length()?;
         m.can_add_gap = status_enabled(c.can_add_gap())?;
         m.can_remove_gap = status_enabled(c.can_remove_gap())?;
         m.can_rotate = status_enabled(c.can_rotate())?;
@@ -1506,6 +1547,52 @@ impl MainWindowViewModel {
     /// `RemoveBend`.
     pub fn remove_bend(&mut self) -> ControllerResult<()> {
         self.ctl(|c| c.begin_remove_bend())?;
+        Ok(())
+    }
+
+    /// Draws a route choice line on the selected leg.
+    pub fn add_route_choice(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.begin_add_leg_route())?;
+        Ok(())
+    }
+
+    /// Starts (or ends) selecting and editing route choice lines.
+    pub fn select_route_choice(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.begin_select_route_choice())?;
+        Ok(())
+    }
+
+    /// Deletes the selected route choice line.
+    pub fn delete_route_choice(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.delete_selected_route())?;
+        Ok(())
+    }
+
+    /// Marks the selected route choice line as the best route of its leg, or removes the mark.
+    pub fn set_best_route_choice(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.toggle_selected_route_best())?;
+        Ok(())
+    }
+
+    /// Shows or hides the route choice lines over the course.
+    pub fn toggle_show_route_choices(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| {
+            let value = !c.show_route_choices();
+            if !value && c.is_selecting_route_choice() {
+                c.default_command_mode();
+            }
+            c.set_show_route_choices(value);
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    /// Measures the active course along the best route choices, or along the leg lines.
+    pub fn toggle_route_choice_length(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| {
+            let value = !c.route_choice_length()?;
+            c.set_route_choice_length(value)
+        })?;
         Ok(())
     }
 

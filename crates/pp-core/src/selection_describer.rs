@@ -349,9 +349,20 @@ fn describe_course(event_db: &EventDB, active_course_view: &CourseView<'_>) -> D
     if kind == CourseViewKind::Normal || kind == CourseViewKind::AllVariations {
         // Course length.
         list.push(TextPart::new(TextFormat::Header, sdt::LENGTH()));
+        // With route choice lines, the length measured the other way is shown too.
+        let alt_header = if active_course_view.measured_along_route_choices() {
+            sdt::STRAIGHT_LENGTH()
+        } else {
+            sdt::ROUTE_CHOICE_LENGTH()
+        };
         if !course_designator.all_parts() {
             let length = active_course_view.part_length();
             list.push(TextPart::new(TextFormat::SameLine, util::get_length_in_km(length, length, 2, true)?));
+            if active_course_view.has_route_choices() {
+                let alt = active_course_view.alt_part_length();
+                list.push(TextPart::new(TextFormat::Header, alt_header));
+                list.push(TextPart::new(TextFormat::SameLine, util::get_length_in_km(alt, alt, 2, true)?));
+            }
         } else {
             list.push(TextPart::new(
                 TextFormat::SameLine,
@@ -372,6 +383,18 @@ fn describe_course(event_db: &EventDB, active_course_view: &CourseView<'_>) -> D
                     util::get_length_in_km(
                         active_course_view.min_measured_length(),
                         active_course_view.max_measured_length(),
+                        2,
+                        true,
+                    )?,
+                ));
+            }
+            if active_course_view.has_route_choices() {
+                list.push(TextPart::new(TextFormat::Header, alt_header));
+                list.push(TextPart::new(
+                    TextFormat::SameLine,
+                    util::get_length_in_km(
+                        active_course_view.min_alt_measured_length(),
+                        active_course_view.max_alt_measured_length(),
                         2,
                         true,
                     )?,

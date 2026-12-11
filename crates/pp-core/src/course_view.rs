@@ -21,6 +21,7 @@ use crate::geometry::RectangleF;
 use crate::misc_text;
 use crate::object_store::Id;
 use crate::query_event::{self, QueryError, QueryResult, dotnet_sort};
+use crate::route_choice;
 use crate::util;
 
 /// The kind of a course view (`CourseView.CourseViewKind`).
@@ -173,6 +174,17 @@ pub struct CourseView<'a> {
     max_total_length: f32,
     /// The length of this part only (`partLength`).
     part_length: f32,
+    /// The length of this part measured the other way: along the best route choices if the course is measured
+    /// along the leg lines, or along the leg lines if it is measured along the route choices.
+    alt_part_length: f32,
+    /// The minimum length of the whole course measured the other way.
+    min_alt_measured_length: f32,
+    /// The maximum length of the whole course measured the other way.
+    max_alt_measured_length: f32,
+    /// Some leg of the course has route choice lines.
+    has_route_choices: bool,
+    /// The course is measured along the best route choices (option of the course).
+    measured_along_route_choices: bool,
     /// The total climb, -1 for the all controls view (`totalClimb`).
     total_climb: f32,
     /// The scale of the map (`mapScale`).
@@ -375,6 +387,32 @@ impl<'a> CourseView<'a> {
         self.part_length
     }
 
+    /// Some leg of the course has route choice lines.
+    pub fn has_route_choices(&self) -> bool {
+        self.has_route_choices
+    }
+
+    /// The course length is measured along the best route choice of each leg that has route choice lines.
+    pub fn measured_along_route_choices(&self) -> bool {
+        self.measured_along_route_choices
+    }
+
+    /// The length of this part measured the other way (along the leg lines when the course is measured along the
+    /// route choices, and the reverse).
+    pub fn alt_part_length(&self) -> f32 {
+        self.alt_part_length
+    }
+
+    /// The minimum length of the whole course measured the other way.
+    pub fn min_alt_measured_length(&self) -> f32 {
+        self.min_alt_measured_length
+    }
+
+    /// The maximum length of the whole course measured the other way.
+    pub fn max_alt_measured_length(&self) -> f32 {
+        self.max_alt_measured_length
+    }
+
     /// The total score (`TotalScore`).
     pub fn total_score(&self) -> f32 {
         self.total_points
@@ -516,6 +554,11 @@ impl<'a> CourseView<'a> {
             min_total_length: 0.0,
             max_total_length: 0.0,
             part_length: 0.0,
+            alt_part_length: 0.0,
+            min_alt_measured_length: 0.0,
+            max_alt_measured_length: 0.0,
+            has_route_choices: false,
+            measured_along_route_choices: false,
             total_climb: 0.0,
             map_scale: 0.0,
             print_scale: 0.0,
@@ -614,6 +657,10 @@ impl<'a> CourseView<'a> {
             None => -1.0,
             Some(c) => c.climb,
         };
+        self.measured_along_route_choices = course.as_ref().is_some_and(|c| c.route_choice_length);
+        self.has_route_choices = false;
+        let mut straight_length = 0.0_f32;
+        let mut route_length = 0.0_f32;
 
         for i in 0..self.control_views.len() {
             let control_view = &self.control_views[i];
@@ -638,8 +685,26 @@ impl<'a> CourseView<'a> {
                 && !leg_to.is_empty()
                 && let Some(leg_length) = &control_view.leg_length
             {
-                self.part_length += leg_length[0];
+                straight_length += leg_length[0];
+                let best = match usize::try_from(leg_to[0]).ok().and_then(|t| self.control_views.get(t)) {
+                    Some(to) if control_view.control_id.is_not_none() && to.control_id.is_not_none() => {
+                        route_choice::best_route_length(db, control_view.control_id, to.control_id)?
+                    }
+                    _ => None,
+                };
+                if best.is_some() {
+                    self.has_route_choices = true;
+                }
+                route_length += best.unwrap_or(leg_length[0]);
             }
+        }
+
+        if self.measured_along_route_choices {
+            self.part_length = route_length;
+            self.alt_part_length = straight_length;
+        } else {
+            self.part_length = straight_length;
+            self.alt_part_length = route_length;
         }
 
         let course_id = self.course_designator.course_id();
@@ -649,6 +714,8 @@ impl<'a> CourseView<'a> {
         if self.course_designator.is_all_controls() {
             self.min_measured_length = self.part_length;
             self.max_measured_length = self.part_length;
+            self.min_alt_measured_length = self.alt_part_length;
+            self.max_alt_measured_length = self.alt_part_length;
         } else if !self.course_designator.is_variation() && has_variations {
             // All variations. Get range from every variation.
             debug_assert!(self.course_designator.all_parts());
@@ -658,9 +725,17 @@ impl<'a> CourseView<'a> {
             self.min_measured_length = lo;
             self.max_measured_length = hi;
             self.part_length = hi;
+            let (alt_lo, _) = min_max_f32(all_variations.iter().map(|v| v.min_alt_measured_length))?;
+            let (_, alt_hi) = min_max_f32(all_variations.iter().map(|v| v.max_alt_measured_length))?;
+            self.min_alt_measured_length = alt_lo;
+            self.max_alt_measured_length = alt_hi;
+            self.alt_part_length = alt_hi;
+            self.has_route_choices = all_variations.iter().any(|v| v.has_route_choices);
         } else if self.course_designator.all_parts() {
             self.min_measured_length = self.part_length;
             self.max_measured_length = self.part_length;
+            self.min_alt_measured_length = self.alt_part_length;
+            self.max_alt_measured_length = self.alt_part_length;
         } else {
             let view_entire_course = CourseView::create_course_view(
                 db,
@@ -669,6 +744,9 @@ impl<'a> CourseView<'a> {
             )?;
             self.min_measured_length = view_entire_course.min_measured_length;
             self.max_measured_length = view_entire_course.max_measured_length;
+            self.min_alt_measured_length = view_entire_course.min_alt_measured_length;
+            self.max_alt_measured_length = view_entire_course.max_alt_measured_length;
+            self.has_route_choices |= view_entire_course.has_route_choices;
         }
 
         match course.as_ref().and_then(|c| c.override_course_length) {

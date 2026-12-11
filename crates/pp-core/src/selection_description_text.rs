@@ -247,6 +247,14 @@ pub fn SPECIAL_NAME_LINE() -> &'static str {
 pub fn SPECIAL_NAME_RECTANGLE() -> &'static str {
     crate::textos::com_recuo("SelectionDescriptionText", "SpecialName_Rectangle", "Rectangle")
 }
+/// `RouteChoiceLength`: the course length along the best route choices.
+pub fn ROUTE_CHOICE_LENGTH() -> &'static str {
+    crate::textos::com_recuo("SelectionDescriptionText", "RouteChoiceLength", "Along Route Choices:")
+}
+/// `StraightLength`: the course length along the leg lines.
+pub fn STRAIGHT_LENGTH() -> &'static str {
+    crate::textos::com_recuo("SelectionDescriptionText", "StraightLength", "Along Leg Lines:")
+}
 /// `CalculatedLength`.
 pub fn CALCULATED_LENGTH() -> &'static str {
     crate::textos::com_recuo("SelectionDescriptionText", "CalculatedLength", "Calculated Length:")

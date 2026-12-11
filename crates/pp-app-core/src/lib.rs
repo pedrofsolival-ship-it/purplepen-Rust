@@ -3,8 +3,7 @@
 //!
 //! Batch 5.2c-1: the main window ([`main_window`], [`main_window_commands`]), the user interface that the
 //! controller calls ([`user_interface`]), the description viewer and its popup ([`description_viewer`],
-//! [`description_popup`]), the Distance/Climb view ([`distance_climb`]) and the course part banner
-//! ([`course_part_banner`]); the data that the main window exchanges with its dialogs ([`dialogs`]), whose view
+//! [`description_popup`]) and the course part banner ([`course_part_banner`]); the data that the main window exchanges with its dialogs ([`dialogs`]), whose view
 //! models are batches 5.2c-2 and 5.2c-3.
 //!
 //! Decision D13: the state is `Send + Sync`, without `Rc` or `RefCell`. The controller is shared behind a mutex
@@ -16,7 +15,6 @@ pub mod course_part_banner;
 pub mod description_popup;
 pub mod description_viewer;
 pub mod dialogs;
-pub mod distance_climb;
 pub mod main_window;
 pub mod main_window_commands;
 pub mod pdf_loading_ui;
@@ -40,7 +38,6 @@ const fn assert_send_sync() {
     const fn check<T: Send + Sync>() {}
     check::<main_window::MainWindowViewModel>();
     check::<description_viewer::DescriptionViewerViewModel>();
-    check::<distance_climb::DistanceClimbViewModel>();
     check::<course_part_banner::CoursePartBannerViewModel>();
     check::<description_popup::DescriptionPopupViewModel>();
     check::<dialogs::AddCourseDialogViewModel>();
