@@ -543,10 +543,15 @@ impl AnfitriaoDialogos {
                     ..janelas::Estado::default()
                 }))
             });
+            let limite_nao_modal = ctx.content_rect().shrink(MARGEM_DIALOGO);
             egui::Window::new(titulo_nao_modal(nome))
                 .id(Id::unique(("pp-dono", d.id)))
                 .collapsible(false)
                 .resizable(false)
+                // On small screens the window keeps inside the screen and scrolls instead of being cut.
+                .max_height(limite_nao_modal.height())
+                .constrain_to(limite_nao_modal)
+                .scroll([false, true])
                 .show(ctx, |ui| fim = desenhar_vista(ui, nome, &mut *vm as &mut dyn Any, estado, servico));
             self.nao_modais_desenhados += 1;
             if let EstadoUi::Janela(j) = estado {
