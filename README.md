@@ -130,6 +130,7 @@ bash pacotes/macos/construir-macos.sh    # PurplePen.app e .dmg da arquitetura d
 ```
 
 - **Linux:** o `.deb` instala o programa em `/usr/bin/purple-pen` e os dados em `/usr/share/purple-pen`. Também regista o tipo de ficheiro `.ppen` e o atalho no menu.
+- **macOS:** o executável da `.app` é um lançador em Objective-C (`pacotes/macos/lancador.m`, compilado com o `clang`). O Finder entrega os ficheiros abertos com duplo clique por um evento da aplicação, que o programa em Rust não recebe. O lançador recebe-os e arranca o `purple-pen` com cada ficheiro como argumento, numa janela por ficheiro. Fica a correr, sem ícone na Dock, enquanto houver uma janela aberta. O CI confirma os casos seguintes: linha de comandos, duplo clique e um segundo ficheiro com o programa já aberto.
 - **macOS:** a `.app` e o `.dmg` não têm assinatura nem notarização (é precisa uma conta Apple Developer). O Gatekeeper pede «Abrir mesmo assim»; em alternativa, `xattr -cr PurplePen.app`.
 - O CI guarda o `.deb` e o `.dmg` como artefactos de cada execução.
 
@@ -181,7 +182,7 @@ As falhas que já não mostram diálogo (mais de 10 na mesma sessão) ficam em `
 
 ## Limitações conhecidas
 
-- macOS: só compilado e ensaiado no CI, nunca usado num Mac. Abrir um `.ppen` com duplo clique no Finder provavelmente não abre o evento, porque o macOS entrega o ficheiro por um evento da aplicação e o programa só lê a linha de comandos (não verificado).
+- macOS: só compilado e ensaiado no CI, nunca usado num Mac por uma pessoa.
 - Linux e macOS: a atualização automática só mostra a ligação da release (não descarrega nem instala).
 
 ## Licenças
