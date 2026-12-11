@@ -33,7 +33,7 @@ pub fn desenhar(
     }
     let mut pasta = std::mem::take(&mut est.local::<Local>().pasta);
     let controlador = vm.controller.clone();
-    ui.columns(2, |colunas| {
+    super::colunas(ui, |colunas| {
         percursos(&mut colunas[0], est, srv, controlador.as_ref(), &mut vm.courses, true);
         colunas[1].vertical(|ui| {
             grupo_cheio(ui, crate::t("CreateImageFiles_outputGroupBox_Text", "Output"), |ui| {

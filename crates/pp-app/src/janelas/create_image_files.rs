@@ -34,7 +34,7 @@ pub fn desenhar(
     let controlador = vm.controller.clone();
     let formatos = CreateImageFilesDialogViewModel::available_file_formats();
     let dpis: Vec<String> = CreateImageFilesDialogViewModel::dpi_options().iter().map(|s| (*s).to_string()).collect();
-    ui.columns(2, |colunas| {
+    super::colunas(ui, |colunas| {
         percursos(&mut colunas[0], est, srv, controlador.as_ref(), &mut vm.courses, true);
         colunas[1].vertical(|ui| {
             grupo_cheio(ui, crate::t("CreateImageFiles_outputGroupBox_Text", "Output"), |ui| {

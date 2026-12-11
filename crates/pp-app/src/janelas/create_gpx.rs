@@ -40,7 +40,7 @@ pub fn desenhar(
         selecao.selected = vm.selected_courses.iter().map(|id| CourseDesignator::new(*id)).collect();
         est.local::<Local>().iniciado = true;
     }
-    ui.columns(2, |colunas| {
+    super::colunas(ui, |colunas| {
         percursos(&mut colunas[0], est, srv, vm.controller.as_ref(), &mut selecao, false);
         grupo_cheio(&mut colunas[1], crate::t("CreateGpx_waypointGroupBox_Text", "Waypoints"), |ui| {
             ui.horizontal(|ui| {

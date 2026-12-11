@@ -431,7 +431,8 @@ impl AnfitriaoDialogos {
             };
             let reserva = if anterior.is_some() { janelas::ALTURA_RODAPE } else { 0.0 };
             let (largura, altura) = (limite.width() - quadro, limite.height() - quadro - reserva);
-            let mut rolagem = egui::ScrollArea::both()
+            // Sideways only when the content really is wider than the window (a few pixels of frame do not count).
+            let mut rolagem = egui::ScrollArea::new([rolar_x, true])
                 .id_salt("pp-dialogo-rolagem")
                 .max_width(largura)
                 .max_height(altura)
@@ -460,6 +461,7 @@ impl AnfitriaoDialogos {
                 egui::pos2(rect.left(), rect.bottom() - janelas::ALTURA_RODAPE),
                 rect.right_bottom(),
             );
+            let largo = area.content_size.x > largura + 2.0;
             let cabe = area.content_size.x <= largura + 1.0
                 && area.content_size.y + janelas::ALTURA_RODAPE <= limite.height() - quadro + 1.0;
             ui.ctx().data_mut(|d| {
@@ -469,8 +471,15 @@ impl AnfitriaoDialogos {
                     d.remove::<egui::Rect>(id_fixo);
                 } else {
                     d.insert_temp(id_fixo, fixo);
+                    if largo != rolar_x {
+                        d.insert_temp(id_rolar, (largo, rolar_y));
+                    }
                 }
             });
+            // (outside `data_mut`: the context is locked inside it)
+            if !cabe && largo != rolar_x {
+                ui.ctx().request_repaint();
+            }
         });
         if rolar.is_none() {
             let r = modal.response.rect;

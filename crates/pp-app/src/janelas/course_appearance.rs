@@ -30,7 +30,8 @@ pub fn desenhar(
     _srv: &Arc<ServicoDialogos>,
 ) -> Option<bool> {
     cabecalho(ui, crate::t("CourseAppearanceDialog_Text", "Customize Appearance"), 770.0);
-    ui.horizontal_top(|ui| {
+    // Side by side; on narrow screens the right column goes under the left one.
+    ui.with_layout(super::disposicao_colunas(ui.ctx(), 1060.0), |ui| {
         // Left column: the sizes of the items.
         ui.vertical(|ui| {
             ui.set_width(370.0);
