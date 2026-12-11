@@ -307,8 +307,24 @@ impl ContextoMenus<'_> {
     }
 }
 
-/// Draws the entries of a menu.
+/// The space kept free below a menu that scrolls, logical pixels.
+const MARGEM_MENU: f32 = 8.0;
+/// The smallest height of a menu that scrolls, logical pixels.
+const ALTURA_MINIMA_MENU: f32 = 120.0;
+
+/// Draws the entries of a menu. A menu taller than the space between its top and the bottom of the window scrolls,
+/// so that no entry is out of reach in a small window (the "Add" menu has 25 entries).
 pub fn desenhar_entradas(ui: &mut Ui, entradas: &[Entrada], cx: &mut ContextoMenus<'_>) {
+    let altura = (ui.ctx().content_rect().bottom() - ui.cursor().top() - MARGEM_MENU).max(ALTURA_MINIMA_MENU);
+    egui::ScrollArea::vertical().max_height(altura).auto_shrink([true, true]).show(ui, |ui| {
+        // An entry keeps its text on one line: the menu is as wide as its widest entry.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        desenhar_entradas_sem_rolagem(ui, entradas, cx);
+    });
+}
+
+/// Draws the entries of a menu, one under the other.
+fn desenhar_entradas_sem_rolagem(ui: &mut Ui, entradas: &[Entrada], cx: &mut ContextoMenus<'_>) {
     for entrada in entradas {
         match entrada {
             Entrada::Separador { visivel } => {
@@ -365,9 +381,11 @@ pub fn desenhar_menu(ui: &mut Ui, cx: &mut ContextoMenus<'_>) {
     });
 }
 
-/// Draws the toolbar.
+/// Draws the toolbar. In a narrow window the buttons go on to a second line instead of being cut off.
 pub fn desenhar_barra(ui: &mut Ui, cx: &mut ContextoMenus<'_>) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        // A button keeps its text on one line: a whole button goes on to the next line.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         ui.spacing_mut().item_spacing.x = 2.0;
         // The compact toolbar of C# (`Classes="toolbar"`, `Padding="2,2"`, a smaller text than the menus).
         ui.spacing_mut().button_padding = egui::vec2(3.0, 2.0);
@@ -395,8 +413,18 @@ pub fn desenhar_barra(ui: &mut Ui, cx: &mut ContextoMenus<'_>) {
                 Ferramenta::Menu { texto: t, icone, ativa, filhos, .. } => {
                     let ativa = cx.inst.livre && cx.verdadeiro(*ativa);
                     let img = icone.and_then(|i| cx.icones.imagem(ui, i, ativa, cx.inst));
-                    let botao = egui::Button::opt_image_and_text(img, Some((texto(*t, cx.inst) + " \u{25BE}").into()))
-                        .frame_when_inactive(false);
+                    let rotulo = texto(*t, cx.inst) + " \u{25BE}";
+                    // The button is drawn in a child of the toolbar, which does not move it to the next line by
+                    // itself: go to the next line when it would not fit.
+                    let fonte = egui::TextStyle::Button.resolve(ui.style());
+                    let largura_texto = ui.painter().layout_no_wrap(rotulo.clone(), fonte, Color32::BLACK).size().x;
+                    let largura = largura_texto
+                        + if img.is_some() { 16.0 + ui.spacing().icon_spacing } else { 0.0 }
+                        + 2.0 * ui.spacing().button_padding.x;
+                    if ui.cursor().min.x + largura > ui.max_rect().right() {
+                        ui.end_row();
+                    }
+                    let botao = egui::Button::opt_image_and_text(img, Some(rotulo.into())).frame_when_inactive(false);
                     ui.add_enabled_ui(ativa, |ui| {
                         egui::containers::menu::MenuButton::from_button(botao)
                             .ui(ui, |ui| desenhar_entradas(ui, filhos, cx));

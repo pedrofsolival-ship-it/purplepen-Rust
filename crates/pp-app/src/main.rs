@@ -49,6 +49,11 @@ fn main() -> eframe::Result {
     };
     let mut viewport =
         egui::ViewportBuilder::default().with_inner_size(tamanho).with_title(titulo).with_resizable(redimensionavel);
+    if redimensionavel {
+        // The smallest window where every menu, button and text still shows whole (they wrap or scroll below the
+        // default size).
+        viewport = viewport.with_min_inner_size(janela_principal::TAMANHO_MINIMO);
+    }
     if let Some(i) = icone() {
         viewport = viewport.with_icon(i);
     }

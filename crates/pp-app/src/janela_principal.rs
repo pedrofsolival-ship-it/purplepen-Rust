@@ -35,6 +35,9 @@ pub enum Saida {
 
 /// The default size of the window (`d:DesignWidth`, `d:DesignHeight` of the axaml, as the C# window opens).
 pub const TAMANHO: Vec2 = Vec2::new(958.0, 600.0);
+/// The smallest size of the main window: the menu bar fits on one line, and the toolbar, the course bar, the course
+/// tabs and the status text wrap on to more lines, the menus scroll.
+pub const TAMANHO_MINIMO: Vec2 = Vec2::new(600.0, 450.0);
 
 /// The main window.
 pub struct JanelaPrincipal {
@@ -168,7 +171,7 @@ impl JanelaPrincipal {
                 let mut cx = ContextoMenus { inst, icones: &mut self.icones, ocultos, acoes: &mut acoes };
                 menus::desenhar_menu(ui, &mut cx);
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(2, 2)).show(ui, |ui| {
-                    ui.set_height(24.0);
+                    ui.set_min_height(24.0);
                     menus::desenhar_barra(ui, &mut cx);
                 });
                 ui.painter().hline(ui.max_rect().x_range(), ui.cursor().min.y, (1.0, cor("DarkGreyBorder")));
@@ -184,9 +187,11 @@ impl JanelaPrincipal {
             });
 
             // Status bar (docked at the bottom).
+            // The status text wraps on to more lines when the window is narrow, instead of being cut off.
             egui::Panel::bottom("pp-estado")
-                .exact_size(26.0)
-                .frame(egui::Frame::new().fill(cor("StatusBarBackground")).inner_margin(egui::Margin::symmetric(4, 0)))
+                .min_size(26.0)
+                .resizable(false)
+                .frame(egui::Frame::new().fill(cor("StatusBarBackground")).inner_margin(egui::Margin::symmetric(4, 2)))
                 .show(ui, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         egui::Frame::new()
@@ -206,7 +211,7 @@ impl JanelaPrincipal {
                         ui.label(format!("Zoom: {:.0}%", inst.zoom * 100.0));
                         ui.separator();
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(egui::Label::new(&inst.estado).truncate());
+                            ui.add(egui::Label::new(&inst.estado).wrap());
                         });
                     });
                 });
@@ -228,7 +233,7 @@ impl JanelaPrincipal {
                         .frame(egui::Frame::new().fill(cor("SubtleBarBackground")).inner_margin(2.0))
                         .show(ui, |ui| {
                             ui.add_enabled_ui(inst.livre, |ui| {
-                                // The two `ButtonRadioButton`s of class `Small`: one line, truncated as in C#.
+                                // The two `ButtonRadioButton`s of class `Small`; the text wraps in a narrow column.
                                 ui.columns(2, |c| {
                                     let opcoes = [
                                         (
@@ -245,7 +250,7 @@ impl JanelaPrincipal {
                                     for (k, (escolhida, texto, ativa)) in opcoes.into_iter().enumerate() {
                                         let b =
                                             egui::Button::selectable(escolhida, egui::RichText::new(texto).size(12.0))
-                                                .truncate();
+                                                .wrap();
                                         let w = c[k].available_width();
                                         if c[k].add_enabled(ativa, b.min_size(vec2(w, 22.0))).clicked() {
                                             vista_nova = Some(k as u8);
@@ -398,28 +403,51 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
     }
 }
 
-/// The course tabs (`TabStrip` with the `LineTabStrip` theme): the tab chosen, if another, and the rectangles.
+/// The course tabs (`TabStrip` with the `LineTabStrip` theme): the tab chosen, if another, and the rectangles. When the
+/// tabs do not fit in the width of the window they go on to more rows, so that no course is out of reach.
 fn separadores(ui: &mut Ui, escolhido: i32, nomes: &[&str]) -> (Option<i32>, Vec<Rect>) {
     use pp_ui::controlos::{Estado, pintar_separador};
     use pp_ui::tema::{Cores, fonte_media, metricas, tipografia};
     let c = Cores::do_ui(ui);
-    let (area, resp) =
-        ui.allocate_exact_size(vec2(ui.available_width(), metricas::ALTURA_CONTROLO + 4.0), Sense::hover());
+    let altura_linha = metricas::ALTURA_CONTROLO + 4.0;
+    let largura = ui.available_width();
+    // The width of each tab, then its row and position.
     let p = ui.painter().clone();
+    let larguras: Vec<f32> = nomes
+        .iter()
+        .map(|nome| {
+            let g = p.layout_no_wrap((*nome).to_string(), fonte_media(tipografia::COMPACTO), c.text);
+            g.size().x + 2.0 * metricas::SEPARADOR_PREENCHIMENTO.0
+        })
+        .collect();
+    let mut posicoes = Vec::with_capacity(nomes.len());
+    let (mut x, mut linha) = (2.0_f32, 0_usize);
+    for &w in &larguras {
+        if x > 2.0 && x + w > largura {
+            x = 2.0;
+            linha += 1;
+        }
+        posicoes.push((x, linha));
+        x += w;
+    }
+    let linhas = linha + 1;
+    let (area, resp) = ui.allocate_exact_size(vec2(largura, altura_linha * linhas as f32), Sense::hover());
     p.rect_filled(area, 0.0, c.tab_strip_bg);
-    p.rect_filled(
-        Rect::from_min_max(pos2(area.min.x, area.max.y - metricas::SEPARADOR_LINHA), area.max),
-        0.0,
-        c.tab_separator,
-    );
-    let mut x = area.min.x + 2.0;
+    for l in 0..linhas {
+        let base = area.min.y + altura_linha * (l + 1) as f32;
+        p.rect_filled(
+            Rect::from_min_max(pos2(area.min.x, base - metricas::SEPARADOR_LINHA), pos2(area.max.x, base)),
+            0.0,
+            c.tab_separator,
+        );
+    }
     let mut novo = None;
     let mut rects = Vec::new();
     for (i, nome) in nomes.iter().enumerate() {
-        let g = p.layout_no_wrap((*nome).to_string(), fonte_media(tipografia::COMPACTO), c.text);
+        let (x, l) = posicoes[i];
         let rect = Rect::from_min_size(
-            pos2(x, area.min.y),
-            vec2(g.size().x + 2.0 * metricas::SEPARADOR_PREENCHIMENTO.0, area.height()),
+            pos2(area.min.x + x, area.min.y + altura_linha * l as f32),
+            vec2(larguras[i], altura_linha),
         );
         let r = ui.interact(rect, resp.id.with(i), Sense::click());
         if r.clicked() && escolhido != i as i32 {
@@ -427,7 +455,6 @@ fn separadores(ui: &mut Ui, escolhido: i32, nomes: &[&str]) -> (Option<i32>, Vec
         }
         pintar_separador(&p, rect, nome, escolhido == i as i32, Estado::de(&r), c);
         rects.push(rect);
-        x = rect.max.x;
     }
     (novo, rects)
 }
