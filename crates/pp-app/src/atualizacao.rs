@@ -3,14 +3,18 @@
 //! The check runs on its own thread, at start (at most once a day, silent when it fails or finds nothing) and from
 //! Help > Check for Updates (always, with a message). A newer version shows the "Update Available" dialog with its
 //! release notes; "Download and Install" downloads the installer with the progress dialog and checks its SHA-256.
-//! The installer is then handed to the window ([`Atualizacao::instalador_pronto`]): the worker closes the file (asking
-//! whether to save), starts the installer in silent mode and closes the program; the installer starts it again.
-//! The download is offered on Windows only; elsewhere the dialog shows the address of the release.
+//! The file is then handed to the window ([`Atualizacao::instalador_pronto`]): the worker closes the file (asking
+//! whether to save), starts the installation and closes the program, which starts again once installed: the installer
+//! in silent mode on Windows; on Linux and macOS the AppImage, the `.deb` or the `.app` of the release, as
+//! [`pp_app_core::installation`] describes. The download is offered when the release has the file of the installation
+//! of the running program; otherwise (a build of development, a copy by hand) the dialog shows the address of the
+//! release.
 
 use crate::dialogos::ServicoDialogos;
 use crate::janelas::erro_bloqueante;
 use pp_app_core::dialogs::UpdateAvailableDialogViewModel;
 use pp_app_core::dialogs::{MessageBoxButton, MessageBoxButtons, MessageBoxDialogViewModel, MessageBoxIcon};
+use pp_app_core::installation;
 use pp_app_core::updater::{self, ReleaseInfo, UpdateError};
 use pp_app_core::user_interface::DialogProgress;
 use pp_core::progress::ProgressSink;
@@ -100,7 +104,7 @@ fn correr(dialogos: &Arc<ServicoDialogos>, manual: bool) -> Option<PathBuf> {
             return None;
         }
     };
-    let instalador = if cfg!(windows) { updater::choose_installer(&release.assets).cloned() } else { None };
+    let instalador = installation::choose_asset(&installation::current(), &release.assets).cloned();
     let mut vm = dialogo(&release, instalador.is_some());
     dialogos.show_dialog(&mut vm);
     if !vm.take_download_requested() {

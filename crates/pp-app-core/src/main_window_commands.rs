@@ -2846,15 +2846,16 @@ impl MainWindowViewModel {
         self.check_for_updates_requested = true;
     }
 
-    /// Installs a downloaded update: closes the file (asking whether to save), starts the installer in silent mode and
-    /// asks the window to close; the installer starts the program again. `Ok(false)` when the user cancelled.
+    /// Installs a downloaded update: closes the file (asking whether to save), starts the installation of the file for
+    /// the installation of this program ([`crate::installation`]) and asks the window to close; the program starts
+    /// again once installed. `Ok(false)` when the user cancelled.
     pub fn install_update(&mut self, installer: &std::path::Path) -> Result<bool, crate::updater::UpdateError> {
         if let Some(shared) = self.shared()
             && !lock_controller(&shared).try_close_file()
         {
             return Ok(false);
         }
-        crate::updater::launch_installer(installer)?;
+        crate::installation::install(&crate::installation::current(), installer)?;
         self.exit_requested = true;
         Ok(true)
     }

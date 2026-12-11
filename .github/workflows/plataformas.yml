@@ -79,6 +79,13 @@ jobs:
           bash pacotes/arrancar-ensaio.sh xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/purple-pen \
             "/usr/share/purple-pen/Samples/Sample Event.ppen"
 
+      # A atualização de um .deb: o guião instala o pacote depois de o programa fechar.
+      - name: Atualização do .deb
+        run: |
+          sudo apt-get remove -y purple-pen-rs
+          PP_ENSAIO_DEB="$(ls "$PWD"/pacotes/saida/purple-pen-rs_*_amd64.deb)" PP_ENSAIO_DEB_ELEVAR="sudo -n" \
+            cargo test -p pp-app-core --lib --locked the_deb_is_installed -- --nocapture
+
       - uses: actions/upload-artifact@v4
         with:
           name: purple-pen-linux
@@ -123,6 +130,15 @@ jobs:
       # já aberto.
       - name: Abrir um .ppen como o Finder
         run: bash pacotes/macos/ensaio-abrir-ficheiro.sh pacotes/saida/PurplePen.app
+
+      # A atualização de uma .app instalada: o guião monta o .dmg, substitui a .app e abre-a.
+      - name: Atualização da .app
+        run: |
+          mkdir -p "$RUNNER_TEMP/Instalado"
+          ditto pacotes/saida/PurplePen.app "$RUNNER_TEMP/Instalado/PurplePen.app"
+          PP_ENSAIO_APP="$RUNNER_TEMP/Instalado/PurplePen.app" \
+          PP_ENSAIO_DMG="$(ls "$PWD"/pacotes/saida/PurplePen-rs-*-mac-arm64.dmg)" \
+            cargo test -p pp-app-core --lib --locked the_app_is_replaced -- --nocapture
 
       - uses: actions/upload-artifact@v4
         with:

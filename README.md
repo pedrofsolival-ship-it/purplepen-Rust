@@ -139,8 +139,17 @@ bash pacotes/macos/construir-macos.sh    # PurplePen.app e .dmg da arquitetura d
 O programa procura uma versão nova na última release estável deste repositório no GitHub. As pré-versões são ignoradas.
 
 - **Quando procura:** ao arrancar, no máximo uma vez por dia e sem avisar se falhar. Também em Ajuda, «Check for Updates...».
-- **Quando encontra:** mostra as notas da release. Em Windows, «Download and Install» descarrega o instalador e confirma o SHA-256 publicado pelo GitHub. Depois fecha o programa (perguntando se grava o evento), corre o instalador em modo silencioso e volta a abrir o programa.
-- **Fora do Windows:** mostra apenas a ligação da release.
+- **Quando encontra:** mostra as notas da release. «Download and Install» descarrega o ficheiro da release que corresponde à instalação do programa e confirma o SHA-256 publicado pelo GitHub. Depois fecha o programa (perguntando se grava o evento), instala a versão nova e volta a abrir o programa (`crates/pp-app-core/src/installation.rs`):
+
+  | Instalação | Ficheiro | Como instala |
+  |---|---|---|
+  | Windows | `purplepen-rs-setup-X.Y.Z.exe` | Corre o instalador em modo silencioso |
+  | AppImage | `PurplePen-rs-X.Y.Z-x86_64.AppImage` | Substitui o ficheiro AppImage pelo novo, sem pedir permissões |
+  | `.deb` | `purple-pen-rs_X.Y.Z_amd64.deb` | Pede a palavra-passe de administrador (`pkexec`) e instala com o `apt-get`. Sem `pkexec`, ou se falhar, abre o `.deb` no instalador de software do sistema |
+  | macOS (processador Apple) | `PurplePen-rs-X.Y.Z-mac-arm64.dmg` | Monta a imagem e substitui a `PurplePen.app`; repõe a antiga se a cópia falhar. Se algo falhar, abre a imagem no Finder |
+
+- **Outras instalações** (uma compilação de desenvolvimento, uma cópia feita à mão, um Mac Intel): mostra apenas a ligação da release.
+- **Ensaios:** a troca do AppImage é testada nos testes do módulo. A instalação do `.deb` e a substituição da `.app` são ensaiadas no CI (`plataformas.yml`).
 - **Para desligar a verificação automática** (testes, máquinas sem rede): defina a variável `PP_SEM_ATUALIZACAO`.
 - **Para simular uma versão antiga em testes:** `PP_VERSAO_SIMULADA=0.0.9`.
 
@@ -188,7 +197,7 @@ As falhas que já não mostram diálogo (mais de 10 na mesma sessão) ficam em `
 ## Limitações conhecidas
 
 - macOS: só compilado e ensaiado no CI, nunca usado num Mac por uma pessoa.
-- Linux e macOS: a atualização automática só mostra a ligação da release (não descarrega nem instala).
+- A atualização automática de Linux e macOS só fica disponível a partir da primeira release com os pacotes desses sistemas. Até lá, e para quem tiver uma versão anterior, o diálogo mostra a ligação da release.
 
 ## Licenças
 
