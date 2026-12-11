@@ -392,6 +392,9 @@ pub struct AnfitriaoDialogos {
     pub nao_modais_desenhados: usize,
 }
 
+/// The space kept free around a dialog, inside the main window, logical pixels.
+const MARGEM_DIALOGO: f32 = 8.0;
+
 /// The texts of the buttons (English, phase 6 translates them).
 const OK: &str = "OK";
 const CANCELAR: &str = "Cancel";
@@ -409,8 +412,54 @@ impl AnfitriaoDialogos {
         let nome = pedido.nome;
         let estado = self.estados.entry(id).or_insert_with(|| novo_estado(pedido));
         let mut fim: Option<bool> = None;
-        let modal = egui::Modal::new(Id::unique(("pp-dialogo", id))).show(ctx, |ui| {
-            fim = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico);
+        // The dialog is never larger than the window: its content scrolls (texts wrap to its width), and when it
+        // scrolls the footer (help, OK, Cancel) stays fixed at the bottom of the dialog (see `janelas::rodape_extra`).
+        let id_modal = Id::unique(("pp-dialogo", id));
+        let id_fixo = id_modal.with("rodape-fixo");
+        let anterior: Option<egui::Rect> = ctx.data(|d| d.get_temp(id_fixo));
+        let limite = ctx.content_rect().shrink(MARGEM_DIALOGO);
+        let modal = egui::Modal::new(id_modal).show(ctx, |ui| {
+            let reserva = if anterior.is_some() { janelas::ALTURA_RODAPE } else { 0.0 };
+            // The frame of the modal takes some room around the content.
+            let quadro = 2.0 * 12.0;
+            let area = egui::ScrollArea::both()
+                .id_salt("pp-dialogo-rolagem")
+                .max_width(limite.width() - quadro)
+                .max_height(limite.height() - quadro - reserva)
+                // When the content does not fit, the dialog takes all the room of the window, not less.
+                .min_scrolled_width(limite.width() - quadro)
+                .min_scrolled_height(limite.height() - quadro - reserva)
+                .auto_shrink([true, true])
+                .show(ui, |ui| {
+                    ui.set_max_width(limite.width() - quadro);
+                    janelas::definir_rodape_fixo(ui.ctx(), anterior);
+                    let r = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico);
+                    janelas::definir_rodape_fixo(ui.ctx(), None);
+                    r
+                });
+            fim = area.inner;
+            let transborda = area.content_size.y > area.inner_rect.height() + 1.0
+                || area.content_size.x > area.inner_rect.width() + 1.0;
+            if anterior.is_some() {
+                ui.add_space(janelas::ALTURA_RODAPE);
+            }
+            // The footer goes at the bottom of the dialog, over the room kept for it, from the next frame on.
+            let rect = ui.min_rect();
+            // Once fixed, the footer stays fixed while the content does not fit with the footer in it.
+            let ainda_nao_cabe = area.content_size.y > area.inner_rect.height() - 1.0
+                || area.content_size.x > area.inner_rect.width() + 1.0;
+            let fixo = (transborda || anterior.is_some() && ainda_nao_cabe).then(|| {
+                egui::Rect::from_min_max(
+                    egui::pos2(rect.left(), rect.bottom() - janelas::ALTURA_RODAPE),
+                    rect.right_bottom(),
+                )
+            });
+            ui.ctx().data_mut(|d| match fixo {
+                Some(r) => {
+                    d.insert_temp(id_fixo, r);
+                }
+                None => d.remove::<egui::Rect>(id_fixo),
+            });
         });
         let ocupado = matches!(estado, EstadoUi::Janela(j) if j.ocupado());
         // `should_close` without the click on the backdrop (batch 5.7-2a): a click outside the dialog does nothing, as
