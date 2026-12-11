@@ -287,10 +287,52 @@ pub fn rodape(ui: &mut Ui, ajuda: &str, ok: &str, ok_ativo: bool) -> Option<bool
     rodape_extra(ui, ajuda, ok, ok_ativo, |_| ())
 }
 
+/// The height of the footer when it is fixed at the bottom of a dialog that scrolls, logical pixels.
+pub const ALTURA_RODAPE: f32 = 40.0;
+
+/// The id of the place of the fixed footer of the dialog being drawn.
+fn id_rodape_fixo() -> egui::Id {
+    egui::Id::unique("pp-rodape-fixo")
+}
+
+/// Sets where the footer of the dialog being drawn goes when its content scrolls (`None`: in the content, after it).
+pub fn definir_rodape_fixo(ctx: &egui::Context, rect: Option<egui::Rect>) {
+    ctx.data_mut(|d| match rect {
+        Some(r) => {
+            d.insert_temp(id_rodape_fixo(), r);
+        }
+        None => d.remove::<egui::Rect>(id_rodape_fixo()),
+    });
+}
+
 /// [`rodape`] with more controls on the left, after the help button (the "Preview..." button of the printing dialogs).
+/// When the dialog scrolls, the footer is drawn fixed at the bottom of the dialog, so that its buttons are always
+/// visible.
 pub fn rodape_extra(ui: &mut Ui, ajuda: &str, ok: &str, ok_ativo: bool, extra: impl FnOnce(&mut Ui)) -> Option<bool> {
-    let mut fim = None;
+    let fixo: Option<egui::Rect> = ui.ctx().data(|d| d.get_temp(id_rodape_fixo()));
+    if let Some(rect) = fixo {
+        let fundo = ui.visuals().window_fill;
+        let separador = ui.visuals().widgets.noninteractive.bg_stroke;
+        let area = egui::Area::new(ui.scope_id().with("pp-rodape"))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(rect.min)
+            .show(ui.ctx(), |ui| {
+                ui.set_width(rect.width());
+                ui.set_height(rect.height());
+                ui.painter().rect_filled(ui.max_rect(), 0.0, fundo);
+                ui.painter().hline(ui.max_rect().x_range(), ui.max_rect().top(), separador);
+                ui.add_space(6.0);
+                linha_rodape(ui, ajuda, ok, ok_ativo, extra)
+            });
+        return area.inner;
+    }
     ui.add_space(12.0);
+    linha_rodape(ui, ajuda, ok, ok_ativo, extra)
+}
+
+/// The line of the footer and its keys.
+fn linha_rodape(ui: &mut Ui, ajuda: &str, ok: &str, ok_ativo: bool, extra: impl FnOnce(&mut Ui)) -> Option<bool> {
+    let mut fim = None;
     ui.horizontal(|ui| {
         if !ajuda.is_empty() && botao_ajuda(ui).clicked() {
             crate::servicos::abrir_url(&format!("http://help.purple-pen.org/{ajuda}"));
