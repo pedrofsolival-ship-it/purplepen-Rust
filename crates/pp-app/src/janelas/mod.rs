@@ -305,6 +305,34 @@ pub fn definir_rodape_fixo(ctx: &egui::Context, rect: Option<egui::Rect>) {
     });
 }
 
+/// Whether the dialog being drawn scrolls, with its footer fixed at its bottom (see [`rodape_livre`]).
+pub fn rodape_esta_fixo(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<egui::Rect>(id_rodape_fixo())).is_some()
+}
+
+/// A footer of free layout (the buttons of a dialog with its own footer): drawn by `f` after the content, or, when the
+/// dialog scrolls, fixed at the bottom of the dialog so that its buttons are always visible.
+pub fn rodape_livre<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
+    let fixo: Option<egui::Rect> = ui.ctx().data(|d| d.get_temp(id_rodape_fixo()));
+    let Some(rect) = fixo else {
+        return f(ui);
+    };
+    let fundo = ui.visuals().window_fill;
+    let separador = ui.visuals().widgets.noninteractive.bg_stroke;
+    egui::Area::new(ui.scope_id().with("pp-rodape-livre"))
+        .order(egui::Order::Tooltip)
+        .fixed_pos(rect.min)
+        .show(ui.ctx(), |ui| {
+            ui.set_width(rect.width());
+            ui.set_height(rect.height());
+            ui.painter().rect_filled(ui.max_rect(), 0.0, fundo);
+            ui.painter().hline(ui.max_rect().x_range(), ui.max_rect().top(), separador);
+            ui.add_space(6.0);
+            f(ui)
+        })
+        .inner
+}
+
 /// [`rodape`] with more controls on the left, after the help button (the "Preview..." button of the printing dialogs).
 /// When the dialog scrolls, the footer is drawn fixed at the bottom of the dialog, so that its buttons are always
 /// visible.
