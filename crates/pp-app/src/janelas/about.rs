@@ -67,31 +67,38 @@ pub fn desenhar(
         ui.add(egui::Label::new(RichText::new(AVISO()).font(fonte(tipografia::LEGENDA))).wrap());
     });
     // The button row sits at the bottom of the window of C#.
-    let livre = ALTURA - ui.min_rect().height() - 44.0;
-    ui.add_space(livre.max(8.0));
+    // When the dialog scrolls (small screens) the button row is fixed at its bottom instead.
+    if !super::rodape_esta_fixo(ui.ctx()) {
+        let livre = ALTURA - ui.min_rect().height() - 44.0;
+        ui.add_space(livre.max(8.0));
+    }
     let mut fim = None;
     let ocupado = est.ocupado();
-    ui.add_enabled_ui(!ocupado, |ui| {
-        ui.horizontal(|ui| {
-            if botao_ajuda(ui).clicked() {
-                crate::servicos::abrir_url("http://help.purple-pen.org/HelpAbout.htm");
-            }
-            ui.add_space(4.0);
-            if botao(ui, crate::t("AboutForm_licenseButton_Text", "View Full License"), EstiloBotao::Normal).clicked() {
-                // `ShowDialogAsync(new LicenseDialogViewModel())`: a modal dialog opens from a helper thread.
-                lancar(est, srv, vm, |_, srv| {
-                    srv.show_dialog(&mut LicenseDialogViewModel::default());
-                });
-            }
-            if botao(ui, crate::t("AboutForm_creditsButton_Text", "Credits"), EstiloBotao::Normal).clicked() {
-                crate::servicos::abrir_url("http://help.purple-pen.org/Credits.htm");
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if botao(ui, crate::t("AboutForm_okButton_Text", "OK"), EstiloBotao::Primario).clicked() {
-                    fim = Some(true);
+    super::rodape_livre(ui, |ui| {
+        ui.add_enabled_ui(!ocupado, |ui| {
+            ui.horizontal(|ui| {
+                if botao_ajuda(ui).clicked() {
+                    crate::servicos::abrir_url("http://help.purple-pen.org/HelpAbout.htm");
                 }
+                ui.add_space(4.0);
+                if botao(ui, crate::t("AboutForm_licenseButton_Text", "View Full License"), EstiloBotao::Normal)
+                    .clicked()
+                {
+                    // `ShowDialogAsync(new LicenseDialogViewModel())`: a modal dialog opens from a helper thread.
+                    lancar(est, srv, vm, |_, srv| {
+                        srv.show_dialog(&mut LicenseDialogViewModel::default());
+                    });
+                }
+                if botao(ui, crate::t("AboutForm_creditsButton_Text", "Credits"), EstiloBotao::Normal).clicked() {
+                    crate::servicos::abrir_url("http://help.purple-pen.org/Credits.htm");
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if botao(ui, crate::t("AboutForm_okButton_Text", "OK"), EstiloBotao::Primario).clicked() {
+                        fim = Some(true);
+                    }
+                });
             });
-        });
+        })
     });
     if fim.is_none() && !ocupado && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
         fim = Some(true);
