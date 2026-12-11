@@ -354,8 +354,10 @@ mod tests {
     #[cfg(not(windows))]
     #[test]
     fn library_is_looked_for_in_the_package_folders_outside_windows() {
-        let vendor =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/pdfium").join(PDFIUM_VENDOR_DIR).join(PDFIUM_DLL_NAME);
+        let vendor = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/pdfium")
+            .join(PDFIUM_VENDOR_DIR)
+            .join(PDFIUM_DLL_NAME);
         let app = Path::new("/opt/pp/bin");
         assert_eq!(
             library_candidates(Some(app), Some("/lib/x.so".into())),

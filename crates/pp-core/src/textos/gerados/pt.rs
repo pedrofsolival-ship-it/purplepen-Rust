@@ -197,11 +197,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "CrashIntro",
         "Ocorreu um erro. Para nos ajudar a corrigir o problema, insira seu endereço de correio electrónico e informações adicionais e envie-nos um relatório de erro.",
     ),
-    (
-        "MiscText",
-        "CrashMessage",
-        "Diga-nos o que estava a fazer no programa, para ajudar a corrigir o problema",
-    ),
+    ("MiscText", "CrashMessage", "Diga-nos o que estava a fazer no programa, para ajudar a corrigir o problema"),
     ("MiscText", "CrashSave", "Gravar"),
     ("MiscText", "CrashSend", "Enviar Relatório"),
     ("MiscText", "CreatePdf", "Criar PDF"),
@@ -602,7 +598,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "AddingCrossingPoint",
         "Clique com o botão esquerdo do rato para colocar uma nova passagem obrigatória",
     ),
-    ("StatusBarText", "AddingDescription", "Mantenha premido o botão esquerdo do rato e arraste para criar a sinalética"),
+    (
+        "StatusBarText",
+        "AddingDescription",
+        "Mantenha premido o botão esquerdo do rato e arraste para criar a sinalética",
+    ),
     (
         "StatusBarText",
         "AddingExistingControl",
@@ -649,7 +649,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "AddingLineArea",
         "Mantenha premido o botão esquerdo do rato e arraste para criar um segmento de linha; clique com o botão esquerdo do rato para terminar a criação do objeto",
     ),
-    ("StatusBarText", "AddingMapExchange", "Clique com o botão esquerdo do rato para posicionar uma nova troca de mapa"),
+    (
+        "StatusBarText",
+        "AddingMapExchange",
+        "Clique com o botão esquerdo do rato para posicionar uma nova troca de mapa",
+    ),
     (
         "StatusBarText",
         "AddingMapExchangeToControl",
@@ -710,7 +714,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "SelectingRouteChoice",
         "Clique numa linha de rota para a selecionar. Arraste um ponto para o mover ou para acrescentar um; clique com o botão direito num ponto para o apagar; Delete apaga a rota. Esc termina.",
     ),
-    ("StatusBarText", "SizeRectangle", "Mantenha premido o botão esquerdo do rato e arraste para alterar o tamanho do objeto"),
+    (
+        "StatusBarText",
+        "SizeRectangle",
+        "Mantenha premido o botão esquerdo do rato e arraste para alterar o tamanho do objeto",
+    ),
     ("StatusBarText", "SizingRectangle", "Mover o bordo para o  local desejado e largar o botão do rato"),
     (
         "StatusBarText",
@@ -1656,11 +1664,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "MiscText_CrashIntro",
         "Ocorreu um erro. Para nos ajudar a corrigir o problema, insira seu endereço de correio electrónico e informações adicionais e envie-nos um relatório de erro.",
     ),
-    (
-        "UIText",
-        "MiscText_CrashMessage",
-        "Diga-nos o que estava a fazer no programa, para ajudar a corrigir o problema",
-    ),
+    ("UIText", "MiscText_CrashMessage", "Diga-nos o que estava a fazer no programa, para ajudar a corrigir o problema"),
     ("UIText", "MiscText_CrashSave", "Gravar"),
     ("UIText", "MiscText_CrashSend", "Enviar Relatório"),
     ("UIText", "MiscText_CreatePdf", "Criar PDF"),
@@ -2368,11 +2372,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "SelectVariations_labelByLegNotAvailable_Text",
         "Tem primeiro de definir as equipas de estafetas, escolhendo \"Variantes da equipa (Estafeta)...\" no menu Percurso.",
     ),
-    (
-        "UIText",
-        "SelectVariations_labelByLeg_Text",
-        "Um mapa para cada pernada nas equipas de estafeta que escolher.",
-    ),
+    ("UIText", "SelectVariations_labelByLeg_Text", "Um mapa para cada pernada nas equipas de estafeta que escolher."),
     (
         "UIText",
         "SelectVariations_labelNumberOfTeams_Text",
@@ -2490,7 +2490,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "StatusBarText_AddingCrossingPoint",
         "Clique com o botão esquerdo do rato para colocar uma nova passagem obrigatória",
     ),
-    ("UIText", "StatusBarText_AddingDescription", "Mantenha premido o botão esquerdo do rato e arraste para criar a sinalética"),
+    (
+        "UIText",
+        "StatusBarText_AddingDescription",
+        "Mantenha premido o botão esquerdo do rato e arraste para criar a sinalética",
+    ),
     (
         "UIText",
         "StatusBarText_AddingExistingControl",
@@ -2548,7 +2552,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "Clique com o botão esquerdo do rato para posicionar o novo ponto de troca de mapa",
     ),
     ("UIText", "StatusBarText_AddingObject", "Clique com o botão esquerdo do rato para colocar um novo objeto"),
-    ("UIText", "StatusBarText_AddingRectangle", "Mantenha premido o botão esquerdo do rato e arraste para criar o objeto"),
+    (
+        "UIText",
+        "StatusBarText_AddingRectangle",
+        "Mantenha premido o botão esquerdo do rato e arraste para criar o objeto",
+    ),
     ("UIText", "StatusBarText_AddingStart", "Clique com o botão esquerdo do rato para colocar uma nova partida"),
     ("UIText", "StatusBarText_AddingText", "Mantenha premido o botão esquerdo do rato e arraste para criar texto"),
     (

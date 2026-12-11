@@ -77,7 +77,8 @@ impl AddCourseDialogViewModel {
             return None;
         }
         match try_parse_float(value) {
-            Some(climb) if !(climb < 0.0 || climb > 9999.0) => None,
+            // As `climb < 0 || climb > 9999` of C#: NaN is not refused.
+            Some(climb) if climb.is_nan() || (0.0..=9999.0).contains(&climb) => None,
             _ => Some(misc_text::BAD_CLIMB().to_string()),
         }
     }
