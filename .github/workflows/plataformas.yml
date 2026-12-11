@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: plataformas-${{ github.ref }}
-  cancel-in-progress: true
+  # Um envio novo espera que a execução em curso acabe (não a cancela).
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -56,7 +57,7 @@ jobs:
         run: bash pacotes/obter-pdfium.sh linux-x64
 
       - name: Testes
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       - name: Pacote .deb
         run: SEM_APPIMAGE=1 bash pacotes/linux/construir-linux.sh
@@ -98,7 +99,7 @@ jobs:
         run: bash pacotes/obter-pdfium.sh mac-arm64
 
       - name: Testes
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       - name: PurplePen.app e .dmg
         run: bash pacotes/macos/construir-macos.sh
@@ -141,7 +142,7 @@ jobs:
         run: bash pacotes/obter-pdfium.sh win-x64
 
       - name: Testes
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
   estilo:
     runs-on: ubuntu-24.04
@@ -154,10 +155,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libfontconfig1-dev libfreetype-dev
 
-      - name: Rust estável
+      # A versão do projeto (README, Compilar): os avisos do clippy mudam de versão para versão.
+      - name: Rust 1.99.1
         run: |
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy
-          rustup default stable
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.99.1
           rustc --version
 
       - uses: actions/cache@v4

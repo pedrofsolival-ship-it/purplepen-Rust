@@ -934,9 +934,11 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn no_limit_while_the_printer_may_ask_for_the_file_name() {
+        // The limit has to be longer than the start of PowerShell (more than 2 s on a busy server of the CI) and
+        // shorter than the silence after `DPI`.
         const SCRIPT_OF_TEST: &str =
-            "[Console]::Out.WriteLine('DPI 600'); Start-Sleep -Seconds 5; [Console]::Out.WriteLine('FIM')";
-        let limit = Duration::from_secs(2);
+            "[Console]::Out.WriteLine('DPI 600'); Start-Sleep -Seconds 10; [Console]::Out.WriteLine('FIM')";
+        let limit = Duration::from_secs(4);
         let page = std::env::temp_dir().join("pp-5-7-2b-none.bmp");
         let mut script = ScriptProcess::start(&mut powershell_command(SCRIPT_OF_TEST)).unwrap();
         let result = drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut NoProgress, limit);
