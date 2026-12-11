@@ -14,6 +14,7 @@ use crate::ecra_inicial::{self, EcraInicial};
 use crate::janela_principal::{self, JanelaPrincipal, Saida};
 use crate::metricas::{self, Medicao};
 use crate::nucleo::Repintar;
+use crate::recuperacao::{self, Opcoes};
 use crate::servicos::{self, Configuracao, Tema};
 use egui::{Context, Ui, ViewportCommand};
 use pp_app_core::dialogs::InitialScreenAction;
@@ -66,9 +67,15 @@ pub fn carregar(vm: &mut MainWindowViewModel, acao: InitialScreenAction) {
             InitialScreenAction::CreateNew(info) => c.initial_new_event(info),
             InitialScreenAction::OpenFile(f) => c.load_initial_file(f, true),
             InitialScreenAction::OpenSample(f) => c.load_initial_file(f, false),
+            InitialScreenAction::OpenRecovery { recovery, original } => c.load_recovery_file(recovery, original),
             InitialScreenAction::None => false,
         }
     };
+    // The recovered work is in memory now, with unsaved changes: the copy has done its job
+    // (`CleanUpAfterSuccessfulLoad`).
+    if carregado && let InitialScreenAction::OpenRecovery { recovery, .. } = &acao {
+        recuperacao::limpar_depois_de_carregar(recovery, &recuperacao::pasta_raiz());
+    }
     metricas::registar("event_load_ms", &format!("{:.1}", inicio.elapsed().as_secs_f64() * 1000.0));
     if !carregado {
         eprintln!("Purple Pen: the event could not be opened");
@@ -79,6 +86,12 @@ pub fn carregar(vm: &mut MainWindowViewModel, acao: InitialScreenAction) {
 impl PurplePenApp {
     /// The application in a context: the main window with the file of the command line, or the initial screen.
     pub fn new(ctx: &Context, cfg: Configuracao, ficheiro: Option<String>) -> PurplePenApp {
+        PurplePenApp::com_opcoes(ctx, cfg, Opcoes { ficheiro, recuperacao: None })
+    }
+
+    /// The application in a context, from the arguments of the program (`StartWithCommandLineFile`): the event of the
+    /// command line, or the copy of the work kept by a failure presented as that event, or the initial screen.
+    pub fn com_opcoes(ctx: &Context, cfg: Configuracao, opcoes: Opcoes) -> PurplePenApp {
         let dialogos = Arc::new(ServicoDialogos::new());
         let tema = Arc::new(Tema::guardado());
         let mut app = PurplePenApp {
@@ -99,8 +112,12 @@ impl PurplePenApp {
         app.dialogos.definir_repintar(Arc::clone(&repintar));
         servicos::Idioma::global().definir_repintar(Arc::clone(&repintar));
         app.tema.definir_repintar(repintar);
-        if let Some(f) = ficheiro {
-            app.abrir(InitialScreenAction::OpenFile(f));
+        match opcoes {
+            Opcoes { ficheiro: Some(original), recuperacao: Some(recovery) } => {
+                app.abrir(InitialScreenAction::OpenRecovery { recovery, original });
+            }
+            Opcoes { ficheiro: Some(f), recuperacao: None } => app.abrir(InitialScreenAction::OpenFile(f)),
+            Opcoes { ficheiro: None, .. } => {}
         }
         app
     }

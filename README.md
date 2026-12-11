@@ -130,9 +130,18 @@ A etiqueta dispara o workflow `.github/workflows/release.yml`. Num servidor Wind
 
 Para repetir a publicação de uma etiqueta que já existe, use em Actions «Release», «Run workflow», com essa etiqueta. Continua possível criar a release à mão, com um instalador gerado localmente. O nome do ficheiro tem de começar por `purplepen-rs-setup-` e acabar em `.exe`, e a release não pode estar marcada como pré-versão.
 
+## Recuperação depois de uma falha
+
+Quando uma operação falha, o programa desfaz o comando que ficou a meio. Se o evento tiver alterações por gravar, grava uma cópia antes de mostrar o diálogo de erro (porte do `RecoveryManager` do Purple Pen em C#, `crates/pp-app/src/recuperacao.rs`).
+
+- **Onde fica a cópia:** `PurplePen-rs/Recovery/<data e hora UTC>-<processo>/<nome do ficheiro>.ppen`, na pasta de dados locais do utilizador. Em Windows é `%LOCALAPPDATA%`, em macOS `~/Library/Application Support` e em Linux `$XDG_DATA_HOME` ou `~/.local/share`. A variável `PP_RECUPERACAO` substitui esta pasta. O ficheiro original não é tocado.
+- **«Restart»:** abre um processo novo com `<ficheiro> -recovery <cópia>` e termina o atual sem perguntar se grava. O processo novo apresenta a cópia como o ficheiro original, com alterações por gravar, e apaga a cópia. Sem cópia de trabalho por gravar (por exemplo, se a escrita falhou), o «Restart» fecha o programa como «Exit», perguntando se grava.
+- **«Continue Working» e «Exit»:** apagam a cópia.
+- **Cópias esquecidas:** no arranque, apagam-se as cópias com mais de 30 dias.
+
 ## Limitações conhecidas
 
-- Reinício e recuperação depois de uma falha do programa (existentes no C#) por portar.
+- Envio do relatório de erro depois de uma falha (`StatisticsReporter` do C#) por portar; as falhas sem diálogo ficam em `PurplePen-crash.log`, na pasta temporária.
 - Impressão: cada página é rasterizada inteira em memória (achado M12 da revisão G5).
 - Linux e macOS: guiões preparados, nunca compilados nem testados.
 

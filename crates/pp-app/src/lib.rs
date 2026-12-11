@@ -47,6 +47,7 @@ pub mod menus_gerados;
 pub mod metricas;
 pub mod nucleo;
 pub mod paineis;
+pub mod recuperacao;
 pub mod seletor_ficheiros;
 pub mod seletor_percursos;
 pub mod servicos;
