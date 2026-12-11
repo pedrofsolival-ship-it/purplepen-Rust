@@ -21,15 +21,18 @@ pub fn desenhar(
     caixa_texto(ui, "exceptionTextBox", &mut texto, vec2(676.0, 380.0), false, true, "");
     ui.add_space(12.0);
     let mut fim = None;
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if botao(ui, crate::t("ErrorDetailsDialog_closeButton_Text", "Close"), EstiloBotao::Primario).clicked() {
-            fim = Some(true);
-        }
-        if botao(ui, crate::t("ErrorDetailsDialog_copyButton_Text", "Copy to Clipboard"), EstiloBotao::Normal).clicked()
-        {
-            // `Clipboard.SetTextAsync`: a failure is ignored (the dialog is shown when the program is in an unknown state).
-            ui.ctx().copy_text(vm.exception_text.clone());
-        }
+    super::rodape_livre(ui, |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if botao(ui, crate::t("ErrorDetailsDialog_closeButton_Text", "Close"), EstiloBotao::Primario).clicked() {
+                fim = Some(true);
+            }
+            if botao(ui, crate::t("ErrorDetailsDialog_copyButton_Text", "Copy to Clipboard"), EstiloBotao::Normal)
+                .clicked()
+            {
+                // `Clipboard.SetTextAsync`: a failure is ignored (the dialog is shown when the program is in an unknown state).
+                ui.ctx().copy_text(vm.exception_text.clone());
+            }
+        })
     });
     if fim.is_none() && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Escape)) {
         fim = Some(true);

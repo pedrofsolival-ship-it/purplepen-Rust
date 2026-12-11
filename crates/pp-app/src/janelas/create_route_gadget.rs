@@ -44,7 +44,7 @@ pub fn desenhar(
     }
     ui.add_space(8.0);
     let mut pasta = std::mem::take(&mut est.local::<Local>().pasta);
-    ui.columns(2, |colunas| {
+    super::colunas(ui, |colunas| {
         colunas[0].vertical(|ui| {
             grupo_cheio(ui, crate::t("ChangeText_fileNameMenuItem_Text", "File Name"), |ui| {
                 ui.add(

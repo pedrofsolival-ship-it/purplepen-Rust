@@ -9,6 +9,18 @@ use egui::{
 };
 use std::sync::Arc;
 
+/// The text of a check box or radio button laid out in `rect` after the box: wrapped to the room left (a text that
+/// fits stays on one line). Returns the galley, the top-left corner of the text and the middle height of its first
+/// line, where the box goes.
+fn texto_de_marca(p: &Painter, rect: Rect, texto: &str, cor: Color32) -> (Arc<egui::Galley>, Pos2, f32) {
+    let x = rect.min.x + metricas::LADO_CAIXA + metricas::ESPACO_TEXTO;
+    let largura = (rect.max.x - x + 1.0).max(1.0);
+    let g = p.layout(texto.to_string(), fonte(tipografia::COMPACTO), cor, largura);
+    let topo = rect.center().y - g.size().y / 2.0;
+    let primeira = g.rows.first().map_or(g.size().y, |r| r.rect().height());
+    (g.clone(), pos2(x, topo), topo + primeira / 2.0)
+}
+
 /// Visual state of a control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Estado {
@@ -136,7 +148,9 @@ pub fn botao_icone(ui: &mut Ui, icone: crate::icones::Icone, lado: f32) -> Respo
 /// Paints a check box (`marcada`) in a state, with the label to its right.
 pub fn pintar_caixa(p: &Painter, rect: Rect, texto: &str, marcada: bool, estado: Estado, foco: bool, c: &Cores) {
     let lado = metricas::LADO_CAIXA;
-    let caixa = Rect::from_min_size(pos2(rect.min.x, rect.center().y - lado / 2.0), Vec2::splat(lado));
+    let cor = if estado == Estado::Inativo { c.text_disabled } else { c.text };
+    let (galeria, canto, meio) = texto_de_marca(p, rect, texto, cor);
+    let caixa = Rect::from_min_size(pos2(rect.min.x, meio - lado / 2.0), Vec2::splat(lado));
     let (fundo, borda) = match (marcada, estado) {
         (true, Estado::Normal) => (c.check_bg, c.check_bg),
         (true, Estado::Sobre) => (c.check_hover_bg, c.check_hover_bg),
@@ -160,20 +174,19 @@ pub fn pintar_caixa(p: &Painter, rect: Rect, texto: &str, marcada: bool, estado:
             StrokeKind::Outside,
         );
     }
-    let cor = if estado == Estado::Inativo { c.text_disabled } else { c.text };
-    p.text(
-        pos2(caixa.max.x + metricas::ESPACO_TEXTO, rect.center().y),
-        Align2::LEFT_CENTER,
-        texto,
-        fonte(tipografia::COMPACTO),
-        cor,
-    );
+    p.galley(canto, galeria, cor);
 }
 
+/// The room of a check box or radio button. The text goes on one line; when it does not fit in the width left in a
+/// layout that wraps (a narrow dialog), it wraps to that width, so that nothing is cut.
 fn linha_com_texto(ui: &mut Ui, texto: &str) -> (Rect, Response) {
-    let g = ui.painter().layout_no_wrap(texto.to_string(), fonte(tipografia::COMPACTO), Color32::WHITE);
-    let tam =
-        vec2(metricas::LADO_CAIXA + metricas::ESPACO_TEXTO + g.size().x, metricas::ALTURA_CONTROLO.max(g.size().y));
+    let extra = metricas::LADO_CAIXA + metricas::ESPACO_TEXTO;
+    let mut g = ui.painter().layout_no_wrap(texto.to_string(), fonte(tipografia::COMPACTO), Color32::WHITE);
+    let livre = ui.available_width() - extra;
+    if ui.wrap_mode() == egui::TextWrapMode::Wrap && livre.is_finite() && livre >= 80.0 && g.size().x > livre {
+        g = ui.painter().layout(texto.to_string(), fonte(tipografia::COMPACTO), Color32::WHITE, livre);
+    }
+    let tam = vec2(extra + g.size().x, metricas::ALTURA_CONTROLO.max(g.size().y));
     ui.allocate_exact_size(tam, Sense::click())
 }
 
@@ -196,7 +209,9 @@ pub fn caixa_marcar(ui: &mut Ui, marcada: &mut bool, texto: &str) -> Response {
 /// Paints a radio button.
 pub fn pintar_opcao(p: &Painter, rect: Rect, texto: &str, escolhida: bool, estado: Estado, foco: bool, c: &Cores) {
     let lado = metricas::LADO_CAIXA;
-    let centro = pos2(rect.min.x + lado / 2.0, rect.center().y);
+    let cor = if estado == Estado::Inativo { c.text_disabled } else { c.text };
+    let (galeria, canto, meio) = texto_de_marca(p, rect, texto, cor);
+    let centro = pos2(rect.min.x + lado / 2.0, meio);
     let (fundo, borda) = match (escolhida, estado) {
         (true, Estado::Normal) => (c.check_bg, c.check_bg),
         (true, Estado::Sobre) => (c.check_hover_bg, c.check_hover_bg),
@@ -213,14 +228,7 @@ pub fn pintar_opcao(p: &Painter, rect: Rect, texto: &str, escolhida: bool, estad
     if foco {
         p.circle_stroke(centro, lado / 2.0 + 2.0, Stroke::new(1.5, c.focus_border));
     }
-    let cor = if estado == Estado::Inativo { c.text_disabled } else { c.text };
-    p.text(
-        pos2(rect.min.x + lado + metricas::ESPACO_TEXTO, rect.center().y),
-        Align2::LEFT_CENTER,
-        texto,
-        fonte(tipografia::COMPACTO),
-        cor,
-    );
+    p.galley(canto, galeria, cor);
 }
 
 /// A radio button; returns the response (`clicked()` when chosen).

@@ -276,7 +276,10 @@ pub fn erro_bloqueante(servico: &ServicoDialogos, mensagem: String) {
 
 /// The title of the window of a dialog and its minimum width.
 pub fn cabecalho(ui: &mut Ui, titulo: &str, largura: f32) {
-    ui.set_min_width(largura);
+    // Never wider than the window leaves for a dialog (its margins and frame), so that a narrow screen does not
+    // scroll sideways only because of this width.
+    let maximo = (ui.ctx().content_rect().width() - 40.0).max(200.0);
+    ui.set_min_width(largura.min(maximo));
     ui.label(RichText::new(titulo).strong());
     ui.add_space(8.0);
 }
@@ -287,10 +290,123 @@ pub fn rodape(ui: &mut Ui, ajuda: &str, ok: &str, ok_ativo: bool) -> Option<bool
     rodape_extra(ui, ajuda, ok, ok_ativo, |_| ())
 }
 
+/// The height of the footer when it is fixed at the bottom of a dialog that scrolls, logical pixels.
+pub const ALTURA_RODAPE: f32 = 40.0;
+
+/// The id of the place of the fixed footer of the dialog being drawn.
+fn id_rodape_fixo() -> egui::Id {
+    egui::Id::unique("pp-rodape-fixo")
+}
+
+/// Sets where the footer of the dialog being drawn goes when its content scrolls (`None`: in the content, after it).
+pub fn definir_rodape_fixo(ctx: &egui::Context, rect: Option<egui::Rect>) {
+    ctx.data_mut(|d| match rect {
+        Some(r) => {
+            d.insert_temp(id_rodape_fixo(), r);
+        }
+        None => d.remove::<egui::Rect>(id_rodape_fixo()),
+    });
+}
+
+/// Below this width of the window the two columns of a dialog go one under the other.
+pub const LARGURA_EMPILHAR: f32 = 760.0;
+
+/// The layout of a dialog whose columns are drawn side by side (`horizontal_top`): one under the other when the window
+/// is narrower than `largura` (the width the dialog needs with its columns side by side, margins included).
+pub fn disposicao_colunas(ctx: &egui::Context, largura: f32) -> Layout {
+    if ctx.content_rect().width() < largura { Layout::top_down(Align::Min) } else { Layout::left_to_right(Align::Min) }
+}
+
+/// `ui.columns(2, f)`, except on narrow screens (below [`LARGURA_EMPILHAR`]), where the second column goes under the
+/// first, each one with the whole width, so that the dialog does not need to scroll sideways. The place of the second
+/// column comes from the height of the first one in the previous frame (the dialog is drawn again when it changes).
+pub fn colunas<R>(ui: &mut Ui, f: impl FnOnce(&mut [Ui]) -> R) -> R {
+    if ui.ctx().content_rect().width() >= LARGURA_EMPILHAR {
+        return ui.columns(2, f);
+    }
+    let id = ui.scope_id().with("pp-colunas-empilhadas");
+    let altura_antes: f32 = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let topo = ui.cursor().min;
+    let largura = ui.available_width();
+    let espaco = ui.spacing().item_spacing.y;
+    let filho = |ui: &mut Ui, i: usize, y: f32| {
+        ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt(("pp-coluna", i))
+                .max_rect(egui::Rect::from_min_size(egui::pos2(topo.x, y), egui::vec2(largura, f32::INFINITY)))
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        )
+    };
+    let primeira = filho(ui, 0, topo.y);
+    let segunda = filho(ui, 1, topo.y + altura_antes + espaco);
+    let mut colunas = [primeira, segunda];
+    let r = f(&mut colunas);
+    let altura = colunas[0].min_rect().height();
+    if (altura - altura_antes).abs() > 0.5 {
+        ui.ctx().data_mut(|d| d.insert_temp(id, altura));
+        ui.ctx().request_repaint();
+    }
+    let total = colunas[0].min_rect().union(colunas[1].min_rect());
+    ui.advance_cursor_after_rect(total);
+    r
+}
+
+/// Whether the dialog being drawn scrolls, with its footer fixed at its bottom (see [`rodape_livre`]).
+pub fn rodape_esta_fixo(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<egui::Rect>(id_rodape_fixo())).is_some()
+}
+
+/// A footer of free layout (the buttons of a dialog with its own footer): drawn by `f` after the content, or, when the
+/// dialog scrolls, fixed at the bottom of the dialog so that its buttons are always visible.
+pub fn rodape_livre<R>(ui: &mut Ui, f: impl FnOnce(&mut Ui) -> R) -> R {
+    let fixo: Option<egui::Rect> = ui.ctx().data(|d| d.get_temp(id_rodape_fixo()));
+    let Some(rect) = fixo else {
+        return f(ui);
+    };
+    let fundo = ui.visuals().window_fill;
+    let separador = ui.visuals().widgets.noninteractive.bg_stroke;
+    egui::Area::new(ui.scope_id().with("pp-rodape-livre"))
+        .order(egui::Order::Tooltip)
+        .fixed_pos(rect.min)
+        .show(ui.ctx(), |ui| {
+            ui.set_width(rect.width());
+            ui.set_height(rect.height());
+            ui.painter().rect_filled(ui.max_rect(), 0.0, fundo);
+            ui.painter().hline(ui.max_rect().x_range(), ui.max_rect().top(), separador);
+            ui.add_space(6.0);
+            f(ui)
+        })
+        .inner
+}
+
 /// [`rodape`] with more controls on the left, after the help button (the "Preview..." button of the printing dialogs).
+/// When the dialog scrolls, the footer is drawn fixed at the bottom of the dialog, so that its buttons are always
+/// visible.
 pub fn rodape_extra(ui: &mut Ui, ajuda: &str, ok: &str, ok_ativo: bool, extra: impl FnOnce(&mut Ui)) -> Option<bool> {
-    let mut fim = None;
+    let fixo: Option<egui::Rect> = ui.ctx().data(|d| d.get_temp(id_rodape_fixo()));
+    if let Some(rect) = fixo {
+        let fundo = ui.visuals().window_fill;
+        let separador = ui.visuals().widgets.noninteractive.bg_stroke;
+        let area = egui::Area::new(ui.scope_id().with("pp-rodape"))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(rect.min)
+            .show(ui.ctx(), |ui| {
+                ui.set_width(rect.width());
+                ui.set_height(rect.height());
+                ui.painter().rect_filled(ui.max_rect(), 0.0, fundo);
+                ui.painter().hline(ui.max_rect().x_range(), ui.max_rect().top(), separador);
+                ui.add_space(6.0);
+                linha_rodape(ui, ajuda, ok, ok_ativo, extra)
+            });
+        return area.inner;
+    }
     ui.add_space(12.0);
+    linha_rodape(ui, ajuda, ok, ok_ativo, extra)
+}
+
+/// The line of the footer and its keys.
+fn linha_rodape(ui: &mut Ui, ajuda: &str, ok: &str, ok_ativo: bool, extra: impl FnOnce(&mut Ui)) -> Option<bool> {
+    let mut fim = None;
     ui.horizontal(|ui| {
         if !ajuda.is_empty() && botao_ajuda(ui).clicked() {
             crate::servicos::abrir_url(&format!("http://help.purple-pen.org/{ajuda}"));

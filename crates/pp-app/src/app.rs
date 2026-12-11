@@ -188,6 +188,12 @@ impl PurplePenApp {
                         crate::gancho("PROTO_COMANDO").and_then(|n| pp_app_core::main_window_commands::command_info(&n))
                 {
                     self.comando_inicial_enviado = true;
+                    // `PROTO_SEPARADOR` (captures of the gallery): the course tab to open before the command.
+                    if let Some(i) = crate::gancho("PROTO_SEPARADOR").and_then(|t| t.parse::<i32>().ok()) {
+                        j.nucleo.enviar(Box::new(move |vm| {
+                            let _ = vm.set_selected_tab_index(i);
+                        }));
+                    }
                     j.comando(info.name, None);
                 }
                 // `PROTO_DIALOGO` (captures of the gallery): a dialog of the map with sample data, see [`crate::galeria`].

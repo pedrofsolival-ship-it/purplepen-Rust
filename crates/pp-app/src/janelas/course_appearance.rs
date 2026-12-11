@@ -30,7 +30,8 @@ pub fn desenhar(
     _srv: &Arc<ServicoDialogos>,
 ) -> Option<bool> {
     cabecalho(ui, crate::t("CourseAppearanceDialog_Text", "Customize Appearance"), 770.0);
-    ui.horizontal_top(|ui| {
+    // Side by side; on narrow screens the right column goes under the left one.
+    ui.with_layout(super::disposicao_colunas(ui.ctx(), 1060.0), |ui| {
         // Left column: the sizes of the items.
         ui.vertical(|ui| {
             ui.set_width(370.0);
@@ -48,7 +49,10 @@ pub fn desenhar(
                 }
                 ui.add_space(4.0);
                 let ativo = vm.sizes_enabled();
-                egui::Grid::new("grelhaTamanhos").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
+                // On narrow screens the lists and the spacing give way, so that the grid fits in the window.
+                let estreito = ui.ctx().content_rect().width() < super::LARGURA_EMPILHAR;
+                let (largura_lista, espaco) = if estreito { (124.0_f32, 4.0) } else { (150.0, 8.0) };
+                egui::Grid::new("grelhaTamanhos").num_columns(3).spacing([espaco, 6.0]).show(ui, |ui| {
                     ui.label(crate::t("CourseAppearanceDialog_labelControlCircle_Text", "Control circle diameter:"));
                     numero(ui, "upDownControlCircle", &mut vm.control_circle_diameter, 1.0, 50.0, 0.1, ativo);
                     ui.label(crate::t("ChangeText_labelFontSizeMm_Text", "mm"));
@@ -70,7 +74,7 @@ pub fn desenhar(
                     if combo(
                         ui,
                         "comboBoxControlNumberStyle",
-                        120.0,
+                        largura_lista.min(120.0),
                         &mut i,
                         &[
                             crate::t("CourseAppearanceDialog_comboBoxControlNumberStyle_Items", "Arial"),
@@ -99,7 +103,7 @@ pub fn desenhar(
                     if combo(
                         ui,
                         "comboBoxScaleItemSizes",
-                        150.0,
+                        largura_lista,
                         &mut i,
                         &[
                             crate::t("CourseAppearanceDialog_comboBoxScaleItemSizes_Items", "Do not scale"),
@@ -222,7 +226,9 @@ pub fn desenhar(
     grupo(ui, crate::t("ColorChooserDialog_groupBoxPreview_Text", "Preview"), |ui| {
         let copia = vm.clone();
         let chave = format!("{:?}", vm.settings());
-        amostra::mostrar(ui, est, "aparencia", vec2(730.0, 110.0), &chave, |alvo| copia.draw_sample(alvo));
+        // As wide as the window allows, up to the width of C#.
+        let largura = 730.0_f32.min(ui.available_width() - 4.0).max(200.0);
+        amostra::mostrar(ui, est, "aparencia", vec2(largura, 110.0), &chave, |alvo| copia.draw_sample(alvo));
     });
     fim
 }

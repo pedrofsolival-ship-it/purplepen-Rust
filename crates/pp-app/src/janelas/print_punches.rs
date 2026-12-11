@@ -76,7 +76,7 @@ pub fn desenhar(
             });
         });
         ui.add_space(8.0);
-        ui.columns(2, |colunas| {
+        super::colunas(ui, |colunas| {
             percursos(&mut colunas[0], est, srv, controlador.as_ref(), &mut vm.courses, true);
             colunas[1].vertical(|ui| {
                 grupo_cheio(ui, crate::t("PrintCourses_copiesGroupBox_Text", "Copies"), |ui| {

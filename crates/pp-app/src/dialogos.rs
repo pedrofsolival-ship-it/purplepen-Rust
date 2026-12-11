@@ -392,6 +392,9 @@ pub struct AnfitriaoDialogos {
     pub nao_modais_desenhados: usize,
 }
 
+/// The space kept free around a dialog, inside the main window, logical pixels.
+const MARGEM_DIALOGO: f32 = 8.0;
+
 /// The texts of the buttons (English, phase 6 translates them).
 const OK: &str = "OK";
 const CANCELAR: &str = "Cancel";
@@ -409,9 +412,83 @@ impl AnfitriaoDialogos {
         let nome = pedido.nome;
         let estado = self.estados.entry(id).or_insert_with(|| novo_estado(pedido));
         let mut fim: Option<bool> = None;
-        let modal = egui::Modal::new(Id::unique(("pp-dialogo", id))).show(ctx, |ui| {
-            fim = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico);
+        // The dialog is never larger than the window: its content scrolls (texts wrap to its width), and when it
+        // scrolls the footer (help, OK, Cancel) stays fixed at the bottom of the dialog (see `janelas::rodape_extra`).
+        let id_modal = Id::unique(("pp-dialogo", id));
+        let id_fixo = id_modal.with("rodape-fixo");
+        let id_rolar = id_modal.with("rolar");
+        let anterior: Option<egui::Rect> = ctx.data(|d| d.get_temp(id_fixo));
+        // `Some((x, y))`: the dialog did not fit in the window (in width, in height) and is drawn scrolling.
+        let rolar: Option<(bool, bool)> = ctx.data(|d| d.get_temp(id_rolar));
+        let limite = ctx.content_rect().shrink(MARGEM_DIALOGO);
+        // The frame of the modal takes some room around the content.
+        let quadro = 2.0 * 12.0;
+        let modal = egui::Modal::new(id_modal).show(ctx, |ui| {
+            let Some((rolar_x, rolar_y)) = rolar else {
+                // It fits: drawn as it is.
+                fim = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico);
+                return;
+            };
+            let reserva = if anterior.is_some() { janelas::ALTURA_RODAPE } else { 0.0 };
+            let (largura, altura) = (limite.width() - quadro, limite.height() - quadro - reserva);
+            // Sideways only when the content really is wider than the window (a few pixels of frame do not count).
+            let mut rolagem = egui::ScrollArea::new([rolar_x, true])
+                .id_salt("pp-dialogo-rolagem")
+                .max_width(largura)
+                .max_height(altura)
+                .auto_shrink([true, true]);
+            // On the side that does not fit, the dialog takes all the room of the window.
+            if rolar_x {
+                rolagem = rolagem.min_scrolled_width(largura);
+            }
+            if rolar_y {
+                rolagem = rolagem.min_scrolled_height(altura);
+            }
+            let area = rolagem.show(ui, |ui| {
+                ui.set_max_width(largura);
+                janelas::definir_rodape_fixo(ui.ctx(), anterior);
+                let r = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico);
+                janelas::definir_rodape_fixo(ui.ctx(), None);
+                r
+            });
+            fim = area.inner;
+            if anterior.is_some() {
+                ui.add_space(janelas::ALTURA_RODAPE);
+            }
+            // The footer goes at the bottom of the dialog, over the room kept for it, from the next frame on.
+            let rect = ui.min_rect();
+            let fixo = egui::Rect::from_min_max(
+                egui::pos2(rect.left(), rect.bottom() - janelas::ALTURA_RODAPE),
+                rect.right_bottom(),
+            );
+            let largo = area.content_size.x > largura + 2.0;
+            let cabe = area.content_size.x <= largura + 1.0
+                && area.content_size.y + janelas::ALTURA_RODAPE <= limite.height() - quadro + 1.0;
+            ui.ctx().data_mut(|d| {
+                if cabe {
+                    // It fits again (the window grew): back to the plain drawing.
+                    d.remove::<(bool, bool)>(id_rolar);
+                    d.remove::<egui::Rect>(id_fixo);
+                } else {
+                    d.insert_temp(id_fixo, fixo);
+                    if largo != rolar_x {
+                        d.insert_temp(id_rolar, (largo, rolar_y));
+                    }
+                }
+            });
+            // (outside `data_mut`: the context is locked inside it)
+            if !cabe && largo != rolar_x {
+                ui.ctx().request_repaint();
+            }
         });
+        if rolar.is_none() {
+            let r = modal.response.rect;
+            let (x, y) = (r.width() > limite.width() + 1.0, r.height() > limite.height() + 1.0);
+            if x || y {
+                ctx.data_mut(|d| d.insert_temp(id_rolar, (x, y)));
+                ctx.request_repaint();
+            }
+        }
         let ocupado = matches!(estado, EstadoUi::Janela(j) if j.ocupado());
         // `should_close` without the click on the backdrop (batch 5.7-2a): a click outside the dialog does nothing, as
         // on the owner window of a modal dialog of C#; Esc (when no popup is open) cancels a dialog whose view does
@@ -475,10 +552,15 @@ impl AnfitriaoDialogos {
                     ..janelas::Estado::default()
                 }))
             });
+            let limite_nao_modal = ctx.content_rect().shrink(MARGEM_DIALOGO);
             egui::Window::new(titulo_nao_modal(nome))
                 .id(Id::unique(("pp-dono", d.id)))
                 .collapsible(false)
                 .resizable(false)
+                // On small screens the window keeps inside the screen and scrolls instead of being cut.
+                .max_height(limite_nao_modal.height())
+                .constrain_to(limite_nao_modal)
+                .scroll([false, true])
                 .show(ctx, |ui| fim = desenhar_vista(ui, nome, &mut *vm as &mut dyn Any, estado, servico));
             self.nao_modais_desenhados += 1;
             if let EstadoUi::Janela(j) = estado {
