@@ -34,7 +34,8 @@ jobs:
 
       - name: Pacotes do sistema
         run: |
-          sudo apt-get update
+          # Um repositório de terceiros do servidor (por exemplo o da Microsoft) pode falhar: os pacotes vêm do Ubuntu.
+          sudo apt-get update || echo "apt-get update falhou em algum repositório; continua"
           sudo apt-get install -y --no-install-recommends libfontconfig1-dev libfreetype-dev \
             libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libegl1 libegl-mesa0 xvfb dpkg-dev
 
@@ -183,7 +184,8 @@ jobs:
 
       - name: Pacotes do sistema
         run: |
-          sudo apt-get update
+          # Um repositório de terceiros do servidor (por exemplo o da Microsoft) pode falhar: os pacotes vêm do Ubuntu.
+          sudo apt-get update || echo "apt-get update falhou em algum repositório; continua"
           sudo apt-get install -y --no-install-recommends libfontconfig1-dev libfreetype-dev
 
       # A versão do projeto (README, Compilar): os avisos do clippy mudam de versão para versão.
