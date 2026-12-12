@@ -546,11 +546,13 @@ impl GraphicsTarget for SkiaGraphicsTarget<'_> {
         Ok(())
     }
 
-    /// `PushBlending`: only `Darken` is supported, by drawing with the Skia blend mode `Darken` (idempotent, so
-    /// no layer is needed).
+    /// `PushBlending`: drawing with the Skia blend mode of the same name (`Darken` is idempotent, so no layer is
+    /// needed; `Difference` and `Screen` serve the route choice lines on the screen).
     fn push_blending(&mut self, blend_mode: BlendMode) -> GraphicsResult<bool> {
         let new_mode = match blend_mode {
             BlendMode::Darken => sk::BlendMode::Darken,
+            BlendMode::Difference => sk::BlendMode::Difference,
+            BlendMode::Screen => sk::BlendMode::Screen,
         };
         self.blend_mode_stack.push(self.blend_mode);
         self.blend_mode = new_mode;
@@ -648,6 +650,22 @@ impl GraphicsTarget for SkiaGraphicsTarget<'_> {
     ) -> GraphicsResult<()> {
         let mut paint = sk::Paint::default();
         paint.set_color(self.convert_color(color));
+        self.create_pen_core(key, &paint, width, caps, join, miter_limit)
+    }
+
+    /// A pen of the exact screen color, without the color converter (nor the intensity).
+    fn create_screen_pen(
+        &mut self,
+        key: GraphicsKey,
+        rgba: [f32; 4],
+        width: f32,
+        caps: LineCapMode,
+        join: LineJoinMode,
+        miter_limit: f32,
+    ) -> GraphicsResult<()> {
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let mut paint = sk::Paint::default();
+        paint.set_color(sk::Color::from_argb(byte(rgba[3]), byte(rgba[0]), byte(rgba[1]), byte(rgba[2])));
         self.create_pen_core(key, &paint, width, caps, join, miter_limit)
     }
 

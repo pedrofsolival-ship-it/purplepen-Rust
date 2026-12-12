@@ -56,6 +56,17 @@ As linhas de escolha de rota servem para comparar os caminhos possíveis de uma 
 
 Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
 
+Cada rota mostra no mapa o seu número, num círculo da sua cor a meio do traçado.
+
+**Painel «Rotas».** O terceiro botão da coluna esquerda («Descrições», «Ordenação», «Rotas») mostra:
+
+- **Distância final:** o percurso medido pelas rotas escolhidas, e por baixo a distância pelas rotas mais curtas e pelas mais longas.
+- **Uma linha por rota, em cada pernada:** a cor, o comprimento, a diferença para a mais curta e a indicação «mais curta» ou «mais longa».
+
+Um clique numa rota escolhe-a (fica verde) e mostra-a no mapa. Um clique na rota escolhida volta à mais curta. Estas alterações podem ser anuladas (Editar > Anular).
+
+As rotas são desenhadas com cores vivas, apenas no ecrã. Por baixo do traço, o mapa aparece com as cores invertidas, por isso as linhas do mapa continuam visíveis através da rota.
+
 Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melhor rota e o da linha da pernada. Quando o percurso tem rotas, o painel de seleção do percurso mostra também o comprimento medido da outra forma (pelas linhas das pernadas ou pela escolha de rota).
 
 No ficheiro `.ppen`, cada rota é um elemento `route` dentro de `routes` no elemento `leg`, com o atributo `preferred="true"` na rota marcada como a melhor; a opção do percurso é o atributo `route-choice-length="true"` do elemento `options`. Os atributos `climb` e `climb-manual` de ficheiros antigos são ignorados ao ler e deixam de ser gravados.

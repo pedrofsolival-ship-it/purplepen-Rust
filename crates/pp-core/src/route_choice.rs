@@ -50,6 +50,8 @@ pub struct LegRouteChoices {
     pub routes: Vec<RouteChoice>,
     /// Index of the shortest route (the first one on a tie).
     pub shortest_index: usize,
+    /// Index of the longest route (the first one on a tie).
+    pub longest_index: usize,
     /// Index of the best route: the marked one, or else the shortest one.
     pub best_index: usize,
     /// Length of the leg as drawn without routes (straight line, or along its bends), in meters.
@@ -66,6 +68,46 @@ impl LegRouteChoices {
     pub fn shortest(&self) -> &RouteChoice {
         &self.routes[self.shortest_index]
     }
+
+    /// The longest route.
+    pub fn longest(&self) -> &RouteChoice {
+        &self.routes[self.longest_index]
+    }
+
+    /// The best route is the one the course setter marked (not the shortest one chosen automatically).
+    pub fn best_is_marked(&self) -> bool {
+        self.routes.iter().any(|r| r.preferred)
+    }
+}
+
+/// The route choices of a course (or of one part), with the course length measured four ways.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RouteSummary {
+    /// The legs with route choice lines, in course order.
+    pub legs: Vec<LegRouteChoices>,
+    /// The name of each leg of `legs`, such as «12 (41) → 13 (54)».
+    pub leg_names: Vec<String>,
+    /// Length along the leg lines, in meters.
+    pub straight: f32,
+    /// Length along the shortest route of each leg with routes (the leg line elsewhere), in meters.
+    pub shortest: f32,
+    /// Length along the longest route of each leg with routes (the leg line elsewhere), in meters.
+    pub longest: f32,
+    /// Length along the best (chosen) route of each leg with routes (the leg line elsewhere), in meters.
+    pub chosen: f32,
+    /// The course length follows the chosen routes (option of the course).
+    pub measured_along_routes: bool,
+}
+
+/// Finds the longest route among routes of the given lengths (the first one on a tie); `None` for no routes.
+pub fn longest(lengths: &[f32]) -> Option<usize> {
+    let mut longest: Option<usize> = None;
+    for (i, &length) in lengths.iter().enumerate() {
+        if longest.is_none_or(|l| length > lengths[l]) {
+            longest = Some(i);
+        }
+    }
+    longest
 }
 
 /// Finds the shortest route and the best route among routes of the given lengths: the best route is the first
@@ -124,6 +166,7 @@ pub fn leg_route_choices(
     let Some((shortest_index, best_index)) = shortest_and_best(&lengths, &preferred) else {
         return Ok(None);
     };
+    let longest_index = longest(&lengths).unwrap_or(shortest_index);
 
     let leg_id = query_event::find_leg(event_db, control_id1, control_id2)?;
     let leg_length = query_event::compute_leg_length(event_db, control_id1, control_id2, leg_id)?;
@@ -139,7 +182,15 @@ pub fn leg_route_choices(
             color: route_color(i, shortest_index, best_index),
         })
         .collect();
-    Ok(Some(LegRouteChoices { control_id1, control_id2, routes, shortest_index, best_index, leg_length }))
+    Ok(Some(LegRouteChoices {
+        control_id1,
+        control_id2,
+        routes,
+        shortest_index,
+        longest_index,
+        best_index,
+        leg_length,
+    }))
 }
 
 /// The length of the best route of a leg, in meters; `None` if the leg has no route choice lines.
@@ -186,6 +237,74 @@ pub fn course_route_choices(event_db: &EventDB, course_view: &CourseView<'_>) ->
     Ok(result)
 }
 
+/// The name of a control of a course view as the course setter sees it: the number and the code of a control
+/// («12 (41)»), «Start», «Finish», or the code of any other kind.
+fn control_name(event_db: &EventDB, view: &crate::course_view::ControlView) -> QueryResult<String> {
+    let control = event_db.get_control(view.control_id)?;
+    let code = control.code.clone().unwrap_or_default();
+    let capitalized = |text: &str| {
+        let mut chars = text.chars();
+        chars.next().map(|c| c.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
+    };
+    Ok(match control.kind {
+        ControlPointKind::Start => capitalized(crate::selection_description_text::START_SINGULAR()),
+        ControlPointKind::Finish => capitalized(crate::selection_description_text::FINISH_SINGULAR()),
+        ControlPointKind::Normal if view.ordinal > 0 && !code.is_empty() => format!("{} ({code})", view.ordinal),
+        ControlPointKind::Normal if view.ordinal > 0 => view.ordinal.to_string(),
+        _ => code,
+    })
+}
+
+/// The route choices of a course view and its length measured along the leg lines, the shortest, the longest and
+/// the chosen routes. The legs are counted as in the course view: the first leg of each split control.
+pub fn course_route_summary(event_db: &EventDB, course_view: &CourseView<'_>) -> QueryResult<RouteSummary> {
+    let mut summary = RouteSummary { legs: course_route_choices(event_db, course_view)?, ..RouteSummary::default() };
+    summary.measured_along_routes = course_view.measured_along_route_choices();
+    let control_views = course_view.control_views();
+    summary.leg_names = vec![String::new(); summary.legs.len()];
+    for from in control_views {
+        for &to_index in from.leg_to.iter().flatten() {
+            let Some(to) = usize::try_from(to_index).ok().and_then(|t| control_views.get(t)) else {
+                continue;
+            };
+            let found =
+                summary.legs.iter().position(|l| l.control_id1 == from.control_id && l.control_id2 == to.control_id);
+            if let Some(k) = found
+                && summary.leg_names[k].is_empty()
+            {
+                summary.leg_names[k] =
+                    format!("{} \u{2192} {}", control_name(event_db, from)?, control_name(event_db, to)?);
+            }
+        }
+    }
+    for from in control_views {
+        let (Some(leg_to), Some(leg_length)) = (&from.leg_to, &from.leg_length) else {
+            continue;
+        };
+        let (Some(&to_index), Some(&straight)) = (leg_to.first(), leg_length.first()) else {
+            continue;
+        };
+        summary.straight += straight;
+        let to = usize::try_from(to_index).ok().and_then(|t| control_views.get(t));
+        let leg = to.and_then(|to| {
+            summary.legs.iter().find(|l| l.control_id1 == from.control_id && l.control_id2 == to.control_id)
+        });
+        match leg {
+            Some(leg) => {
+                summary.shortest += leg.shortest().length;
+                summary.longest += leg.longest().length;
+                summary.chosen += leg.best().length;
+            }
+            None => {
+                summary.shortest += straight;
+                summary.longest += straight;
+                summary.chosen += straight;
+            }
+        }
+    }
+    Ok(summary)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +321,14 @@ mod tests {
     fn marked_route_is_best() {
         assert_eq!(shortest_and_best(&[300.0, 250.0, 400.0], &[false, false, true]), Some((1, 2)));
         assert_eq!(shortest_and_best(&[300.0, 250.0], &[false, true]), Some((1, 1)));
+    }
+
+    #[test]
+    fn longest_route() {
+        assert_eq!(longest(&[]), None);
+        assert_eq!(longest(&[300.0, 250.0, 400.0]), Some(2));
+        // A tie keeps the first one.
+        assert_eq!(longest(&[400.0, 250.0, 400.0]), Some(0));
     }
 
     #[test]

@@ -201,6 +201,12 @@ pub struct Instantaneo {
     pub mostrar_topologia: bool,
     /// See `mostrar_descricoes`.
     pub ativar_topologia: bool,
+    /// The route choice panel is shown in the left column.
+    pub mostrar_rotas: bool,
+    /// The route choices of the active course or part, for the route choice panel.
+    pub rotas: Option<pp_core::route_choice::RouteSummary>,
+    /// The selected route choice line.
+    pub rota_selecionada: Option<pp_core::controller::route_choices::RouteRef>,
     /// `SelectedObjectDescription`.
     pub selecao: Vec<TextPart>,
     /// The main window holds a controller (an event is open).
@@ -237,6 +243,9 @@ impl Instantaneo {
             mostrar_descricoes: vm.show_descriptions(),
             mostrar_topologia: vm.show_topology,
             ativar_topologia: vm.enable_topology,
+            mostrar_rotas: vm.show_routes,
+            rotas: vm.route_summary.clone(),
+            rota_selecionada: vm.selected_route,
             selecao: vm.selected_object_description.clone(),
             com_evento: vm.controller().is_some(),
             livre: true,

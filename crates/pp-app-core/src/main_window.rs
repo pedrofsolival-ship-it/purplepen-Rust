@@ -22,6 +22,7 @@ use pp_core::course_pdf::CoursePdfSettings;
 use pp_core::course_printing::CoursePrintSettings;
 use pp_core::description_printing::DescriptionPrintSettings;
 use pp_core::dialog_settings::RouteGadgetCreationSettings;
+use pp_core::event_db::ControlPoint;
 use pp_core::event_db::MapType;
 use pp_core::export_kml::ExportKmlSettings;
 use pp_core::geometry::{PointF, RectangleF};
@@ -31,9 +32,12 @@ use pp_core::map_display::MapDisplay;
 use pp_core::map_quality;
 use pp_core::map_viewport_controller::{MapAreaShowMode, MapViewportController};
 use pp_core::misc_text;
+use pp_core::object_store::Id;
 use pp_core::ocad_creation::OcadCreationSettings;
 use pp_core::printing_abstractions::PrintingPaperSizeWithMargins;
 use pp_core::punch_printing::CorePunchPrintSettings;
+use pp_core::route_choice::{self, RouteSummary};
+use pp_core::route_overlay_line::RouteOverlayLine;
 use pp_core::selection_describer::TextPart;
 use pp_core::services::{NonModalDialog, Services};
 use pp_core::symbol_db::{Symbol, SymbolDB};
@@ -134,6 +138,15 @@ pub struct MainWindowViewModel {
     pub show_topology: bool,
     /// The topology view can be chosen (`EnableTopology`).
     pub enable_topology: bool,
+    /// The route choice panel is shown in the left column (instead of the descriptions or the topology).
+    pub show_routes: bool,
+    /// The route choices of the active course or part, measured, for the route choice panel; `None` for the all
+    /// controls view and for score courses.
+    pub route_summary: Option<RouteSummary>,
+    /// The selected route choice line as (start control, end control, route index).
+    pub selected_route: Option<(Id<ControlPoint>, Id<ControlPoint>, usize)>,
+    /// The route choice lines drawn over the map, for the numbers of the routes; `None` while they are hidden.
+    pub route_overlay: Option<Vec<RouteOverlayLine>>,
     /// The names of the course tabs (`TabNames`).
     pub tab_names: Vec<String>,
     /// The selected tab (`SelectedTabIndex`).
@@ -211,6 +224,10 @@ impl MainWindowViewModel {
             course_part_banner: CoursePartBannerViewModel::new(),
             show_topology: false,
             enable_topology: false,
+            show_routes: false,
+            route_summary: None,
+            selected_route: None,
+            route_overlay: None,
             tab_names: Vec::new(),
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
@@ -293,19 +310,71 @@ impl MainWindowViewModel {
 
     /// The left column shows the descriptions (`ShowDescriptions`).
     pub fn show_descriptions(&self) -> bool {
-        !self.show_topology
+        !self.show_topology && !self.show_routes
     }
 
     /// Shows the descriptions in the left column (`ShowDescriptions` setter).
     pub fn set_show_descriptions(&mut self, value: bool) -> ControllerResult<()> {
         if value {
             self.set_show_topology(false)?;
+            self.show_routes = false;
+        }
+        Ok(())
+    }
+
+    /// Shows the route choice panel in the left column, or the descriptions again.
+    pub fn set_show_routes(&mut self, value: bool) -> ControllerResult<()> {
+        if value {
+            self.set_show_topology(false)?;
+        }
+        self.show_routes = value;
+        Ok(())
+    }
+
+    /// Marks a route as the best (chosen) route of its leg, or, with `None`, lets the shortest route be the best.
+    pub fn set_best_route(
+        &mut self,
+        control_id1: Id<ControlPoint>,
+        control_id2: Id<ControlPoint>,
+        index: Option<usize>,
+    ) -> ControllerResult<()> {
+        if let Some(shared) = self.controller.clone() {
+            lock_controller(&shared).set_best_route(control_id1, control_id2, index)?;
+        }
+        Ok(())
+    }
+
+    /// Selects a route choice line, shows the route choice lines and brings the route into view.
+    pub fn select_route(
+        &mut self,
+        control_id1: Id<ControlPoint>,
+        control_id2: Id<ControlPoint>,
+        index: usize,
+    ) -> ControllerResult<()> {
+        let Some(shared) = self.controller.clone() else {
+            return Ok(());
+        };
+        let path = {
+            let mut controller = lock_controller(&shared);
+            controller.set_show_route_choices(true);
+            controller.set_selected_route(Some((control_id1, control_id2, index)));
+            route_choice::leg_route_choices(controller.event_db(), control_id1, control_id2)?
+                .and_then(|leg| leg.routes.into_iter().nth(index))
+                .map(|r| r.path)
+        };
+        if let Some(path) = path
+            && let Some(bounds) = bounds_of(&path)
+        {
+            self.scroll_map_rectangle_into_view(bounds);
         }
         Ok(())
     }
 
     /// Shows or hides the topology view (`OnShowTopologyChanged`).
     pub fn set_show_topology(&mut self, value: bool) -> ControllerResult<()> {
+        if value {
+            self.show_routes = false;
+        }
         if self.show_topology == value {
             return Ok(());
         }
@@ -323,7 +392,20 @@ impl MainWindowViewModel {
         }
         let mut controller = lock_controller(&shared);
         let lines = controller.route_overlay_lines()?;
+        self.route_overlay.clone_from(&lines);
         controller.map_display_mut().set_route_overlay(lines);
+        Ok(())
+    }
+
+    /// The route choices of the active course for the route choice panel.
+    fn update_route_summary(&mut self) -> ControllerResult<()> {
+        (self.route_summary, self.selected_route) = match self.controller.clone() {
+            Some(shared) => {
+                let mut controller = lock_controller(&shared);
+                (controller.active_route_summary()?, controller.selected_route())
+            }
+            None => (None, None),
+        };
         Ok(())
     }
 
@@ -445,6 +527,7 @@ impl MainWindowViewModel {
             self.update_topology()?;
             self.update_topology_highlight();
             self.update_route_overlay()?;
+            self.update_route_summary()?;
             self.update_custom_symbol_text();
 
             // Warn about non-renderable objects and missing fonts: the controller reports each list only once
@@ -888,4 +971,18 @@ impl MainWindowViewModel {
     pub fn topology_viewer_right_button_cancel_drag(&self) {
         self.with_controller((), |c| c.right_button_cancel_drag(Pane::Topology));
     }
+}
+
+/// The rectangle around a path, widened by 5 mm so the route is not at the edge of the map viewer.
+fn bounds_of(path: &[PointF]) -> Option<RectangleF> {
+    let first = path.first()?;
+    let (mut left, mut right, mut top, mut bottom) = (first.x, first.x, first.y, first.y);
+    for p in path {
+        left = left.min(p.x);
+        right = right.max(p.x);
+        top = top.min(p.y);
+        bottom = bottom.max(p.y);
+    }
+    const MARGIN: f32 = 5.0;
+    Some(RectangleF::new(left - MARGIN, top - MARGIN, right - left + 2.0 * MARGIN, bottom - top + 2.0 * MARGIN))
 }

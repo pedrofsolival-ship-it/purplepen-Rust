@@ -233,26 +233,35 @@ impl JanelaPrincipal {
                         .frame(egui::Frame::new().fill(cor("SubtleBarBackground")).inner_margin(2.0))
                         .show(ui, |ui| {
                             ui.add_enabled_ui(inst.livre, |ui| {
-                                // The two `ButtonRadioButton`s of class `Small`; the text wraps in a narrow column.
-                                ui.columns(2, |c| {
-                                    let opcoes = [
-                                        (
-                                            inst.mostrar_descricoes,
-                                            crate::t("MainFrame_radioButtonDescriptions_Text", "Descriptions"),
-                                            true,
-                                        ),
-                                        (
-                                            inst.mostrar_topologia,
-                                            crate::t("MainFrame_radioButtonTopology_Text", "Ordering"),
-                                            inst.ativar_topologia,
-                                        ),
-                                    ];
+                                // The two `ButtonRadioButton`s of class `Small` and the route choice panel; the
+                                // text wraps in a narrow column.
+                                let opcoes = [
+                                    (
+                                        inst.mostrar_descricoes,
+                                        crate::t("MainFrame_radioButtonDescriptions_Text", "Descriptions"),
+                                        true,
+                                    ),
+                                    (
+                                        inst.mostrar_topologia,
+                                        crate::t("MainFrame_radioButtonTopology_Text", "Ordering"),
+                                        inst.ativar_topologia,
+                                    ),
+                                    (inst.mostrar_rotas, crate::t("RoutePanel_button", "Routes"), inst.com_evento),
+                                ];
+                                // Three equal buttons when they fit; in a narrow column a button goes to the next
+                                // line instead of breaking its text in the middle of a word.
+                                let espaco = ui.spacing().item_spacing.x;
+                                let largura = ((ui.available_width() - 2.0 * espaco) / 3.0).floor();
+                                // Below this width each button keeps the width of its text.
+                                let largura = if largura >= 96.0 { largura } else { 0.0 };
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                    ui.spacing_mut().button_padding = vec2(5.0, 1.0);
+                                    ui.spacing_mut().item_spacing.x = espaco.min(4.0);
                                     for (k, (escolhida, texto, ativa)) in opcoes.into_iter().enumerate() {
                                         let b =
-                                            egui::Button::selectable(escolhida, egui::RichText::new(texto).size(12.0))
-                                                .wrap();
-                                        let w = c[k].available_width();
-                                        if c[k].add_enabled(ativa, b.min_size(vec2(w, 22.0))).clicked() {
+                                            egui::Button::selectable(escolhida, egui::RichText::new(texto).size(12.0));
+                                        if ui.add_enabled(ativa, b.min_size(vec2(largura, 22.0))).clicked() {
                                             vista_nova = Some(k as u8);
                                         }
                                     }
@@ -261,7 +270,9 @@ impl JanelaPrincipal {
                         });
                     egui::CentralPanel::no_frame().show(ui, |ui| {
                         self.rects.insert("painel-esquerdo".to_string(), ui.max_rect());
-                        if inst.mostrar_topologia {
+                        if inst.mostrar_rotas {
+                            paineis_acoes.extend(crate::painel_rotas::painel_rotas(ui, inst));
+                        } else if inst.mostrar_topologia {
                             self.topologia.show_with(ui, guarda.as_deref_mut(), Some(adiar));
                         } else {
                             let (data, sel) = (&self.copia_descricao.0, self.copia_descricao.1);
@@ -369,7 +380,8 @@ impl JanelaPrincipal {
             self.nucleo.enviar(Box::new(move |vm| {
                 let _ = match v {
                     0 => vm.set_show_descriptions(true),
-                    _ => vm.set_show_topology(true),
+                    1 => vm.set_show_topology(true),
+                    _ => vm.set_show_routes(true),
                 };
             }));
         }
@@ -397,6 +409,8 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
             let mut c = lock_controller(&shared);
             vm.course_part_banner.properties_button_clicked(&mut c, dialogos.as_ref())
         }
+        AcaoPainel::EscolherRota(c1, c2, i) => vm.set_best_route(c1, c2, i),
+        AcaoPainel::SelecionarRota(c1, c2, i) => vm.select_route(c1, c2, i),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");
