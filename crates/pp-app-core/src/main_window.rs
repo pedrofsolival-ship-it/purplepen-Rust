@@ -37,7 +37,6 @@ use pp_core::ocad_creation::OcadCreationSettings;
 use pp_core::printing_abstractions::PrintingPaperSizeWithMargins;
 use pp_core::punch_printing::CorePunchPrintSettings;
 use pp_core::route_choice::{self, RouteSummary};
-use pp_core::route_overlay_line::RouteOverlayLine;
 use pp_core::selection_describer::TextPart;
 use pp_core::services::{NonModalDialog, Services};
 use pp_core::symbol_db::{Symbol, SymbolDB};
@@ -145,8 +144,6 @@ pub struct MainWindowViewModel {
     pub route_summary: Option<RouteSummary>,
     /// The selected route choice line as (start control, end control, route index).
     pub selected_route: Option<(Id<ControlPoint>, Id<ControlPoint>, usize)>,
-    /// The route choice lines drawn over the map, for the numbers of the routes; `None` while they are hidden.
-    pub route_overlay: Option<Vec<RouteOverlayLine>>,
     /// The names of the course tabs (`TabNames`).
     pub tab_names: Vec<String>,
     /// The selected tab (`SelectedTabIndex`).
@@ -227,7 +224,6 @@ impl MainWindowViewModel {
             show_routes: false,
             route_summary: None,
             selected_route: None,
-            route_overlay: None,
             tab_names: Vec::new(),
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
@@ -344,6 +340,21 @@ impl MainWindowViewModel {
         Ok(())
     }
 
+    /// Deletes a route choice line, as one undo command.
+    pub fn delete_route(
+        &mut self,
+        control_id1: Id<ControlPoint>,
+        control_id2: Id<ControlPoint>,
+        index: usize,
+    ) -> ControllerResult<()> {
+        if let Some(shared) = self.controller.clone() {
+            let mut controller = lock_controller(&shared);
+            controller.set_selected_route(Some((control_id1, control_id2, index)));
+            controller.delete_selected_route()?;
+        }
+        Ok(())
+    }
+
     /// Selects a route choice line, shows the route choice lines and brings the route into view.
     pub fn select_route(
         &mut self,
@@ -357,6 +368,8 @@ impl MainWindowViewModel {
         let path = {
             let mut controller = lock_controller(&shared);
             controller.set_show_route_choices(true);
+            // The route alone is selected, so that Delete removes it.
+            controller.clear_selection();
             controller.set_selected_route(Some((control_id1, control_id2, index)));
             route_choice::leg_route_choices(controller.event_db(), control_id1, control_id2)?
                 .and_then(|leg| leg.routes.into_iter().nth(index))
@@ -392,7 +405,6 @@ impl MainWindowViewModel {
         }
         let mut controller = lock_controller(&shared);
         let lines = controller.route_overlay_lines()?;
-        self.route_overlay.clone_from(&lines);
         controller.map_display_mut().set_route_overlay(lines);
         Ok(())
     }

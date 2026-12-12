@@ -2163,6 +2163,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "RouteChoiceBar_select", "Select Route"),
     ("UIText", "RouteChoiceBar_show", "Show Routes"),
     ("UIText", "RoutePanel_button", "Routes"),
+    ("UIText", "RoutePanel_deleteTip", "Delete this route"),
     ("UIText", "RoutePanel_final", "Final distance: {0}"),
     ("UIText", "RoutePanel_longestTag", "longest"),
     ("UIText", "RoutePanel_noCourse", "Open a course to see its route choices."),

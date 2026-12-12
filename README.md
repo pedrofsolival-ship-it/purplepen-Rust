@@ -56,14 +56,12 @@ As linhas de escolha de rota servem para comparar os caminhos possíveis de uma 
 
 Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
 
-Cada rota mostra no mapa o seu número, num círculo da sua cor a meio do traçado.
-
 **Painel «Rotas».** O terceiro botão da coluna esquerda («Descrições», «Ordenação», «Rotas») mostra:
 
 - **Distância final:** o percurso medido pelas rotas escolhidas, e por baixo a distância pelas rotas mais curtas e pelas mais longas.
-- **Uma linha por rota, em cada pernada:** a cor, o comprimento, a diferença para a mais curta e a indicação «mais curta» ou «mais longa».
+- **Uma linha por rota, em cada pernada:** o botão × para a apagar, a cor, o comprimento, a diferença para a mais curta e a indicação «mais curta» ou «mais longa».
 
-Um clique numa rota escolhe-a (fica verde) e mostra-a no mapa. Um clique na rota escolhida volta à mais curta. Estas alterações podem ser anuladas (Editar > Anular).
+Um clique numa rota escolhe-a (fica verde) e mostra-a no mapa. Um clique na rota escolhida volta à mais curta. Para apagar uma rota, use o × da sua linha, ou escolha-a no painel e prima Delete. Todas estas alterações podem ser anuladas (Ctrl+Z ou Editar > Anular).
 
 As rotas são desenhadas com cores vivas, apenas no ecrã. Por baixo do traço, o mapa aparece com as cores invertidas, por isso as linhas do mapa continuam visíveis através da rota.
 

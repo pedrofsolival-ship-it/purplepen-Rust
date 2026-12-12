@@ -45,6 +45,18 @@ fn amostra(ui: &mut Ui, cor: Color32) {
     ui.painter().rect_filled(rect.shrink(1.0), 2.0, cor);
 }
 
+/// A small «×» button, drawn with two lines (the fonts of the program have no such symbol).
+fn botao_apagar(ui: &mut Ui) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+    let visuals = ui.style().interact(&r);
+    ui.painter().rect(rect, 3.0, visuals.weak_bg_fill, visuals.bg_stroke, egui::StrokeKind::Inside);
+    let c = rect.shrink(5.0);
+    let stroke = egui::Stroke::new(1.6, visuals.fg_stroke.color);
+    ui.painter().line_segment([c.left_top(), c.right_bottom()], stroke);
+    ui.painter().line_segment([c.right_top(), c.left_bottom()], stroke);
+    r
+}
+
 /// Draws the route choice panel; the action chosen, if any.
 pub fn painel_rotas(ui: &mut Ui, inst: &crate::nucleo::Instantaneo) -> Vec<AcaoPainel> {
     let mut acoes = Vec::new();
@@ -111,21 +123,27 @@ fn conteudo(ui: &mut Ui, resumo: &RouteSummary, acoes: &mut Vec<AcaoPainel>) {
             if !nota.is_empty() {
                 texto.push_str(&format!("   ({nota})"));
             }
-            let r = ui
+            let (r, apagar) = ui
                 .horizontal(|ui| {
+                    // The delete button first, so that it stays visible in a narrow column.
+                    let apagar = botao_apagar(ui).on_hover_text(crate::t("RoutePanel_deleteTip", "Delete this route"));
+                    apagar.surrender_focus();
                     amostra(ui, cor_rota(route.color));
                     let mut rt = RichText::new(texto);
                     if escolhida {
                         rt = rt.strong();
                     }
-                    ui.selectable_label(escolhida, rt)
+                    (ui.selectable_label(escolhida, rt), apagar.clicked())
                 })
-                .inner
-                .on_hover_text(crate::t(
-                    "RoutePanel_rowTip",
-                    "Click to choose this route; click the chosen route again to go back to the shortest.",
-                ));
+                .inner;
+            let r = r.on_hover_text(crate::t(
+                "RoutePanel_rowTip",
+                "Click to choose this route; click the chosen route again to go back to the shortest.",
+            ));
             r.surrender_focus();
+            if apagar {
+                acoes.push(AcaoPainel::ApagarRota(leg.control_id1, leg.control_id2, i));
+            }
             if r.clicked() {
                 // A click on the marked route removes the mark; on any other route, marks it.
                 let nova = if route.preferred { None } else { Some(i) };
