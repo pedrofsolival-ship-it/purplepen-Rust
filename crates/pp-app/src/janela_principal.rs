@@ -230,7 +230,14 @@ impl JanelaPrincipal {
                         .frame(egui::Frame::new())
                         .show(ui, |ui| {
                             let geometria = inst.geometria.as_ref();
-                            paineis_acoes.extend(paineis::painel_selecao(ui, &inst.selecao, geometria, inst.livre));
+                            let itens = inst.itens_selecionados;
+                            paineis_acoes.extend(paineis::painel_selecao(
+                                ui,
+                                &inst.selecao,
+                                geometria,
+                                itens,
+                                inst.livre,
+                            ));
                         });
                     egui::Panel::bottom("pp-vistas")
                         .frame(egui::Frame::new().fill(cor("SubtleBarBackground")).inner_margin(2.0))
@@ -351,7 +358,9 @@ impl JanelaPrincipal {
             }
         }
         menus::teclas(&ctx, &self.inst, &mut acoes);
-        self.enviar(acoes, paineis_acoes, adiados.into_inner(), separador_novo, zoom_novo, vista_nova);
+        // The Shift key goes with the mouse events: with it, a click adds an item to the selection.
+        let shift = ctx.input(|i| i.modifiers.shift);
+        self.enviar(acoes, paineis_acoes, adiados.into_inner(), shift, separador_novo, zoom_novo, vista_nova);
         if pedir_inatividade {
             self.nucleo.pedir_inatividade();
         }
@@ -359,17 +368,20 @@ impl JanelaPrincipal {
     }
 
     /// Sends what the user asked for to the worker, in order: the mouse events first (they happened first).
+    #[allow(clippy::too_many_arguments)]
     fn enviar(
         &self,
         acoes: Vec<Acao>,
         paineis_acoes: Vec<AcaoPainel>,
         adiados: Vec<(Pane, FancyMouseEvent, f32)>,
+        shift: bool,
         separador: Option<i32>,
         zoom: Option<f32>,
         vista: Option<u8>,
     ) {
         if !adiados.is_empty() {
             self.nucleo.enviar(Box::new(move |vm| {
+                vm.set_shift_held(shift);
                 for (pane, e, px) in adiados {
                     route_fancy_event(vm, pane, &e, px);
                 }

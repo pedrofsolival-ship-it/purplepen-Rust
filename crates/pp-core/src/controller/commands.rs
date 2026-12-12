@@ -175,6 +175,12 @@ impl Controller {
             // The selected route choice line; the mode goes on.
             return self.delete_selected_route();
         }
+        // Several items selected: all are deleted, in one command (not in the C#).
+        let items = self.selected_specials();
+        if !items.is_empty() {
+            self.delete_specials(&items)?;
+            return Ok(true);
+        }
         self.cancel_mode();
         let selection = self.selection()?;
         if selection.selection_kind == SelectionKind::None && self.selected_route().is_some() {
