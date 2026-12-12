@@ -444,6 +444,10 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::AjustarPaginaRecorte(nivel) => vm.fit_print_area_to_map_crop(nivel),
         AcaoPainel::GeometriaItem(g) => vm.set_item_geometry(g),
         AcaoPainel::ManterProporcoes(manter) => vm.set_keep_proportions(manter),
+        AcaoPainel::Alinhar(parametro) => vm.align_items(Some(parametro)),
+        AcaoPainel::Distribuir(horizontal) => {
+            vm.distribute_items(Some(if horizontal { "horizontal" } else { "vertical" }))
+        }
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

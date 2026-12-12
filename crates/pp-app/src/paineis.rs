@@ -63,6 +63,10 @@ pub enum AcaoPainel {
     GeometriaItem(pp_core::controller::item_geometry::ItemGeometry),
     /// The «Keep proportions» box of the selection panel, also used by the handles on the map.
     ManterProporcoes(bool),
+    /// The selection panel aligns the items selected together: left, center, right, top, middle or bottom.
+    Alinhar(&'static str),
+    /// The selection panel distributes the items selected together (true: horizontally).
+    Distribuir(bool),
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -134,12 +138,56 @@ pub fn painel_selecao(
                     ))
                     .wrap(),
                 );
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                ui.spacing_mut().interact_size.y = 20.0;
+                ui.add_enabled_ui(livre, |ui| acao = botoes_alinhar(ui, itens));
             }
             if let Some(g) = geometria {
                 ui.add_space(10.0);
                 ui.spacing_mut().item_spacing.y = 4.0;
                 ui.spacing_mut().interact_size.y = 20.0;
                 ui.add_enabled_ui(livre, |ui| acao = campos_geometria(ui, g));
+            }
+        });
+    });
+    acao
+}
+
+/// The buttons to align and distribute the items selected together (not in the C#).
+fn botoes_alinhar(ui: &mut Ui, itens: usize) -> Option<AcaoPainel> {
+    let mut acao = None;
+    ui.add_space(6.0);
+    ui.label(RichText::new(crate::t("ItemAlign_title", "Align")).strong());
+    let linhas: [[(&'static str, &'static str, &'static str); 3]; 2] = [
+        [
+            ("left", "ItemAlign_left", "Left"),
+            ("center", "ItemAlign_center", "Center"),
+            ("right", "ItemAlign_right", "Right"),
+        ],
+        [
+            ("top", "ItemAlign_top", "Top"),
+            ("middle", "ItemAlign_middle", "Middle"),
+            ("bottom", "ItemAlign_bottom", "Bottom"),
+        ],
+    ];
+    for linha in linhas {
+        ui.horizontal_wrapped(|ui| {
+            for (parametro, chave, ingles) in linha {
+                if ui.button(crate::t(chave, ingles)).clicked() {
+                    acao = Some(AcaoPainel::Alinhar(parametro));
+                }
+            }
+        });
+    }
+    ui.add_space(4.0);
+    ui.label(RichText::new(crate::t("ItemDistribute_title", "Distribute (three items or more)")).strong());
+    ui.add_enabled_ui(itens >= 3, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(crate::t("ItemDistribute_horizontal", "Horizontally")).clicked() {
+                acao = Some(AcaoPainel::Distribuir(true));
+            }
+            if ui.button(crate::t("ItemDistribute_vertical", "Vertically")).clicked() {
+                acao = Some(AcaoPainel::Distribuir(false));
             }
         });
     });

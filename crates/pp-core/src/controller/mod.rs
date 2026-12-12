@@ -63,6 +63,7 @@
 //! - `Debug.Assert` and the `eventDB.Validate()` of debug builds are not reproduced.
 //! - The user settings are saved best effort: a failed save does not abort loading (C#: the exception escapes).
 
+pub mod align;
 pub mod clipboard;
 pub mod commands;
 pub mod exports;
