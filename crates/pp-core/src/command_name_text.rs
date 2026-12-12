@@ -299,3 +299,7 @@ pub fn SET_MAP_CROP() -> &'static str {
 pub fn PASTE() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "Paste", "Paste")
 }
+/// `ChangePositionAndSize` (not in the C#).
+pub fn CHANGE_POSITION_AND_SIZE() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "ChangePositionAndSize", "Change Position and Size")
+}

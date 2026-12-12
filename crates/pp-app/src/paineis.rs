@@ -11,6 +11,7 @@ use pp_app_core::description_popup::{DescriptionPopupViewModel, PopupGridItemKin
 use pp_app_core::description_viewer::{
     DescriptionChangeCommandData, DescriptionData, DescriptionViewerViewModel, SelectedLines,
 };
+use pp_core::controller::item_geometry::ItemGeometry;
 use pp_core::controller::{DescriptionValue, PrintAreaKind, VariationDescriber};
 use pp_core::description_renderer::{DescriptionRenderer, HitTestKind, HitTestResult};
 use pp_core::event_db::{ControlPoint, Course, DescriptionKind, MapCropShape};
@@ -58,15 +59,24 @@ pub enum AcaoPainel {
     CopiarRecorte(PrintAreaKind, Id<Course>),
     /// The map panel fits the print area of a level to its crop.
     AjustarPaginaRecorte(PrintAreaKind),
+    /// The selection panel gave an item a new position, size or angle.
+    GeometriaItem(pp_core::controller::item_geometry::ItemGeometry),
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Selection panel
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The selection panel (`SelectionPanel.CreateTextBlocks`): a title, bold headers, indented lines, on white.
-pub fn painel_selecao(ui: &mut Ui, partes: &[TextPart]) {
+/// The selection panel (`SelectionPanel.CreateTextBlocks`): a title, bold headers, indented lines, on white. When an
+/// item of the event is selected, the fields of its position and size follow (not in the C#).
+pub fn painel_selecao(
+    ui: &mut Ui,
+    partes: &[TextPart],
+    geometria: Option<&ItemGeometry>,
+    livre: bool,
+) -> Option<AcaoPainel> {
     const BASE: f32 = 15.0;
+    let mut acao = None;
     let fundo = pp_ui::tema::token_cor(ui.visuals().dark_mode, "PanelBackground");
     egui::Frame::new().fill(fundo).inner_margin(3.0).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
@@ -107,8 +117,111 @@ pub fn painel_selecao(ui: &mut Ui, partes: &[TextPart]) {
                     }
                 });
             }
+            if let Some(g) = geometria {
+                ui.add_space(10.0);
+                ui.spacing_mut().item_spacing.y = 4.0;
+                ui.spacing_mut().interact_size.y = 20.0;
+                ui.add_enabled_ui(livre, |ui| acao = campos_geometria(ui, g));
+            }
         });
     });
+    acao
+}
+
+/// The values being typed in the position and size fields, kept between frames.
+#[derive(Clone, Copy)]
+struct RascunhoGeometria {
+    /// The item as the fields last saw it.
+    base: ItemGeometry,
+    /// Left, top, width, height and angle, as typed.
+    valores: [f32; 5],
+    /// The proportions are kept when the width or the height changes.
+    proporcoes: bool,
+    /// A field was being typed in or dragged in the last frame.
+    editando: bool,
+}
+
+/// The fields of the position and size of the selected item: the change is sent when a field is left (Enter, Tab,
+/// a click elsewhere) or a drag over a number ends, so that each change is one undo.
+fn campos_geometria(ui: &mut Ui, g: &ItemGeometry) -> Option<AcaoPainel> {
+    let chave = ui.make_persistent_id("pp-geometria-item");
+    let valores_de = |g: &ItemGeometry| [g.left, g.top, g.width, g.height, g.angle.unwrap_or(0.0)];
+    let guardado: Option<RascunhoGeometria> = ui.data(|d| d.get_temp(chave));
+    let mut r = match guardado {
+        Some(r) if r.base.special_id == g.special_id && (r.editando || r.base == *g) => r,
+        Some(r) if r.base.special_id == g.special_id => {
+            RascunhoGeometria { base: *g, valores: valores_de(g), proporcoes: r.proporcoes, editando: false }
+        }
+        _ => RascunhoGeometria { base: *g, valores: valores_de(g), proporcoes: g.keep_proportions, editando: false },
+    };
+
+    let preto = ui.visuals().strong_text_color();
+    let titulo = RichText::new(crate::t("ItemGeometry_title", "Position and size"))
+        .font(pp_ui::tema::fonte_negrito(15.0))
+        .color(preto);
+    let dica = crate::t(
+        "ItemGeometry_tip",
+        "Top left corner of the item, in millimeters on the map. Type a value and press Enter, or drag over the number.",
+    );
+    ui.label(titulo).on_hover_text(dica);
+
+    // One field a line, so that they fit in a narrow column.
+    let mut enviar = false;
+    let mut editando = false;
+    let com_tamanho = g.can_change_width || g.can_change_height;
+    let campos: [(usize, &str, &'static str, bool); 4] = [
+        (0, "ItemGeometry_x", "X", true),
+        (1, "ItemGeometry_y", "Y", true),
+        (2, "ItemGeometry_width", "Width", g.can_change_width),
+        (3, "ItemGeometry_height", "Height", g.can_change_height),
+    ];
+    egui::Grid::new("pp-geometria-grelha").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+        for (i, chave_texto, ingles, ativo) in campos {
+            if i >= 2 && !com_tamanho {
+                break;
+            }
+            ui.label(crate::t(chave_texto, ingles)).on_hover_text(dica);
+            let campo = egui::DragValue::new(&mut r.valores[i]).speed(0.1).fixed_decimals(2).suffix(" mm");
+            let resp = ui.add_enabled_ui(ativo, |ui| ui.add_sized([110.0, 20.0], campo)).inner;
+            if resp.changed() && r.proporcoes && g.can_change_width && g.can_change_height {
+                if i == 2 {
+                    r.valores[3] = r.valores[2] * g.height / g.width;
+                } else if i == 3 {
+                    r.valores[2] = r.valores[3] * g.width / g.height;
+                }
+            }
+            editando |= resp.has_focus() || resp.dragged();
+            enviar |= resp.drag_stopped() || resp.lost_focus();
+            ui.end_row();
+        }
+        if g.angle.is_some() {
+            ui.label(crate::t("ItemGeometry_angle", "Angle"));
+            let campo = egui::DragValue::new(&mut r.valores[4]).speed(1.0).fixed_decimals(1).suffix("°");
+            let resp = ui.add_sized([110.0, 20.0], campo);
+            editando |= resp.has_focus() || resp.dragged();
+            enviar |= resp.drag_stopped() || resp.lost_focus();
+            ui.end_row();
+        }
+    });
+    if g.can_change_width && g.can_change_height {
+        ui.checkbox(&mut r.proporcoes, crate::t("ItemGeometry_keepProportions", "Keep proportions"));
+    }
+
+    r.editando = editando;
+    let mut acao = None;
+    if enviar && r.valores != valores_de(g) {
+        let [left, top, width, height, angulo] = r.valores;
+        acao = Some(AcaoPainel::GeometriaItem(ItemGeometry {
+            left,
+            top,
+            width,
+            height,
+            angle: g.angle.map(|_| angulo),
+            ..*g
+        }));
+    }
+    ui.data_mut(|d| d.insert_temp(chave, r));
+    acao
 }
 
 // ---------------------------------------------------------------------------------------------------------------

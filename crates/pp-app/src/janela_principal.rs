@@ -228,7 +228,10 @@ impl JanelaPrincipal {
                         .size_range(50.0..=600.0)
                         .resizable(true)
                         .frame(egui::Frame::new())
-                        .show(ui, |ui| paineis::painel_selecao(ui, &inst.selecao));
+                        .show(ui, |ui| {
+                            let geometria = inst.geometria.as_ref();
+                            paineis_acoes.extend(paineis::painel_selecao(ui, &inst.selecao, geometria, inst.livre));
+                        });
                     egui::Panel::bottom("pp-vistas")
                         .frame(egui::Frame::new().fill(cor("SubtleBarBackground")).inner_margin(2.0))
                         .show(ui, |ui| {
@@ -427,6 +430,7 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::RemoverRecorte(nivel) => vm.remove_map_crop(nivel),
         AcaoPainel::CopiarRecorte(nivel, curso) => vm.copy_map_crop_from(nivel, curso),
         AcaoPainel::AjustarPaginaRecorte(nivel) => vm.fit_print_area_to_map_crop(nivel),
+        AcaoPainel::GeometriaItem(g) => vm.set_item_geometry(g),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");
