@@ -8,6 +8,7 @@
 //! while that first item is still the selection, so that any other selection (a description line, Escape, a click
 //! without Shift) ends the multiple selection by itself.
 
+use super::smart_guides::{Snapper, bounds_of, drag_highlights};
 use super::{CommandMode, Controller, ControllerResult, DragAction, Pane, command_name_text};
 use crate::change_event;
 use crate::course_layout::CourseLayout;
@@ -248,21 +249,28 @@ pub struct DragItemsMode {
     objects: Vec<CourseObj>,
     /// Where the drag began.
     start: PointF,
+    /// The guides met.
+    snapper: Snapper,
 }
 
 impl DragItemsMode {
     /// Starts dragging items from a location.
     pub fn new(ids: Vec<Id<Special>>, objects: Vec<CourseObj>, start: PointF) -> DragItemsMode {
-        DragItemsMode { ids, start_objects: objects.clone(), objects, start }
+        DragItemsMode { ids, start_objects: objects.clone(), objects, start, snapper: Snapper::default() }
     }
 }
 
 impl CommandMode for DragItemsMode {
-    fn get_highlights(&mut self, _controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
+    fn get_highlights(&mut self, controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
         if pane != Pane::Map {
             return None;
         }
-        item_highlights(self.objects.iter().cloned())
+        let outlines = item_highlights(self.objects.iter().cloned()).unwrap_or_default();
+        drag_highlights(controller, &self.objects, outlines, &self.snapper.guides)
+    }
+
+    fn hidden_specials(&self) -> Vec<Id<Special>> {
+        self.ids.clone()
     }
 
     fn status_text(&mut self, _controller: &mut Controller) -> String {
@@ -286,14 +294,18 @@ impl CommandMode for DragItemsMode {
 
     fn left_button_drag(
         &mut self,
-        _controller: &mut Controller,
+        controller: &mut Controller,
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
-        _pixel_size: f32,
+        pixel_size: f32,
         display_update_needed: &mut bool,
     ) {
-        let (dx, dy) = (location.x - self.start.x, location.y - self.start.y);
+        let delta = (location.x - self.start.x, location.y - self.start.y);
+        let (dx, dy) = match bounds_of(&self.start_objects) {
+            Some(bounds) => self.snapper.snap_move(controller, &self.ids.clone(), bounds, delta, pixel_size),
+            None => delta,
+        };
         self.objects = self.start_objects.clone();
         for o in &mut self.objects {
             o.offset(dx, dy);
@@ -309,6 +321,8 @@ impl CommandMode for DragItemsMode {
         _location_start: PointF,
         _pixel_size: f32,
     ) -> bool {
+        // The shift of the guides met by the last move.
+        let location = self.snapper.shifted(location);
         let (dx, dy) = (location.x - self.start.x, location.y - self.start.y);
         let ids = self.ids.clone();
         let result = controller.move_specials_delta(&ids, dx, dy);

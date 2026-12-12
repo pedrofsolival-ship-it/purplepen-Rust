@@ -359,8 +359,9 @@ impl JanelaPrincipal {
         }
         menus::teclas(&ctx, &self.inst, &mut acoes);
         // The Shift key goes with the mouse events: with it, a click adds an item to the selection.
-        let shift = ctx.input(|i| i.modifiers.shift);
-        self.enviar(acoes, paineis_acoes, adiados.into_inner(), shift, separador_novo, zoom_novo, vista_nova);
+        // Alt goes with them too: with it, a dragged item is not drawn to the guides.
+        let teclas = ctx.input(|i| (i.modifiers.shift, i.modifiers.alt));
+        self.enviar(acoes, paineis_acoes, adiados.into_inner(), teclas, separador_novo, zoom_novo, vista_nova);
         if pedir_inatividade {
             self.nucleo.pedir_inatividade();
         }
@@ -374,7 +375,7 @@ impl JanelaPrincipal {
         acoes: Vec<Acao>,
         paineis_acoes: Vec<AcaoPainel>,
         adiados: Vec<(Pane, FancyMouseEvent, f32)>,
-        shift: bool,
+        (shift, alt): (bool, bool),
         separador: Option<i32>,
         zoom: Option<f32>,
         vista: Option<u8>,
@@ -382,6 +383,7 @@ impl JanelaPrincipal {
         if !adiados.is_empty() {
             self.nucleo.enviar(Box::new(move |vm| {
                 vm.set_shift_held(shift);
+                vm.set_alt_held(alt);
                 for (pane, e, px) in adiados {
                     route_fancy_event(vm, pane, &e, px);
                 }
@@ -442,6 +444,11 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::RemoverRecorte(nivel) => vm.remove_map_crop(nivel),
         AcaoPainel::CopiarRecorte(nivel, curso) => vm.copy_map_crop_from(nivel, curso),
         AcaoPainel::AjustarPaginaRecorte(nivel) => vm.fit_print_area_to_map_crop(nivel),
+        AcaoPainel::TamanhoPagina(nivel) => match nivel {
+            pp_core::controller::PrintAreaKind::OnePart => vm.set_print_area_this_part(),
+            pp_core::controller::PrintAreaKind::OneCourse => vm.set_print_area_this_course(),
+            pp_core::controller::PrintAreaKind::AllCourses => vm.set_print_area_all_courses(),
+        },
         AcaoPainel::GeometriaItem(g) => vm.set_item_geometry(g),
         AcaoPainel::ManterProporcoes(manter) => vm.set_keep_proportions(manter),
         AcaoPainel::Alinhar(parametro) => vm.align_items(Some(parametro)),

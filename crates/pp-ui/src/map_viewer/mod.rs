@@ -176,6 +176,8 @@ pub struct MapViewer {
     inverting_texture: Option<TextureHandle>,
     tooltip: FadingPopup,
     tooltip_text: Option<(String, String)>,
+    /// The size or angle of the item being resized or turned, shown next to the pointer.
+    drag_badge: Option<String>,
     /// A button went down inside the viewer and is held (the implicit pointer capture of Avalonia).
     captured: bool,
     /// The pointer is inside the drawing area.
@@ -220,6 +222,7 @@ impl MapViewer {
             inverting_texture: None,
             tooltip: FadingPopup::new(),
             tooltip_text: None,
+            drag_badge: None,
             captured: false,
             inside: false,
             synced_zoom: None,
@@ -369,6 +372,7 @@ impl MapViewer {
                 self.set_highlights(highlights.as_deref());
                 self.set_render_scale(vm.menu.map_render_scale);
                 self.tooltip_text = vm.map_viewer_tool_tip.as_ref().map(|t| (t.title.clone(), t.text.clone()));
+                self.drag_badge = vm.map_drag_badge.clone();
             } else {
                 let repaint = self.repaint_fn();
                 if let Some(display) = vm.topology_map_display.as_mut()
@@ -710,6 +714,30 @@ impl MapViewer {
         }
         self.paint_scroll_bars(ui, rect, area);
         self.paint_tooltip(&ctx, rect, now_ms, dark);
+        self.paint_drag_badge(&ctx, area);
+    }
+
+    /// The size or angle of the item being resized or turned, in a dark label just below and to the right of
+    /// the pointer, as drawing programs show it.
+    fn paint_drag_badge(&self, ctx: &egui::Context, area: Rect) {
+        let (Some(text), true) = (self.drag_badge.as_ref(), self.captured) else { return };
+        let Some(pointer) = ctx.input(|i| i.pointer.latest_pos()) else { return };
+        let pos = Pos2::new(
+            (pointer.x + 16.0).min(area.max.x - 120.0).max(area.min.x),
+            (pointer.y + 18.0).min(area.max.y - 28.0).max(area.min.y),
+        );
+        let id =
+            egui::Id::unique(if self.settings.pane == Pane::Map { "map-drag-badge" } else { "topology-drag-badge" });
+        egui::Area::new(id).order(egui::Order::Tooltip).fixed_pos(pos).interactable(false).show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgb(0x2b, 0x2b, 0x30))
+                .corner_radius(6.0)
+                .inner_margin(egui::Margin::symmetric(8, 4))
+                .show(ui, |ui| {
+                    let texto = egui::RichText::new(text).font(crate::tema::fonte_negrito(13.0)).color(Color32::WHITE);
+                    ui.add(egui::Label::new(texto).wrap_mode(egui::TextWrapMode::Extend));
+                });
+        });
     }
 
     /// The normal highlights over the map, from an image of their bounds widened by 2 pixels (and their border),

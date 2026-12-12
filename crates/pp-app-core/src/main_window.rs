@@ -118,6 +118,8 @@ pub struct MainWindowViewModel {
     pub window_title: String,
     /// The highlights of the map (`MapHighlights`).
     pub map_highlights: Option<Vec<Arc<dyn MapViewerHighlight>>>,
+    /// The text shown next to the pointer while an item is resized or turned (its size or angle).
+    pub map_drag_badge: Option<String>,
     /// The tooltip of the map (`MapViewerToolTip`).
     pub map_viewer_tool_tip: Option<ToolTipDescription>,
     /// The map display of the topology view (`TopologyMapDisplay`).
@@ -221,6 +223,7 @@ impl MainWindowViewModel {
             select_locations_dialog: Mutex::new(None),
             window_title: misc_text::APP_TITLE().to_string(),
             map_highlights: None,
+            map_drag_badge: None,
             map_viewer_tool_tip: None,
             topology_map_display: None,
             topology_highlights: None,
@@ -411,6 +414,14 @@ impl MainWindowViewModel {
         let Some(shared) = &self.controller else { return Ok(()) };
         let g = geometry;
         lock_controller(shared).set_item_geometry(g.special_id, g.left, g.top, g.width, g.height, g.angle)
+    }
+
+    /// Tells the controller whether the Alt key is held, before mouse events: with it, dragging does not snap
+    /// to the guides.
+    pub fn set_alt_held(&mut self, held: bool) {
+        if let Some(shared) = &self.controller {
+            lock_controller(shared).set_alt_held(held);
+        }
     }
 
     /// Tells the controller whether the Shift key is held, before mouse events.
@@ -817,7 +828,8 @@ impl MainWindowViewModel {
             return Ok(());
         };
         let mut controller = lock_controller(shared);
-        let layout = controller.get_course_layout()?;
+        // The items being dragged are hidden: their preview shows them where they go.
+        let layout = controller.get_display_course_layout()?;
         controller.map_display_mut().set_course(Some(layout))?;
         Ok(())
     }
@@ -868,6 +880,7 @@ impl MainWindowViewModel {
         };
         let mut controller = lock_controller(shared);
         self.map_highlights = controller.get_highlights(Pane::Map);
+        self.map_drag_badge = controller.drag_badge();
         if controller.scroll_highlight_into_view()
             && let Some(highlights) = &self.map_highlights
             && let Some(first) = highlights.first()

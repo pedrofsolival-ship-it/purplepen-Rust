@@ -8,12 +8,13 @@ use super::add_control_mode::create_leg_highlights;
 use super::{
     TopologyDragControlMode, highlights, hit_test_object_handle, is_rect_or_basic_text, report, selected_course_objects,
 };
-use crate::controller::multi_select::{DragItemsMode, SelectItemsMode, hit_selected_item};
+use crate::controller::multi_select::{DragItemsMode, ItemHighlight, SelectItemsMode, hit_selected_item};
+use crate::controller::smart_guides::{self, Snapper, drag_highlights};
 use crate::controller::{CommandMode, Controller, ControllerResult, DragAction, Pane, convert_text_parts_to_tool_tip};
 use crate::course_layout::CourseLayout;
 use crate::course_obj::{CourseLayer, CourseObj, LineObjKind, MousePointerShape, PointObjKind, Shape, TextKind};
 use crate::course_view::CourseViewKind;
-use crate::event_db::ControlPointKind;
+use crate::event_db::{ControlPointKind, Special};
 use crate::geometry::{self, PointF};
 use crate::highlights::MapViewerHighlight;
 use crate::object_store::Id;
@@ -353,6 +354,8 @@ pub struct DragObjectMode {
     current_location: PointF,
     /// The legs to and from a dragged control, also highlighted (`additionalHighlights`).
     additional_highlights: Vec<CourseObj>,
+    /// The guides of a dragged item (not in the C#).
+    snapper: Snapper,
 }
 
 impl DragObjectMode {
@@ -364,6 +367,7 @@ impl DragObjectMode {
             start_drag,
             current_location: start_drag,
             additional_highlights: Vec::new(),
+            snapper: Snapper::default(),
         }
     }
 
@@ -460,11 +464,26 @@ impl DragObjectMode {
 }
 
 impl CommandMode for DragObjectMode {
-    fn get_highlights(&mut self, _controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
+    fn get_highlights(&mut self, controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
         if pane != Pane::Map {
             return None;
         }
+        if self.course_object_start.special_id.is_not_none() {
+            // An item: drawn as it will be, with the guides it meets.
+            let outline = Arc::new(ItemHighlight(self.course_object_drag.clone())) as Arc<dyn MapViewerHighlight>;
+            return drag_highlights(
+                controller,
+                std::slice::from_ref(&self.course_object_drag),
+                vec![outline],
+                &self.snapper.guides,
+            );
+        }
         highlights(std::iter::once(self.course_object_drag.clone()).chain(self.additional_highlights.iter().cloned()))
+    }
+
+    fn hidden_specials(&self) -> Vec<Id<Special>> {
+        let id = self.course_object_start.special_id;
+        if id.is_not_none() { vec![id] } else { Vec::new() }
     }
 
     fn status_text(&mut self, _controller: &mut Controller) -> String {
@@ -488,9 +507,18 @@ impl CommandMode for DragObjectMode {
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
-        _pixel_size: f32,
+        pixel_size: f32,
         display_update_needed: &mut bool,
     ) {
+        let mut location = location;
+        let id = self.course_object_start.special_id;
+        if id.is_not_none() {
+            // An item is drawn to the edges and centres of the other items and of the page (not in the C#).
+            let delta = (location.x - self.start_drag.x, location.y - self.start_drag.y);
+            let bounds = self.course_object_start.snap_bounds();
+            let (dx, dy) = self.snapper.snap_move(controller, &[id], bounds, delta, pixel_size);
+            location = PointF::new(self.start_drag.x + dx, self.start_drag.y + dy);
+        }
         self.current_location = location;
 
         // Update the highlight.
@@ -515,6 +543,8 @@ impl CommandMode for DragObjectMode {
         _location_start: PointF,
         _pixel_size: f32,
     ) -> bool {
+        // The shift of the guides met by the last move.
+        let location = self.snapper.shifted(location);
         let result = self.finish_drag(controller, location);
         report(controller, result);
         controller.default_command_mode();
@@ -553,6 +583,8 @@ pub struct DragHandleMode {
     current_location: PointF,
     /// The cursor of the handle (`handleCursor`).
     handle_cursor: MousePointerShape,
+    /// The guides of a resized item (not in the C#).
+    snapper: Snapper,
 }
 
 impl DragHandleMode {
@@ -565,7 +597,14 @@ impl DragHandleMode {
             handle_location,
             start_drag,
             current_location: start_drag,
+            snapper: Snapper::default(),
         }
+    }
+
+    /// The handle turns an item.
+    fn is_rotating(&self) -> bool {
+        self.course_object_start.special_id.is_not_none()
+            && self.course_object_start.is_rotation_handle(self.handle_location)
     }
 
     /// Changes the event for the moved handle.
@@ -631,11 +670,37 @@ impl DragHandleMode {
 }
 
 impl CommandMode for DragHandleMode {
-    fn get_highlights(&mut self, _controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
+    fn get_highlights(&mut self, controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
         if pane != Pane::Map {
             return None;
         }
+        if self.course_object_start.special_id.is_not_none() {
+            // An item: drawn as it will be, with its handles and the guides it meets.
+            let outline = Arc::new(self.course_object_drag.clone()) as Arc<dyn MapViewerHighlight>;
+            return drag_highlights(
+                controller,
+                std::slice::from_ref(&self.course_object_drag),
+                vec![outline],
+                &self.snapper.guides,
+            );
+        }
         highlights([self.course_object_drag.clone()])
+    }
+
+    fn hidden_specials(&self) -> Vec<Id<Special>> {
+        let id = self.course_object_start.special_id;
+        if id.is_not_none() { vec![id] } else { Vec::new() }
+    }
+
+    fn drag_badge(&mut self, _controller: &mut Controller) -> Option<String> {
+        if self.course_object_start.special_id.is_none() || self.current_location == self.start_drag {
+            return None;
+        }
+        if self.is_rotating() {
+            return Some(smart_guides::angle_badge(self.course_object_drag.rotation));
+        }
+        let b = self.course_object_drag.unturned_box()?;
+        Some(smart_guides::size_badge(b.width, b.height))
     }
 
     fn status_text(&mut self, _controller: &mut Controller) -> String {
@@ -666,9 +731,20 @@ impl CommandMode for DragHandleMode {
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
-        _pixel_size: f32,
+        pixel_size: f32,
         display_update_needed: &mut bool,
     ) {
+        let mut location = location;
+        let id = self.course_object_start.special_id;
+        if id.is_not_none() && !self.is_rotating() && self.course_object_start.rotation == 0.0 {
+            // The handle of an item that is not turned is drawn to the guides (not in the C#).
+            let handle = PointF::new(
+                self.handle_location.x + location.x - self.start_drag.x,
+                self.handle_location.y + location.y - self.start_drag.y,
+            );
+            let snapped = self.snapper.snap_handle(controller, &[id], handle, pixel_size);
+            location = PointF::new(location.x + snapped.x - handle.x, location.y + snapped.y - handle.y);
+        }
         self.current_location = location;
         let keep = controller.keep_proportions();
 
@@ -691,6 +767,8 @@ impl CommandMode for DragHandleMode {
         _location_start: PointF,
         _pixel_size: f32,
     ) -> bool {
+        // The shift of the guides met by the last move.
+        let location = self.snapper.shifted(location);
         let result = self.finish_drag(controller, location);
         report(controller, result);
         controller.default_command_mode();

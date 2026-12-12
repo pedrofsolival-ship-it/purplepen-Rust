@@ -178,6 +178,16 @@ impl CourseLayout {
         &mut self.objects
     }
 
+    /// The same course without the objects of some items (not in the C#: the items being dragged).
+    pub fn without_specials(&self, ids: &[crate::object_store::Id<crate::event_db::Special>]) -> CourseLayout {
+        self.with_objects(self.objects.iter().filter(|o| !ids.contains(&o.special_id)).cloned().collect())
+    }
+
+    /// A course with the colours of this one and other objects (not in the C#: the preview of dragged items).
+    pub fn with_objects(&self, objects: Vec<CourseObj>) -> CourseLayout {
+        CourseLayout { objects, colors: self.colors.clone(), lower_colors: self.lower_colors.clone() }
+    }
+
     /// Adds an object at the end (`AddCourseObject`).
     pub fn add_course_object(&mut self, new_object: CourseObj) {
         self.objects.push(new_object);

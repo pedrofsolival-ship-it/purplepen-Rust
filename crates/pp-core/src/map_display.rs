@@ -22,7 +22,7 @@
 
 use crate::color::{CmykColor, DefaultColorConverter};
 use crate::course_layout::CourseLayout;
-use crate::course_obj::{CourseObjError, MapRenderOptions};
+use crate::course_obj::{CourseObj, CourseObjError, MapRenderOptions};
 use crate::event_db::MapType;
 use crate::geometry::{PointF, RectangleF, transform_distance, transform_rectangle};
 use crate::matrix::Matrix;
@@ -580,6 +580,20 @@ impl MapDisplay {
             self.raise_changed();
         }
         Ok(())
+    }
+
+    /// Renders some objects alone with the colours of a course, as [`MapDisplay::set_course`] renders the course
+    /// (not in the C#: the preview of dragged items).
+    pub fn render_course_objects(&self, course: &CourseLayout, objects: Vec<CourseObj>) -> Result<Map, CourseObjError> {
+        let render_options = MapRenderOptions {
+            lower_colors_below_white_out: self.lower_purple_map_layer.is_some(),
+            ..MapRenderOptions::default()
+        };
+        course.with_objects(objects).render_to_map(
+            &render_options,
+            self.services.text_metrics.clone(),
+            Some(self.services.bitmap_loader.clone()),
+        )
     }
 
     /// The course shown, if it was set with [`MapDisplay::set_course`] (`course`).
