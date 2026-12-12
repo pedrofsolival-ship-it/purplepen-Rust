@@ -372,9 +372,15 @@ impl MapDrawMode {
 }
 
 impl CommandMode for MapDrawMode {
-    fn get_highlights(&mut self, _controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
-        if pane != Pane::Map || self.points.is_empty() {
+    fn get_highlights(&mut self, controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
+        if pane != Pane::Map {
             return None;
+        }
+        if self.points.is_empty() {
+            // The object drawn last stays outlined until the next one starts.
+            let outlines = controller.map_selection_outlines();
+            return (!outlines.is_empty())
+                .then(|| vec![Arc::new(MapObjectsHighlight::new(outlines, PointF::default(), Vec::new())) as _]);
         }
         let mut points = self.points.clone();
         points.extend(self.cursor);
