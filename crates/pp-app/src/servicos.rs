@@ -314,6 +314,35 @@ pub fn escolher_idioma(sistema: &str) -> Option<String> {
     tem.then_some(nome)
 }
 
+/// The culture of the program (the current culture of C#): the paper sizes, millimetres or inches, and the
+/// decimal separator of the reports. A language with its region keeps it (`pt-PT`); otherwise the region of the
+/// system, when the system has the same language (`en_GB.UTF-8` gives `en-GB`); otherwise English is `en-US`
+/// and any other language its own region (`pt` gives `pt-PT`, `de` gives `de-DE`).
+pub fn cultura() -> String {
+    // The language of the system is read once: on Windows it is a query of the registry.
+    static SISTEMA: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    cultura_de(&textos::idioma_atual(), SISTEMA.get_or_init(idioma_do_sistema).as_deref())
+}
+
+/// [`cultura`] for a language of the interface and a language of the system.
+pub fn cultura_de(idioma: &str, sistema: Option<&str>) -> String {
+    let idioma = idioma.replace('_', "-");
+    if idioma.contains('-') {
+        return idioma;
+    }
+    let lingua = if idioma.is_empty() { "en".to_string() } else { idioma.to_ascii_lowercase() };
+    if let Some(sistema) = sistema {
+        let nome = sistema.split(['.', '@']).next().unwrap_or("").replace('_', "-");
+        let mut partes = nome.split('-');
+        if partes.next().is_some_and(|l| l.eq_ignore_ascii_case(&lingua))
+            && let Some(regiao) = partes.find(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_alphabetic()))
+        {
+            return format!("{lingua}-{}", regiao.to_ascii_uppercase());
+        }
+    }
+    if lingua == "en" { "en-US".to_string() } else { format!("{lingua}-{}", lingua.to_ascii_uppercase()) }
+}
+
 /// The language of the interface of the system: the first of `PreferredUILanguages` in the registry of Windows
 /// (a `reg query`, with no console window), else the variables `LC_ALL`, `LC_MESSAGES` and `LANG`.
 fn idioma_do_sistema() -> Option<String> {

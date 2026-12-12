@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
-use pp_app::app::{CULTURA, PurplePenApp};
+use pp_app::app::PurplePenApp;
 use pp_app::menus::{self, MENU_PRINCIPAL};
 use pp_app::nucleo::Instantaneo;
 use pp_app::servicos::{self, Configuracao, Idioma, escolher_idioma, iniciar_idioma};
@@ -72,7 +72,7 @@ fn the_language_is_chosen_saved_read_back_and_applied_to_menus_and_dialogs() {
     pp_ui::aplicar(&ctx, pp_ui::Modo::Claro);
     pp_ui::controlos::observar(&ctx, true);
     let mut app = PurplePenApp::new(&ctx, cfg, None);
-    let vm = MainWindowViewModel::new(servicos::servicos(&app.dialogos, &app.tema), CULTURA).unwrap();
+    let vm = MainWindowViewModel::new(servicos::servicos(&app.dialogos, &app.tema), "en-US").unwrap();
     let inst = Instantaneo::de(&vm);
     assert_eq!(texto_do_primeiro_item_de_criar(&inst), "Descriptions...");
 
@@ -146,4 +146,19 @@ fn the_language_is_chosen_saved_read_back_and_applied_to_menus_and_dialogs() {
     assert_eq!(UserSettings::current().ui_language, None);
 
     textos::definir_idioma("en");
+}
+
+/// The culture follows the language: Portuguese gives A4 and millimetres, English without a region inches.
+#[test]
+fn a_cultura_segue_o_idioma() {
+    use pp_app::servicos::cultura_de;
+    assert_eq!(cultura_de("pt", None), "pt-PT");
+    assert_eq!(cultura_de("pt-PT", Some("en_US.UTF-8")), "pt-PT");
+    assert_eq!(cultura_de("pt-BR", None), "pt-BR");
+    assert_eq!(cultura_de("en", None), "en-US");
+    assert_eq!(cultura_de("", Some("C")), "en-US");
+    assert_eq!(cultura_de("en", Some("en_GB.UTF-8")), "en-GB");
+    assert_eq!(cultura_de("de", Some("pt_PT.UTF-8")), "de-DE");
+    assert!(pp_core::util::is_current_culture_metric(&cultura_de("pt", None)).unwrap());
+    assert!(!pp_core::util::is_current_culture_metric(&cultura_de("en", None)).unwrap());
 }

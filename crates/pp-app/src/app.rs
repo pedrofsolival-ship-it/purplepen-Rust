@@ -23,9 +23,6 @@ use pp_app_core::main_window::MainWindowViewModel;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// The culture of the program (the current culture of C#; the language of the interface is phase 6).
-pub const CULTURA: &str = "en-US";
-
 /// What the window shows.
 pub enum Ecra {
     /// The initial screen.
@@ -132,7 +129,7 @@ impl PurplePenApp {
     pub fn abrir(&mut self, acao: InitialScreenAction) {
         let s = servicos::servicos(&self.dialogos, &self.tema);
         let mapa = s.map.clone();
-        match MainWindowViewModel::new(s, CULTURA) {
+        match MainWindowViewModel::new(s, &servicos::cultura()) {
             Ok(vm) => {
                 let janela = JanelaPrincipal::new(vm, self.repintar(), mapa);
                 janela.nucleo.enviar(Box::new(move |vm| carregar(vm, acao)));

@@ -8,7 +8,15 @@ use pp_core::printing_abstractions::printing_standards;
 use pp_core::util::get_paper_size_text;
 
 /// `MiscText.UserDefined`.
-pub const DEFINIDO_PELO_UTILIZADOR: &str = "User Defined";
+#[allow(non_snake_case)]
+pub fn DEFINIDO_PELO_UTILIZADOR() -> &'static str {
+    pp_core::textos::misc("UserDefined", "User Defined")
+}
+
+/// A text of `PaperSizeControl` in the current language.
+fn t(chave: &str, ingles: &'static str) -> &'static str {
+    pp_core::textos::ui(chave, ingles)
+}
 
 /// The values of the control, hundredths of an inch (`PaperWidth`, `PaperHeight`, `PaperMargin`, `Landscape`, and the
 /// four margins of `SeparateMargins`).
@@ -72,9 +80,9 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
     // The size list gives way on narrow screens so the whole grid stays in the window.
     let largura_combo = (ui.ctx().content_rect().width() - 400.0).clamp(140.0, 260.0);
     egui::Grid::new((sal, "grelha")).num_columns(6).spacing([8.0, 6.0]).show(ui, |ui| {
-        ui.label("Size:");
+        ui.label(t("PaperSizeControl_labelPaper_Text", "Size:"));
         let texto = if editavel {
-            DEFINIDO_PELO_UTILIZADOR.to_string()
+            DEFINIDO_PELO_UTILIZADOR().to_string()
         } else {
             get_paper_size_text(&tamanhos[indice], metrico)
         };
@@ -90,8 +98,8 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
                         escolhido = Some(k);
                     }
                 }
-                let r = ui.selectable_label(editavel, DEFINIDO_PELO_UTILIZADOR);
-                anotar(ui, DEFINIDO_PELO_UTILIZADOR, r.rect);
+                let r = ui.selectable_label(editavel, DEFINIDO_PELO_UTILIZADOR());
+                anotar(ui, "User Defined", r.rect);
                 if r.clicked() {
                     escolhido = Some(tamanhos.len());
                 }
@@ -113,15 +121,15 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
         ui.label("");
         ui.label("");
         ui.end_row();
-        ui.label("Width:");
+        ui.label(t("PaperSizeControl_labelWidth_Text", "Width:"));
         mudou |= numero(ui, &format!("{sal}-largura"), papel.largura, metrico, editavel);
         ui.label(unidade);
-        ui.label("Height:");
+        ui.label(t("PaperSizeControl_labelHeight_Text", "Height:"));
         mudou |= numero(ui, &format!("{sal}-altura"), papel.altura, metrico, editavel);
         ui.label(unidade);
         ui.end_row();
         if papel.margens.is_none() {
-            ui.label("Margin (all sides):");
+            ui.label(t("PaperSizeControl_labelMargin_Text", "Margin (all sides):"));
             ui.label("");
             ui.label("");
             ui.label("");
@@ -132,19 +140,19 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
     });
     if let Some([cima, baixo, esquerda, direita]) = papel.margens.as_mut() {
         ui.add_space(6.0);
-        crate::papel::grupo(ui, "Margins", |ui| {
+        crate::papel::grupo(ui, t("PaperSizeControl_groupBoxMargins_Text", "Margins"), |ui| {
             egui::Grid::new((sal, "margens")).num_columns(6).spacing([8.0, 6.0]).show(ui, |ui| {
-                ui.label("Top:");
+                ui.label(t("PaperSizeControl_labelTop_Text", "Top:"));
                 mudou |= numero(ui, &format!("{sal}-cima"), cima, metrico, true);
                 ui.label(unidade);
-                ui.label("Bottom:");
+                ui.label(t("PaperSizeControl_labelBottom_Text", "Bottom:"));
                 mudou |= numero(ui, &format!("{sal}-baixo"), baixo, metrico, true);
                 ui.label(unidade);
                 ui.end_row();
-                ui.label("Left:");
+                ui.label(t("PaperSizeControl_labelLeft_Text", "Left:"));
                 mudou |= numero(ui, &format!("{sal}-esquerda"), esquerda, metrico, true);
                 ui.label(unidade);
-                ui.label("Right:");
+                ui.label(t("PaperSizeControl_labelRight_Text", "Right:"));
                 mudou |= numero(ui, &format!("{sal}-direita"), direita, metrico, true);
                 ui.label(unidade);
                 ui.end_row();
@@ -153,12 +161,16 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        if botao_opcao(ui, !*papel.paisagem, "Portrait").clicked() && *papel.paisagem {
+        if botao_opcao(ui, !*papel.paisagem, t("PaperSizeControl_checkBoxPortrait_Text", "Portrait")).clicked()
+            && *papel.paisagem
+        {
             *papel.paisagem = false;
             mudou = true;
         }
         ui.add_space(10.0);
-        if botao_opcao(ui, *papel.paisagem, "Landscape").clicked() && !*papel.paisagem {
+        if botao_opcao(ui, *papel.paisagem, t("PaperSizeControl_checkBoxLandscape_Text", "Landscape")).clicked()
+            && !*papel.paisagem
+        {
             *papel.paisagem = true;
             mudou = true;
         }

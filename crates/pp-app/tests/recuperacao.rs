@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
-use pp_app::app::{self, CULTURA, PurplePenApp};
+use pp_app::app::{self, PurplePenApp};
 use pp_app::recuperacao::{self, Opcoes};
 use pp_app::servicos::{self, Configuracao};
 use pp_app_core::dialogs::InitialScreenAction;
@@ -37,7 +37,7 @@ fn vm(p: &Path) -> MainWindowViewModel {
     };
     cfg.iniciar().unwrap();
     let app = PurplePenApp::new(&egui::Context::default(), cfg, None);
-    MainWindowViewModel::new(servicos::servicos(&app.dialogos, &app.tema), CULTURA).unwrap()
+    MainWindowViewModel::new(servicos::servicos(&app.dialogos, &app.tema), "en-US").unwrap()
 }
 
 #[test]

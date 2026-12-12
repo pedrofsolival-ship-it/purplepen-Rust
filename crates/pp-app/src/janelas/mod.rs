@@ -564,12 +564,10 @@ fn vistas_ordenadas(ui: &mut Ui, vm: &mut dyn Any, est: &mut Estado, srv: &Arc<S
     None
 }
 
-/// The culture of the program: fixed to `en-US` (decision of batch 5.5a, desvio 3), so that the lengths are in inches.
-pub const CULTURA: &str = "en-US";
-
-/// `Util.IsCurrentCultureMetric()` for [`CULTURA`].
+/// `Util.IsCurrentCultureMetric()` for the culture of the program ([`crate::servicos::cultura`]): millimetres
+/// everywhere but in the United States, Liberia and Myanmar.
 pub fn metrico() -> bool {
-    pp_core::util::is_current_culture_metric(CULTURA).unwrap_or(false)
+    pp_core::util::is_current_culture_metric(&crate::servicos::cultura()).unwrap_or(false)
 }
 
 /// `MiscText.RequireStar`.
