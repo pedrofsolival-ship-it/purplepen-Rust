@@ -247,13 +247,15 @@ impl JanelaPrincipal {
                                         inst.ativar_topologia,
                                     ),
                                     (inst.mostrar_rotas, crate::t("RoutePanel_button", "Routes"), inst.com_evento),
+                                    (inst.mostrar_mapa, crate::t("MapPanel_button", "Map"), inst.com_evento),
                                 ];
-                                // Three equal buttons when they fit; in a narrow column a button goes to the next
-                                // line instead of breaking its text in the middle of a word.
-                                let espaco = ui.spacing().item_spacing.x;
-                                let largura = ((ui.available_width() - 2.0 * espaco) / 3.0).floor();
+                                // Equal buttons when they fit; in a narrow column a button goes to the next line
+                                // instead of breaking its text in the middle of a word.
+                                let espaco = ui.spacing().item_spacing.x.min(4.0);
+                                let n = opcoes.len() as f32;
+                                let largura = ((ui.available_width() - (n - 1.0) * espaco) / n).floor();
                                 // Below this width each button keeps the width of its text.
-                                let largura = if largura >= 96.0 { largura } else { 0.0 };
+                                let largura = if largura >= 80.0 { largura } else { 0.0 };
                                 ui.horizontal_wrapped(|ui| {
                                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                                     ui.spacing_mut().button_padding = vec2(5.0, 1.0);
@@ -272,6 +274,8 @@ impl JanelaPrincipal {
                         self.rects.insert("painel-esquerdo".to_string(), ui.max_rect());
                         if inst.mostrar_rotas {
                             paineis_acoes.extend(crate::painel_rotas::painel_rotas(ui, inst));
+                        } else if inst.mostrar_mapa {
+                            paineis_acoes.extend(crate::painel_mapa::painel_mapa(ui, inst));
                         } else if inst.mostrar_topologia {
                             self.topologia.show_with(ui, guarda.as_deref_mut(), Some(adiar));
                         } else {
@@ -381,7 +385,8 @@ impl JanelaPrincipal {
                 let _ = match v {
                     0 => vm.set_show_descriptions(true),
                     1 => vm.set_show_topology(true),
-                    _ => vm.set_show_routes(true),
+                    2 => vm.set_show_routes(true),
+                    _ => vm.set_show_map_panel(true),
                 };
             }));
         }
@@ -412,6 +417,16 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::EscolherRota(c1, c2, i) => vm.set_best_route(c1, c2, i),
         AcaoPainel::SelecionarRota(c1, c2, i) => vm.select_route(c1, c2, i),
         AcaoPainel::ApagarRota(c1, c2, i) => vm.delete_route(c1, c2, i),
+        AcaoPainel::EditarRecorte(nivel, forma) => vm.begin_edit_map_crop(nivel, forma),
+        AcaoPainel::AplicarRecorte => vm.apply_map_crop(),
+        AcaoPainel::CancelarRecorte => {
+            vm.cancel_edit_map_crop();
+            Ok(())
+        }
+        AcaoPainel::AtivarRecorte(nivel, ativo) => vm.set_map_crop_enabled(nivel, ativo),
+        AcaoPainel::RemoverRecorte(nivel) => vm.remove_map_crop(nivel),
+        AcaoPainel::CopiarRecorte(nivel, curso) => vm.copy_map_crop_from(nivel, curso),
+        AcaoPainel::AjustarPaginaRecorte(nivel) => vm.fit_print_area_to_map_crop(nivel),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

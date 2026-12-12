@@ -20,7 +20,7 @@ use crate::circle_gap::CircleGap;
 use crate::errors::MapUsageException;
 use crate::event_db::{
     ControlPoint, ControlPointKind, Course, CourseControl, CourseDesignator, CourseKind, DescriptionKind, EventDB,
-    FlaggingKind, Leg, LegRoute, PartOptions, PrintArea, PunchPattern, Special, SpecialKind, VariationChoices,
+    FlaggingKind, Leg, LegRoute, MapCrop, PartOptions, PrintArea, PunchPattern, Special, SpecialKind, VariationChoices,
     VariationChoicesKind, VariationInfo, VariationPath,
 };
 use crate::geometry::{self, PointF};
@@ -1828,6 +1828,37 @@ pub fn get_print_area(event_db: &EventDB, course_designator: &CourseDesignator) 
         return Ok(*part_area);
     }
     Ok(course.print_area)
+}
+
+/// The crop of the map set for exactly this designator (not in the C#): of the event for all controls, of the
+/// course for all its parts, of the part otherwise; `None` if that level has none.
+pub fn get_own_map_crop(event_db: &EventDB, course_designator: &CourseDesignator) -> QueryResult<Option<MapCrop>> {
+    if course_designator.is_all_controls() {
+        return Ok(event_db.get_event().map_crop.clone());
+    }
+    let course = event_db.get_course(course_designator.course_id())?;
+    if course_designator.all_parts() {
+        Ok(course.map_crop.clone())
+    } else {
+        Ok(course.part_map_crops.get(&course_designator.part()).cloned())
+    }
+}
+
+/// The crop of the map that applies to a designator (not in the C#): the one of the part, else the one of the
+/// course, else the one of the event. A crop that is switched off still applies: it hides nothing.
+pub fn get_map_crop(event_db: &EventDB, course_designator: &CourseDesignator) -> QueryResult<Option<MapCrop>> {
+    if !course_designator.is_all_controls() {
+        let course = event_db.get_course(course_designator.course_id())?;
+        if !course_designator.all_parts()
+            && let Some(crop) = course.part_map_crops.get(&course_designator.part())
+        {
+            return Ok(Some(crop.clone()));
+        }
+        if let Some(crop) = &course.map_crop {
+            return Ok(Some(crop.clone()));
+        }
+    }
+    Ok(event_db.get_event().map_crop.clone())
 }
 
 /// True if the course designator is a specific part and that part has a custom print area just for it

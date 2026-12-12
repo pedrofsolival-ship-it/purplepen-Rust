@@ -11,9 +11,9 @@ use pp_app_core::description_popup::{DescriptionPopupViewModel, PopupGridItemKin
 use pp_app_core::description_viewer::{
     DescriptionChangeCommandData, DescriptionData, DescriptionViewerViewModel, SelectedLines,
 };
-use pp_core::controller::{DescriptionValue, VariationDescriber};
+use pp_core::controller::{DescriptionValue, PrintAreaKind, VariationDescriber};
 use pp_core::description_renderer::{DescriptionRenderer, HitTestKind, HitTestResult};
-use pp_core::event_db::{ControlPoint, DescriptionKind};
+use pp_core::event_db::{ControlPoint, Course, DescriptionKind, MapCropShape};
 use pp_core::geometry::{PointF, RectangleF};
 use pp_core::map_display::MapServices;
 use pp_core::object_store::Id;
@@ -44,6 +44,20 @@ pub enum AcaoPainel {
     SelecionarRota(Id<ControlPoint>, Id<ControlPoint>, usize),
     /// The route choice panel deleted a route.
     ApagarRota(Id<ControlPoint>, Id<ControlPoint>, usize),
+    /// The map panel starts editing the crop of a level with a shape.
+    EditarRecorte(PrintAreaKind, MapCropShape),
+    /// The map panel applies the crop being edited.
+    AplicarRecorte,
+    /// The map panel stops editing the crop without saving it.
+    CancelarRecorte,
+    /// The map panel switches the crop of a level on or off.
+    AtivarRecorte(PrintAreaKind, bool),
+    /// The map panel removes the crop of a level.
+    RemoverRecorte(PrintAreaKind),
+    /// The map panel copies the crop of another course to a level.
+    CopiarRecorte(PrintAreaKind, Id<Course>),
+    /// The map panel fits the print area of a level to its crop.
+    AjustarPaginaRecorte(PrintAreaKind),
 }
 
 // ---------------------------------------------------------------------------------------------------------------

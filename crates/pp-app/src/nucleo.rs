@@ -207,6 +207,10 @@ pub struct Instantaneo {
     pub rotas: Option<pp_core::route_choice::RouteSummary>,
     /// The selected route choice line.
     pub rota_selecionada: Option<pp_core::controller::route_choices::RouteRef>,
+    /// The map panel (the crop of the map) is shown in the left column.
+    pub mostrar_mapa: bool,
+    /// The crops of the active course or part, for the map panel.
+    pub recorte: pp_core::controller::map_crop::MapCropSummary,
     /// `SelectedObjectDescription`.
     pub selecao: Vec<TextPart>,
     /// The main window holds a controller (an event is open).
@@ -246,6 +250,8 @@ impl Instantaneo {
             mostrar_rotas: vm.show_routes,
             rotas: vm.route_summary.clone(),
             rota_selecionada: vm.selected_route,
+            mostrar_mapa: vm.show_map_panel,
+            recorte: vm.map_crop_summary.clone(),
             selecao: vm.selected_object_description.clone(),
             com_evento: vm.controller().is_some(),
             livre: true,
