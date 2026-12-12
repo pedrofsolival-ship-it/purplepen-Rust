@@ -61,6 +61,8 @@ pub enum AcaoPainel {
     AjustarPaginaRecorte(PrintAreaKind),
     /// The selection panel gave an item a new position, size or angle.
     GeometriaItem(pp_core::controller::item_geometry::ItemGeometry),
+    /// The «Keep proportions» box of the selection panel, also used by the handles on the map.
+    ManterProporcoes(bool),
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -150,7 +152,7 @@ fn campos_geometria(ui: &mut Ui, g: &ItemGeometry) -> Option<AcaoPainel> {
     let mut r = match guardado {
         Some(r) if r.base.special_id == g.special_id && (r.editando || r.base == *g) => r,
         Some(r) if r.base.special_id == g.special_id => {
-            RascunhoGeometria { base: *g, valores: valores_de(g), proporcoes: r.proporcoes, editando: false }
+            RascunhoGeometria { base: *g, valores: valores_de(g), proporcoes: g.keep_proportions, editando: false }
         }
         _ => RascunhoGeometria { base: *g, valores: valores_de(g), proporcoes: g.keep_proportions, editando: false },
     };
@@ -203,12 +205,19 @@ fn campos_geometria(ui: &mut Ui, g: &ItemGeometry) -> Option<AcaoPainel> {
             ui.end_row();
         }
     });
+    // The box is shared with the handles on the map; images always keep their proportions.
+    let mut acao = None;
     if g.can_change_width && g.can_change_height {
-        ui.checkbox(&mut r.proporcoes, crate::t("ItemGeometry_keepProportions", "Keep proportions"));
+        let imagem = g.kind == pp_core::event_db::SpecialKind::Image;
+        let mut manter = g.keep_proportions;
+        let caixa = egui::Checkbox::new(&mut manter, crate::t("ItemGeometry_keepProportions", "Keep proportions"));
+        if ui.add_enabled(!imagem, caixa).changed() {
+            acao = Some(AcaoPainel::ManterProporcoes(manter));
+        }
+        r.proporcoes = manter;
     }
 
     r.editando = editando;
-    let mut acao = None;
     if enviar && r.valores != valores_de(g) {
         let [left, top, width, height, angulo] = r.valores;
         acao = Some(AcaoPainel::GeometriaItem(ItemGeometry {

@@ -479,7 +479,10 @@ impl RectObj {
         self.rect = new_rect;
     }
 
-    pub(super) fn move_handle(&mut self, old_handle: PointF, new_handle: PointF) {
+    /// Moves a handle (`MoveHandle`); `keep_proportions` keeps the aspect of a rectangle or ellipse (not in the C#; images and
+    /// descriptions always keep theirs).
+    pub(super) fn move_handle_keeping(&mut self, old_handle: PointF, new_handle: PointF, keep_proportions: bool) {
+        let aspect = aspect_of(self.rect);
         let handles = self.get_handles();
         let index = handles.iter().position(|h| *h == old_handle);
         let (mut left, mut top, mut right, mut bottom) =
@@ -516,6 +519,9 @@ impl RectObj {
             std::mem::swap(&mut change_top, &mut change_bottom);
         }
         self.rectangle_updating(&mut new_rect, false, change_left, change_top, change_right, change_bottom);
+        if keep_proportions && matches!(self.kind, RectKind::Special(_)) && aspect.is_finite() && aspect > 0.0 {
+            preserve_aspect(aspect, &mut new_rect, false, change_left, change_top, change_right, change_bottom);
+        }
         self.rect = new_rect;
     }
 
