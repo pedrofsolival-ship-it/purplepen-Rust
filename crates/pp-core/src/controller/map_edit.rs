@@ -3,10 +3,13 @@
 //! delete and save to the map while a session is open. Every change gives the map display a fresh snapshot of the
 //! edited map.
 
-use super::modes::MapEditMode;
+use super::modes::{MapDrawMode, MapEditMode};
 use super::{Controller, ControllerError, ControllerResult, command_name_text};
 use crate::event_db::MapType;
-use crate::map_editor::session::{MapEditSession, ObjectOutline};
+use crate::map_editor::nodes::EditPath;
+use crate::map_editor::session::{DrawKind, DrawableSymbol, MapEditSession, ObjectOutline};
+use pp_graphics::geometry::PointF;
+use pp_map::sym_def::SymDefId;
 use std::path::{Path, PathBuf};
 
 /// What the map panel shows of the session.
@@ -28,6 +31,12 @@ pub struct MapEditSummary {
     pub undo_name: Option<String>,
     /// See `undo_name`.
     pub redo_name: Option<String>,
+    /// The symbols that objects can be drawn with.
+    pub symbols: Vec<DrawableSymbol>,
+    /// The object being drawn: its symbol, kind and number of points placed.
+    pub drawing: Option<(SymDefId, DrawKind, usize)>,
+    /// One line or area is selected, with this many nodes.
+    pub selected_nodes: Option<usize>,
 }
 
 /// An error of the session as an error of the controller.
@@ -133,6 +142,36 @@ impl Controller {
         self.change_map(|s| s.redo().map_err(err))
     }
 
+    /// Gives the selected line or area a new path (its nodes edited).
+    pub fn set_map_selected_path(&mut self, path: &EditPath) -> ControllerResult<()> {
+        let name = command_name_text::EDIT_MAP_NODES();
+        self.change_map(|s| s.set_selected_path(path, name).map_err(err))
+    }
+
+    /// Adds an object of a symbol through points and selects it.
+    pub fn add_map_object(&mut self, symdef: SymDefId, points: &[PointF]) -> ControllerResult<()> {
+        let name = command_name_text::ADD_MAP_OBJECT();
+        self.change_map(|s| s.add_object(symdef, points, name).map_err(err))
+    }
+
+    /// Starts drawing objects of a symbol; the session must be open.
+    pub fn begin_map_drawing(&mut self, symdef: SymDefId) -> ControllerResult<()> {
+        let Some(session) = self.map_edit.as_ref() else { return Ok(()) };
+        let Some(symbol) = session.drawable_symbols().into_iter().find(|s| s.id == symdef) else { return Ok(()) };
+        self.set_command_mode(Some(Box::new(MapDrawMode::new(symdef, symbol.kind))));
+        self.force_change_update(false);
+        Ok(())
+    }
+
+    /// Ends the object being drawn (it is added if it has enough points).
+    pub fn finish_map_drawing(&mut self) {
+        if let Some(mut mode) = self.modes.current.take() {
+            mode.finish_map_drawing(self);
+            self.modes.current = Some(mode);
+        }
+        self.force_change_update(false);
+    }
+
     /// The outlines of the selected objects of the map.
     pub fn map_selection_outlines(&self) -> Vec<ObjectOutline> {
         self.map_edit.as_ref().map(MapEditSession::selection_outlines).unwrap_or_default()
@@ -142,6 +181,7 @@ impl Controller {
     pub fn map_edit_summary(&mut self) -> MapEditSummary {
         let can_edit = self.can_edit_map_objects();
         let selecting = self.is_map_edit_mode();
+        let drawing = self.modes.current.as_ref().and_then(|m| m.map_drawing());
         match &self.map_edit {
             None => MapEditSummary { can_edit, ..MapEditSummary::default() },
             Some(s) => MapEditSummary {
@@ -153,6 +193,9 @@ impl Controller {
                 selection: s.selection_names(),
                 undo_name: s.undo_name(),
                 redo_name: s.redo_name(),
+                symbols: s.drawable_symbols(),
+                drawing,
+                selected_nodes: s.selected_path().map(|(_, p)| p.nodes.len()),
             },
         }
     }

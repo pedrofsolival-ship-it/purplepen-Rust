@@ -68,6 +68,10 @@ pub enum AcaoPainel {
     ApagarObjetosMapa,
     /// The map panel undoes (false) or redoes (true) the last change of the map.
     AnularMapa(bool),
+    /// The map panel starts drawing objects with a symbol of the map.
+    DesenharSimbolo(pp_core::map_editor::session::SymDefId),
+    /// The map panel ends the object being drawn.
+    ConcluirDesenho,
 }
 
 // ---------------------------------------------------------------------------------------------------------------

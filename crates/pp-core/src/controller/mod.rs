@@ -648,6 +648,14 @@ pub trait CommandMode: Send {
         false
     }
 
+    /// Ends the object of the map being drawn (`MapDrawMode`).
+    fn finish_map_drawing(&mut self, controller: &mut Controller) {}
+
+    /// The symbol, kind and points placed of the object of the map being drawn; `None` for other modes.
+    fn map_drawing(&self) -> Option<(pp_map::sym_def::SymDefId, crate::map_editor::session::DrawKind, usize)> {
+        None
+    }
+
     /// The mode that edits the crop of the map; `None` for other modes.
     fn as_crop_select(&mut self) -> Option<&mut modes::CropSelectMode> {
         None

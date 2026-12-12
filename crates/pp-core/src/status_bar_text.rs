@@ -318,6 +318,18 @@ pub fn EDIT_MAP_OBJECTS() -> &'static str {
     crate::textos::com_recuo(
         "StatusBarText",
         "EditMapObjects",
-        "Map editing: click an object to select it, drag it to move it; Delete deletes it; Ctrl+Z undoes. Right button: move the map.",
+        "Map editing: click an object to select it, drag it to move it; on a selected line or area drag a node to move it, a middle square to add a node, right-click a node to delete it; Delete deletes the object; Ctrl+Z undoes.",
+    )
+}
+/// A point symbol of the map is being placed (not in the C#).
+pub fn DRAW_MAP_POINT() -> &'static str {
+    crate::textos::com_recuo("StatusBarText", "DrawMapPoint", "Click to place the symbol. Right button: move the map.")
+}
+/// A line or an area of the map is being drawn (not in the C#).
+pub fn DRAW_MAP_LINE() -> &'static str {
+    crate::textos::com_recuo(
+        "StatusBarText",
+        "DrawMapLine",
+        "Click to add points; click the last point again (or the first one, for an area) or press Finish in the Map panel to end the object. Right button: move the map.",
     )
 }

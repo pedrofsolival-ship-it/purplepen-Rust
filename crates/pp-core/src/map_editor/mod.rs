@@ -3,5 +3,6 @@
 //! written to a temporary file that then replaces the map in one step, so that a failure never leaves a half
 //! written map. The crop of the map, which never changes the map file, is in [`crate::event_db::map_crop`].
 
+pub mod nodes;
 pub mod save;
 pub mod session;

@@ -303,3 +303,11 @@ pub fn MOVE_MAP_OBJECTS() -> &'static str {
 pub fn DELETE_MAP_OBJECTS() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "DeleteMapObjects", "Delete Map Objects")
 }
+/// `EditMapNodes` (not in the C#).
+pub fn EDIT_MAP_NODES() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "EditMapNodes", "Edit Nodes")
+}
+/// `AddMapObject` (not in the C#).
+pub fn ADD_MAP_OBJECT() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "AddMapObject", "Draw Map Object")
+}

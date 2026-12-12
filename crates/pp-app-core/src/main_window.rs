@@ -432,6 +432,19 @@ impl MainWindowViewModel {
         })
     }
 
+    /// Starts drawing objects of the map with a symbol.
+    pub fn begin_map_drawing(&mut self, symdef: pp_map::sym_def::SymDefId) -> ControllerResult<()> {
+        self.with_map_crop(|c| c.begin_map_drawing(symdef))
+    }
+
+    /// Ends the object of the map being drawn.
+    pub fn finish_map_drawing(&mut self) -> ControllerResult<()> {
+        self.with_map_crop(|c| {
+            c.finish_map_drawing();
+            Ok(())
+        })
+    }
+
     /// Deletes the selected objects of the map.
     pub fn delete_map_selection(&mut self) -> ControllerResult<()> {
         self.with_map_crop(Controller::delete_map_selection)

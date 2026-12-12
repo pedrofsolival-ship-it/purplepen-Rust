@@ -9,6 +9,8 @@ use pp_core::controller::PrintAreaKind;
 use pp_core::controller::map_crop::MapCropSummary;
 use pp_core::controller::map_edit::MapEditSummary;
 use pp_core::event_db::MapCropShape;
+use pp_core::map_editor::session::SymDefId;
+use pp_core::map_editor::session::{DrawKind, DrawableSymbol};
 
 /// The level chosen in the panel, kept between frames.
 fn nivel_guardado(ui: &Ui) -> Option<PrintAreaKind> {
@@ -243,10 +245,22 @@ fn edicao(ui: &mut Ui, e: &MapEditSummary, acoes: &mut Vec<AcaoPainel>) {
         estado.push_str(crate::t("MapEdit_unsaved", "changes not saved"));
     }
     texto(ui, RichText::new(estado).weak());
-    if !e.selecting && botao(ui, crate::t("MapEdit_select", "Select objects"), true) {
+    if (!e.selecting || e.drawing.is_some()) && botao(ui, crate::t("MapEdit_select", "Select objects"), true) {
         acoes.push(AcaoPainel::EditarMapa);
     }
+    desenho(ui, e, acoes);
     ui.add_space(2.0);
+    if let Some(nos) = e.selected_nodes.filter(|_| e.drawing.is_none()) {
+        texto(
+            ui,
+            RichText::new(crate::t(
+                "MapEdit_nodesTip",
+                "{0} nodes: drag a node to move it, a middle square to add a node; right-click a node to delete it.",
+            ).replace("{0}", &nos.to_string()))
+            .weak()
+            .size(11.0),
+        );
+    }
     if e.selection.is_empty() {
         texto(ui, crate::t("MapEdit_noSelection", "No object selected: click an object on the map."));
     } else {
@@ -292,4 +306,70 @@ fn edicao(ui: &mut Ui, e: &MapEditSummary, acoes: &mut Vec<AcaoPainel>) {
             acoes.push(AcaoPainel::TerminarEdicaoMapa(false));
         }
     });
+}
+
+/// The label of a symbol in the list: its kind, number and name.
+fn rotulo_simbolo(s: &DrawableSymbol) -> String {
+    let tipo = match s.kind {
+        DrawKind::Point => crate::t("MapEdit_kindPoint", "Point"),
+        DrawKind::Line => crate::t("MapEdit_kindLine", "Line"),
+        DrawKind::Area => crate::t("MapEdit_kindArea", "Area"),
+    };
+    format!("{} {} ({tipo})", s.number, s.name)
+}
+
+/// Drawing new objects: the symbol, «Draw», and, while drawing, the object in progress and «Finish».
+fn desenho(ui: &mut Ui, e: &MapEditSummary, acoes: &mut Vec<AcaoPainel>) {
+    if e.symbols.is_empty() {
+        return;
+    }
+    let id = egui::Id::unique("painel-mapa-simbolo");
+    let guardado: Option<SymDefId> = ui.data(|d| d.get_temp(id));
+    let mut escolhido = e
+        .drawing
+        .map(|(s, _, _)| s)
+        .or(guardado)
+        .filter(|s| e.symbols.iter().any(|x| x.id == *s))
+        .unwrap_or(e.symbols[0].id);
+    ui.add_space(4.0);
+    texto(ui, crate::t("MapEdit_drawWith", "Draw with the symbol:"));
+    let atual = e.symbols.iter().find(|s| s.id == escolhido).map(rotulo_simbolo).unwrap_or_default();
+    egui::ComboBox::from_id_salt("painel-mapa-simbolos")
+        .selected_text(atual)
+        .width(ui.available_width().min(230.0))
+        .height(320.0)
+        .show_ui(ui, |ui| {
+            for s in &e.symbols {
+                ui.selectable_value(&mut escolhido, s.id, rotulo_simbolo(s));
+            }
+        });
+    ui.data_mut(|d| d.insert_temp(id, escolhido));
+    match e.drawing {
+        Some((simbolo, kind, pontos)) => {
+            if simbolo != escolhido {
+                acoes.push(AcaoPainel::DesenharSimbolo(escolhido));
+            }
+            let pronto = match kind {
+                DrawKind::Point => false,
+                DrawKind::Line => pontos >= 2,
+                DrawKind::Area => pontos >= 3,
+            };
+            ui.horizontal_wrapped(|ui| {
+                if kind != DrawKind::Point
+                    && botao(ui, RichText::new(crate::t("MapEdit_finish", "Finish")).strong(), pronto)
+                {
+                    acoes.push(AcaoPainel::ConcluirDesenho);
+                }
+                texto(
+                    ui,
+                    RichText::new(crate::t("MapEdit_points", "{0} points").replace("{0}", &pontos.to_string())).weak(),
+                );
+            });
+        }
+        None => {
+            if botao(ui, crate::t("MapEdit_draw", "Draw"), true) {
+                acoes.push(AcaoPainel::DesenharSimbolo(escolhido));
+            }
+        }
+    }
 }

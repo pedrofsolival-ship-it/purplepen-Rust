@@ -4,6 +4,7 @@
 //! back, so that drawing on other threads is never blocked. Saving writes the copy into the map file, with a dated
 //! backup of the file at the first save ([`super::save`]).
 
+use super::nodes::EditPath;
 use super::save::{MapSaveError, save_map_with_backup, today};
 use crate::map_display::MapServices;
 use pp_graphics::geometry::{Matrix, PointF, RectangleF};
@@ -11,6 +12,10 @@ use pp_map::map::undo::UndoMgr;
 use pp_map::map::{FileLoader, Map};
 use pp_map::ocad::io::{self, MapFileFormat};
 use pp_map::render_options::MapHitTestOptions;
+use pp_map::sym_def::SymDefHandle;
+/// The identity of a symbol definition of the map.
+pub use pp_map::sym_def::SymDefId;
+use pp_map::sym_path::{SymPath, SymPathWithHoles};
 use pp_map::symbol::{AreaSymbol, LineLikeSymbol, LineSymbol, PointSymbol, Symbol, SymbolId};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,6 +30,30 @@ pub struct ObjectOutline {
     pub points: Vec<PointF>,
     /// The last point joins the first one.
     pub closed: bool,
+}
+
+/// The kinds of objects that can be drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DrawKind {
+    /// A point symbol, placed with one click.
+    Point,
+    /// A line, drawn point by point.
+    Line,
+    /// An area, drawn point by point and closed.
+    Area,
+}
+
+/// A symbol of the map that objects can be drawn with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrawableSymbol {
+    /// The identity of the definition.
+    pub id: SymDefId,
+    /// The symbol number, such as «403.0».
+    pub number: String,
+    /// The name, such as «Rough open land».
+    pub name: String,
+    /// The kind of objects it draws.
+    pub kind: DrawKind,
 }
 
 /// An editing session of the objects of a map.
@@ -228,6 +257,111 @@ impl MapEditSession {
         Ok(())
     }
 
+    // ---- Nodes ----
+
+    /// The path of the selected object, when exactly one line or area is selected, with its identity.
+    pub fn selected_path(&self) -> Option<(SymbolId, EditPath)> {
+        let [id] = self.selection.as_slice() else { return None };
+        let symbol = self.object(*id)?;
+        let any = symbol.as_any()?;
+        if let Some(line) = any.downcast_ref::<LineSymbol>() {
+            return Some((*id, EditPath::from_sym_path(line.path(), false)));
+        }
+        if any.downcast_ref::<AreaSymbol>().is_some() {
+            let area = symbol.as_area_like()?;
+            return Some((*id, EditPath::from_sym_path(area.area_base().main_path(), true)));
+        }
+        None
+    }
+
+    /// Gives the selected line or area a new path, as one undoable command (the holes of an area are kept).
+    pub fn set_selected_path(&mut self, path: &EditPath, command: &str) -> Result<(), MapSaveError> {
+        let Some(new_path) = path.to_sym_path() else { return Ok(()) };
+        self.replace_selection(command, |symbol| {
+            let any = symbol.as_any()?;
+            if let Some(line) = any.downcast_ref::<LineSymbol>() {
+                // The start/stop flags (of double lines) stay only when the points are the same in number.
+                let old = line.path();
+                let path = match old.start_stop_flags() {
+                    Some(flags) if old.points().len() == new_path.points().len() => {
+                        SymPath::with_flags(new_path.points(), new_path.point_kinds(), Some(flags)).ok()?
+                    }
+                    _ => new_path.clone(),
+                };
+                let new: Box<dyn Symbol> = line.clone_detached_with_path(&path);
+                return Some(new);
+            }
+            if any.downcast_ref::<AreaSymbol>().is_some() {
+                let area = symbol.as_area_like()?;
+                let holes = area.area_base().path().holes().map(<[SymPath]>::to_vec);
+                let new: Box<dyn Symbol> =
+                    area.clone_detached_with_path(&SymPathWithHoles::new(new_path.clone(), holes));
+                return Some(new);
+            }
+            None
+        })
+    }
+
+    // ---- Drawing ----
+
+    /// The symbols of the map that points, lines and areas can be drawn with, in the order of the map.
+    pub fn drawable_symbols(&self) -> Vec<DrawableSymbol> {
+        self.map
+            .all_symdefs()
+            .iter()
+            .filter_map(|handle| {
+                let kind = match handle {
+                    SymDefHandle::Point(_) => DrawKind::Point,
+                    SymDefHandle::Line(_) => DrawKind::Line,
+                    SymDefHandle::Area(_) => DrawKind::Area,
+                    _ => return None,
+                };
+                let base = handle.sym_def().base();
+                Some(DrawableSymbol {
+                    id: base.id(),
+                    number: base.symbol_id().to_string(),
+                    name: base.name().to_string(),
+                    kind,
+                })
+            })
+            .collect()
+    }
+
+    /// Adds an object of a symbol through points (one point for a point symbol; an area is closed), as one
+    /// undoable command, and selects it.
+    pub fn add_object(&mut self, symdef: SymDefId, points: &[PointF], command: &str) -> Result<(), MapSaveError> {
+        let handle = self
+            .map
+            .all_symdefs()
+            .iter()
+            .find(|h| h.sym_def().base().id() == symdef)
+            .cloned()
+            .ok_or_else(|| MapSaveError("The symbol is not in the map".to_string()))?;
+        let bad = |e: pp_graphics::errors::MapUsageException| MapSaveError(e.to_string());
+        let object: Box<dyn Symbol> = match handle {
+            SymDefHandle::Point(def) => {
+                let location = *points.first().ok_or_else(|| MapSaveError("No point".to_string()))?;
+                Box::new(PointSymbol::new(def, location, 0.0, None))
+            }
+            SymDefHandle::Line(def) => Box::new(LineSymbol::new(def, SymPath::new(points).map_err(bad)?)),
+            SymDefHandle::Area(def) => {
+                if points.len() < 3 {
+                    return Err(MapSaveError("An area needs three points".to_string()));
+                }
+                let mut closed = points.to_vec();
+                if closed.first() != closed.last() {
+                    closed.push(points[0]);
+                }
+                let path = SymPathWithHoles::new(SymPath::new(&closed).map_err(bad)?, None);
+                Box::new(AreaSymbol::new(def, path, 0.0, PointF::default()))
+            }
+            _ => return Err(MapSaveError("Objects cannot be drawn with this symbol".to_string())),
+        };
+        let id = self.map.undoable_write(command).add_symbol(object).map_err(|e| MapSaveError(e.to_string()))?;
+        self.selection = vec![id];
+        Ok(())
+    }
+
     // ---- Undo ----
 
     /// There is a change to undo.
@@ -269,12 +403,14 @@ impl MapEditSession {
 fn outline_of(symbol: &dyn Symbol) -> ObjectOutline {
     if let Some(any) = symbol.as_any() {
         if let Some(line) = any.downcast_ref::<LineSymbol>() {
-            return ObjectOutline { points: line.path().points().to_vec(), closed: false };
+            return ObjectOutline { points: line.path().flattened_points().to_vec(), closed: false };
         }
         if any.downcast_ref::<AreaSymbol>().is_some()
             && let Some(area) = symbol.as_area_like()
         {
-            return ObjectOutline { points: area.area_base().main_path().points().to_vec(), closed: true };
+            let mut points = area.area_base().main_path().flattened_points().to_vec();
+            points.pop();
+            return ObjectOutline { points, closed: true };
         }
         if let Some(point) = any.downcast_ref::<PointSymbol>() {
             let p = point.location();

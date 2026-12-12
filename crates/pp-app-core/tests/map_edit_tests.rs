@@ -149,3 +149,110 @@ fn the_controller_edits_moves_undoes_and_saves_the_map() {
     drop(c);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// The first line object of the map (a `LineSymbol`) that a hit test at its first node finds again.
+fn some_line(session: &MapEditSession) -> pp_map::symbol::SymbolId {
+    for s in session.map().all_symbols() {
+        if let Some(line) = s.as_any().and_then(|a| a.downcast_ref::<pp_map::symbol::LineSymbol>()) {
+            use pp_map::symbol::LineLikeSymbol;
+            let first = line.path().points()[0];
+            if line.path().points().len() >= 3 && session.hit_test(first, 0.3) == Some(s.id()) {
+                return s.id();
+            }
+        }
+    }
+    panic!("no line found");
+}
+
+#[test]
+fn nodes_of_a_line_are_moved_added_and_deleted() {
+    let Some((mut session, folder)) = open_copy("map_nodes") else { return };
+    let id = some_line(&session);
+    session.select(&[id], false);
+    let (_, mut path) = session.selected_path().expect("a line is selected");
+    let nodes = path.nodes.len();
+
+    let target = pp_core::geometry::PointF::new(path.nodes[0].point.x + 3.0, path.nodes[0].point.y + 2.0);
+    path.move_node(0, target);
+    let new_index = path.insert_node(0).unwrap();
+    session.set_selected_path(&path, "Nodes").unwrap();
+    let (new_id, edited) = session.selected_path().unwrap();
+    assert_ne!(new_id, id, "the line was replaced, as one change");
+    assert_eq!(edited.nodes.len(), nodes + 1);
+    assert_eq!(edited.nodes[0].point, target);
+    assert_eq!(edited.nodes[new_index].point, path.nodes[new_index].point);
+
+    let mut fewer = edited.clone();
+    assert!(fewer.delete_node(new_index));
+    session.set_selected_path(&fewer, "Nodes").unwrap();
+    assert_eq!(session.selected_path().unwrap().1.nodes.len(), nodes);
+
+    session.undo().unwrap();
+    session.undo().unwrap();
+    assert!(session.hit_test(path.nodes[1].point, 0.3).is_some());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn points_lines_and_areas_are_drawn_with_the_symbols_of_the_map() {
+    use pp_core::map_editor::session::DrawKind;
+    let Some((mut session, folder)) = open_copy("map_draw") else { return };
+    let symbols = session.drawable_symbols();
+    let of = |k: DrawKind| symbols.iter().find(|s| s.kind == k).expect("a symbol of each kind").clone();
+    let count = session.map().all_symbols().len();
+    let b = session.map().bounds();
+    let c = PointF::new(b.x + b.width / 2.0, b.y + b.height / 2.0);
+
+    session.add_object(of(DrawKind::Point).id, &[c], "Draw").unwrap();
+    session
+        .add_object(
+            of(DrawKind::Line).id,
+            &[c, PointF::new(c.x + 20.0, c.y), PointF::new(c.x + 20.0, c.y + 20.0)],
+            "Draw",
+        )
+        .unwrap();
+    let area = of(DrawKind::Area);
+    session
+        .add_object(area.id, &[c, PointF::new(c.x - 30.0, c.y), PointF::new(c.x - 30.0, c.y - 30.0)], "Draw")
+        .unwrap();
+    assert_eq!(session.map().all_symbols().len(), count + 3);
+    assert_eq!(session.selection_names(), vec![format!("{} {}", area.number, area.name)]);
+    let (_, path) = session.selected_path().expect("the new area is selected");
+    assert!(path.closed && path.nodes.len() == 3);
+    assert!(session.add_object(area.id, &[c, c], "Draw").is_err(), "an area needs three points");
+
+    // The new objects are saved with the map.
+    session.save().unwrap();
+    let reopened = MapEditSession::open(session.path(), &common::map_services()).unwrap();
+    assert_eq!(reopened.map().all_symbols().len(), count + 3);
+    session.undo().unwrap();
+    assert_eq!(session.map().all_symbols().len(), count + 2);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn the_controller_draws_a_line_with_clicks() {
+    use pp_core::controller::Pane;
+    use pp_core::map_editor::session::DrawKind;
+    let Some((vm, folder)) = controller_with_event("map_draw_controller") else { return };
+    let shared = vm.controller().unwrap().clone();
+    let mut c = shared.lock().unwrap();
+    c.begin_map_editing().unwrap();
+    let symbol = c.map_edit_summary().symbols.into_iter().find(|s| s.kind == DrawKind::Line).unwrap();
+    let count = c.map_edit_session().unwrap().map().all_symbols().len();
+    c.begin_map_drawing(symbol.id).unwrap();
+    assert_eq!(c.map_edit_summary().drawing.map(|d| d.1), Some(DrawKind::Line));
+    for x in [0.0, 10.0, 20.0] {
+        c.left_button_down(Pane::Map, PointF::new(x, 5.0), 0.1);
+    }
+    assert_eq!(c.map_edit_summary().drawing.map(|d| d.2), Some(3));
+    // A click on the last point ends the line.
+    c.left_button_down(Pane::Map, PointF::new(20.0, 5.0), 0.1);
+    assert_eq!(c.map_edit_session().unwrap().map().all_symbols().len(), count + 1);
+    assert_eq!(c.map_edit_summary().drawing.map(|d| d.2), Some(0));
+    // Undo applies to the map while drawing.
+    c.undo().unwrap();
+    assert_eq!(c.map_edit_session().unwrap().map().all_symbols().len(), count);
+    drop(c);
+    let _ = std::fs::remove_dir_all(&folder);
+}

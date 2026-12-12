@@ -432,6 +432,8 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::TerminarEdicaoMapa(gravar) => vm.end_map_editing(gravar),
         AcaoPainel::ApagarObjetosMapa => vm.delete_map_selection(),
         AcaoPainel::AnularMapa(repetir) => vm.undo_redo_map_edit(repetir),
+        AcaoPainel::DesenharSimbolo(simbolo) => vm.begin_map_drawing(simbolo),
+        AcaoPainel::ConcluirDesenho => vm.finish_map_drawing(),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

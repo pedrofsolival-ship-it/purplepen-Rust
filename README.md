@@ -89,7 +89,9 @@ No ficheiro `.ppen`, cada recorte é um elemento `map-crop` (com os atributos `e
 No painel **«Mapa»**, a secção **«Objetos do mapa»** permite editar o próprio mapa, quando é um ficheiro OCAD ou OpenOrienteering Mapper (os mapas PDF e de imagem chegam numa fase seguinte).
 
 - **Editar objetos do mapa** abre a edição: clique num objeto para o selecionar e arraste-o para o mover. **Apagar** (ou a tecla Delete) apaga os objetos selecionados.
-- Enquanto se selecionam objetos do mapa, **Ctrl+Z** e **Ctrl+Y** (ou «Anular» e «Repetir» no painel) aplicam-se ao mapa, sem limite prático de passos. Com outra ferramenta ativa, voltam a aplicar-se ao evento.
+- **Nós:** com uma linha ou uma área selecionada, aparecem quadrados nos nós e no meio de cada segmento. Arraste um nó para o mover, ou o quadrado do meio de um segmento para acrescentar um nó; um clique com o botão direito num nó apaga-o. As curvas de Bézier mantêm a forma (um nó novo numa curva divide-a em duas curvas iguais à original).
+- **Desenhar:** escolha um símbolo do próprio mapa na lista («Desenhar com o símbolo») e carregue em **Desenhar**. Um símbolo de ponto coloca-se com um clique; numa linha ou numa área, cada clique acrescenta um ponto e um novo clique no último ponto (ou no primeiro, numa área), ou **Concluir**, termina o objeto. «Selecionar objetos» volta à seleção.
+- Enquanto se selecionam ou desenham objetos do mapa, **Ctrl+Z** e **Ctrl+Y** (ou «Anular» e «Repetir» no painel) aplicam-se ao mapa, sem limite prático de passos. Com outra ferramenta ativa, voltam a aplicar-se ao evento.
 - **Gravar mapa** grava no próprio ficheiro do mapa. Na primeira gravação de cada sessão, o ficheiro original é copiado para uma cópia de segurança datada ao lado dele (por exemplo, `Mapa.2026-12-12.ocd.bak`), que nunca é substituída. A gravação é feita num ficheiro temporário que só depois substitui o mapa.
 - Gravar o evento (Ctrl+S) grava também o mapa, se tiver alterações, e ao sair do programa as alterações do mapa por gravar contam como alterações do evento.
 - **Terminar edição** fecha a edição; com alterações por gravar, escolha **Gravar e terminar** ou **Terminar sem gravar**.
