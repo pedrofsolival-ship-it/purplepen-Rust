@@ -1,5 +1,6 @@
 //! The position, size and angle of the items of the event typed as numbers (lot C2): a rectangle is moved and
-//! stretched from its top left corner, each change is one undo, points keep their size, the crossing point turns.
+//! stretched from its top left corner, each change is one undo, points keep their size, the crossing point and the
+//! rectangles turn (lot C3a).
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod common;
@@ -35,7 +36,7 @@ fn items_are_moved_stretched_and_turned_by_numbers() {
     let g: ItemGeometry = c.selected_item_geometry().unwrap().expect("the rectangle is selected");
     assert_eq!(g.kind, SpecialKind::Rectangle);
     assert!(g.can_change_width && g.can_change_height);
-    assert!(g.angle.is_none());
+    assert_eq!(g.angle, Some(0.0), "a rectangle can turn");
     assert!(!g.keep_proportions);
     let id = g.special_id;
 
@@ -60,6 +61,14 @@ fn items_are_moved_stretched_and_turned_by_numbers() {
     c.undo().unwrap();
     let back = c.selected_item_geometry().unwrap().unwrap();
     assert!(close(back.left, g.left) && close(back.top, g.top) && close(back.width, g.width), "{back:?}");
+
+    // A rectangle turns around its center, its corners unchanged; one undo turns it back.
+    c.set_item_geometry(id, back.left, back.top, back.width, back.height, Some(30.0)).unwrap();
+    let turned = (*c.event_db().get_special(id).unwrap()).clone();
+    assert!(close(turned.orientation, 30.0));
+    assert_eq!(c.selected_item_geometry().unwrap().unwrap().angle, Some(30.0));
+    c.undo().unwrap();
+    assert_eq!(c.event_db().get_special(id).unwrap().orientation, 0.0);
 
     // A registration mark has no size: only its position changes.
     c.begin_add_point_special_mode(SpecialKind::RegMark).unwrap();

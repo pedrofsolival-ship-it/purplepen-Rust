@@ -1,6 +1,6 @@
 //! The position and size of the selected item, typed as numbers (not in the C# Purple Pen): the left and top
 //! edges, the width and the height of the box around the item, in millimeters on the map, and the angle of the
-//! items that have one. Only the items of the event change (lines, rectangles, ellipses, texts, images and the
+//! items that can turn (around the center of their box, which stays the unturned one). Only the items of the event change (lines, rectangles, ellipses, texts, images and the
 //! other specials); the map itself is never touched.
 //!
 //! A new position moves the whole item; a new width or height stretches it from its top left corner, each point
@@ -39,7 +39,8 @@ pub struct ItemGeometry {
     pub can_change_width: bool,
     /// The height can be changed.
     pub can_change_height: bool,
-    /// The angle in degrees, for the items that have one (the crossing point).
+    /// The angle in degrees, counterclockwise, for the items that can turn (crossing points, rectangles,
+    /// ellipses, texts and images).
     pub angle: Option<f32>,
     /// The proportions are kept by default (images).
     pub keep_proportions: bool,
@@ -84,7 +85,7 @@ pub fn geometry_of(special_id: Id<Special>, special: &Special) -> Option<ItemGeo
         height,
         can_change_width: resizable && width > 0.0,
         can_change_height: resizable && height > 0.0,
-        angle: (special.kind == SpecialKind::OptCrossing).then_some(special.orientation),
+        angle: (special.kind == SpecialKind::OptCrossing || special.kind.can_turn()).then_some(special.orientation),
         keep_proportions: special.kind == SpecialKind::Image,
     })
 }

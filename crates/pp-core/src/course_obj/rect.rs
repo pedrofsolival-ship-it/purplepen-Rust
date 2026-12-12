@@ -616,6 +616,7 @@ impl RectObj {
         sym_color: &Arc<SymColor>,
         options: &MapRenderOptions,
         dict: &mut SymDefDict,
+        rotation: f32,
     ) -> Result<(), CourseObjError> {
         match &self.kind {
             RectKind::Description(d) => {
@@ -625,7 +626,8 @@ impl RectObj {
                 let center = rect_center(self.rect);
                 if options.render_images_as_templates {
                     let dpi = (25.4 * i.image_bitmap.pixel_width() as f32) / self.rect.width;
-                    let mut templates = vec![TemplateInfo::new(Some(i.image_name.clone()), center, dpi, 0.0, true)];
+                    let mut templates =
+                        vec![TemplateInfo::new(Some(i.image_name.clone()), center, dpi, rotation, true)];
                     templates.extend(map.templates());
                     map.set_templates(Some(templates));
                 } else {

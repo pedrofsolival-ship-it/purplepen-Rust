@@ -89,10 +89,12 @@ Com um item selecionado, o painel por baixo da sinalética mostra a secção **�
 |---|---|
 | X e Y | Canto superior esquerdo do item (o Y cresce para cima, como no mapa) |
 | Largura e Altura | Tamanho da caixa do item; o item estica-se a partir do canto superior esquerdo |
-| Ângulo | Só no ponto de passagem facultativo, em graus |
+| Ângulo | Rotação em graus, no sentido contrário ao dos ponteiros do relógio, à volta do centro do item: retângulos, elipses, textos, imagens e ponto de passagem facultativo |
 | Manter proporções | Ao mudar a largura, a altura acompanha (e vice-versa); ligado por omissão nas imagens |
 
 Escreve-se um valor e prime-se Enter (ou Tab), ou arrasta-se o rato sobre o número. Cada alteração anula-se com Ctrl+Z. Os pontos (primeiros socorros, abastecimento, marca de mira e outros) e a sinalética só mudam de posição, porque o seu tamanho é fixo ou vem das colunas e das linhas. O mapa nunca é alterado.
+
+Num item rodado, X, Y, largura e altura referem-se à caixa do item antes da rotação. Um item rodado move-se com o rato, mas o tamanho só se muda no painel (as pegas no mapa para itens rodados ficam para um lote seguinte). A rotação é gravada no ficheiro .ppen; o Purple Pen original ignora-a e mostra o item direito. Ao criar ficheiros OCAD 11 ou posteriores, as imagens rodadas ficam direitas, porque o formato dos objetos de paginação não guarda o ângulo; nos ficheiros OCAD até à versão 10, as imagens entram como fundos e mantêm a rotação.
 
 ## Recorte do mapa
 

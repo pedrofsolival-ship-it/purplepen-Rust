@@ -53,6 +53,13 @@ pub enum SpecialKind {
     Construction,
 }
 
+impl SpecialKind {
+    /// The kinds that can be turned around their center (not in the C#): rectangles, ellipses, texts, images.
+    pub fn can_turn(self) -> bool {
+        matches!(self, SpecialKind::Rectangle | SpecialKind::Ellipse | SpecialKind::Text | SpecialKind::Image)
+    }
+}
+
 /// Kinds of a line; the order must match the combo box order in the line properties dialog (`LineKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum LineKind {
@@ -116,7 +123,8 @@ pub struct Special {
     pub kind: SpecialKind,
     /// The locations: one or more coordinates, two for a rectangle (`locations`).
     pub locations: Vec<PointF>,
-    /// For crossing points only, the orientation in degrees (`orientation`).
+    /// The orientation in degrees (`orientation`): of crossing points in the C#; here also the rotation of
+    /// rectangles, ellipses, texts and images around their center, counterclockwise (0 when not turned).
     pub orientation: f32,
     /// For crossing points only, the mm of stretch, 0.0 being the default (`stretch`).
     pub stretch: f32,
@@ -401,6 +409,9 @@ impl StorableObject for Special {
         if self.kind == SpecialKind::OptCrossing {
             self.orientation = xmlinput.get_attribute_float("orientation")?;
             self.stretch = xmlinput.get_attribute_float_or("stretch", 0.0)?;
+        } else if self.kind.can_turn() {
+            // Not in the C#, which ignores the attribute on these kinds.
+            self.orientation = xmlinput.get_attribute_float_or("orientation", 0.0)?;
         }
 
         self.text = None;
@@ -524,6 +535,8 @@ impl StorableObject for Special {
             if self.stretch > 0.0 {
                 xmloutput.write_attribute_string("stretch", &xml_convert::to_string_f32(self.stretch))?;
             }
+        } else if self.kind.can_turn() && self.orientation != 0.0 {
+            xmloutput.write_attribute_string("orientation", &xml_convert::to_string_f32(self.orientation))?;
         }
 
         if let Some(text) = &self.text {
@@ -662,6 +675,26 @@ mod tests {
     /// A shorthand for a designator of a course.
     fn designator(n: i32) -> CourseDesignator {
         CourseDesignator::new(Id::new(n))
+    }
+
+    /// The rotation of a rectangle, an ellipse, a text or an image survives write and read; it is not written
+    /// when it is zero (the files stay as the C# writes them).
+    #[test]
+    fn turned_rectangles_keep_their_rotation() {
+        let mut sp = Special::new(SpecialKind::Rectangle, &[pt(0.0, 10.0), pt(20.0, 0.0)]);
+        sp.color = Some(SpecialColor::UPPER_PURPLE);
+        sp.font_name = Some("Arial".to_string());
+        let (text, read) = round_trip(&sp);
+        assert!(!text.contains("orientation"), "{text}");
+        assert_eq!(read.orientation, 0.0);
+
+        for kind in [SpecialKind::Rectangle, SpecialKind::Ellipse, SpecialKind::Text] {
+            sp.kind = kind;
+            sp.orientation = 32.5;
+            let (text, read) = round_trip(&sp);
+            assert!(text.contains("orientation=\"32.5\""), "{text}");
+            assert_eq!(read.orientation, 32.5);
+        }
     }
 
     /// The specials of `RoundTripSpecials` (without the image) survive write and read.
