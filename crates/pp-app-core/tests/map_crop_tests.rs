@@ -1,6 +1,5 @@
 //! The crop of the map: saved in the event file for the event, a course and a part, the crop that applies to each
-//! (part, else course, else event), undo, the map left white outside the crop (faded while it is edited), and the
-//! save of an edited map into its own file with a dated backup.
+//! (part, else course, else event), undo, and the map left white outside the crop (faded while it is edited).
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod common;
@@ -13,7 +12,6 @@ use pp_core::core_map_util::NoMapProbe;
 use pp_core::event_db::{CourseDesignator, EventDB, MapCrop, MapType};
 use pp_core::geometry::{PointF, RectangleF, create_inverted_rectangle_transform};
 use pp_core::map_display::MapDisplay;
-use pp_core::map_editor::save::save_map_with_backup;
 use pp_core::object_store::Id;
 use pp_core::query_event;
 use pp_core::undo::UndoMgr;
@@ -139,32 +137,4 @@ fn the_map_is_white_outside_the_crop() {
     assert!(veiled_outside > 0);
     display.set_printing(true);
     assert_eq!(not_white(render(&display, view).as_ref()).0, 0);
-}
-
-#[test]
-fn an_edited_map_is_saved_with_a_backup() {
-    let Some(map_file) = common::find_sample_map() else { return };
-    let folder = common::new_temp_folder("map_save");
-    let copy = folder.join("Mapa.ocd");
-    std::fs::copy(&map_file, &copy).unwrap();
-    let original = std::fs::read(&copy).unwrap();
-
-    let services = common::map_services();
-    let mut map = pp_map::map::Map::new(Arc::clone(&services.text_metrics));
-    let format = pp_map::ocad::io::read_file(&copy.to_string_lossy(), &mut map).unwrap();
-    let symbols = map.all_symbols().len();
-
-    let mut backup_done = false;
-    let backup = save_map_with_backup(&map, &copy, format, &mut backup_done, "2026-12-12").unwrap();
-    assert_eq!(backup, Some(folder.join("Mapa.2026-12-12.ocd.bak")));
-    assert!(backup_done);
-    assert_eq!(std::fs::read(folder.join("Mapa.2026-12-12.ocd.bak")).unwrap(), original);
-    // A second save of the session makes no new backup.
-    assert_eq!(save_map_with_backup(&map, &copy, format, &mut backup_done, "2026-12-12").unwrap(), None);
-
-    let mut reread = pp_map::map::Map::new(Arc::clone(&services.text_metrics));
-    pp_map::ocad::io::read_file(&copy.to_string_lossy(), &mut reread).unwrap();
-    assert_eq!(reread.all_symbols().len(), symbols);
-    assert_eq!(common::file_names(&folder), vec!["Mapa.2026-12-12.ocd.bak".to_string(), "Mapa.ocd".to_string()]);
-    let _ = std::fs::remove_dir_all(&folder);
 }

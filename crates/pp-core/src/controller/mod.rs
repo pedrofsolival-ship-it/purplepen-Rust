@@ -63,6 +63,7 @@
 //! - `Debug.Assert` and the `eventDB.Validate()` of debug builds are not reproduced.
 //! - The user settings are saved best effort: a failed save does not abort loading (C#: the exception escapes).
 
+pub mod clipboard;
 pub mod commands;
 pub mod exports;
 pub mod map_crop;
@@ -820,6 +821,8 @@ pub struct Controller {
     show_route_choices: bool,
     /// The selected route choice line (start control, end control, route index).
     selected_route: Option<route_choices::RouteRef>,
+    /// The copied item, for Paste and Duplicate (not in the C#).
+    clipboard: Option<clipboard::Clipboard>,
 }
 
 impl Controller {
@@ -847,6 +850,7 @@ impl Controller {
             in_change_map_file_check: false,
             show_route_choices: false,
             selected_route: None,
+            clipboard: None,
         };
         // Reset state.
         controller.reset_state();
