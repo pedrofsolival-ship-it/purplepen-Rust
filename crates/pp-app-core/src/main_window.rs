@@ -471,7 +471,9 @@ impl MainWindowViewModel {
             Some(crop) => crop.clip_polygon().map(<[_]>::to_vec),
             None => controller.active_map_crop_polygon()?,
         };
-        let veiled = self.show_map_panel || editing.is_some();
+        // Outside the crop the map is white on screen, as on paper; only while the crop is drawn or adjusted is it
+        // shown faded, to see where the outline goes.
+        let veiled = editing.is_some();
         let display = controller.map_display_mut();
         display.set_map_crop(polygon);
         display.set_map_crop_veiled(veiled);

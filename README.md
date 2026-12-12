@@ -162,7 +162,7 @@ O quarto botão da coluna esquerda, **«Mapa»**, abre o tamanho da página e o 
 - **Ajustar a página ao recorte** põe a área de impressão desse nível igual ao retângulo à volta do recorte.
 - **Copiar o recorte de outro percurso** dá ao percurso ativo o recorte de outro, para o ajustar a partir daí.
 
-Fora do recorte, o mapa sai em branco na impressão, no PDF e na exportação de imagem. No ecrã aparece esbatido enquanto o painel «Mapa» está aberto, para se ver onde fica o contorno. O recorte nunca altera o ficheiro do mapa nem move os percursos, e todas as alterações podem ser anuladas (Ctrl+Z).
+Fora do recorte, o mapa sai em branco na impressão, no PDF e na exportação de imagem. No ecrã também fica em branco; só aparece esbatido enquanto o recorte está a ser desenhado ou ajustado (até carregar em «Aplicar» ou «Cancelar»), para se ver onde fica o contorno. O recorte nunca altera o ficheiro do mapa nem move os percursos, e todas as alterações podem ser anuladas (Ctrl+Z).
 
 No ficheiro `.ppen`, cada recorte é um elemento `map-crop` (com os atributos `enabled` e `shape`, um atributo `part` nas partes e um elemento `point` por canto), no elemento `event` (recorte do evento) ou no elemento `course`. O Purple Pen original ignora estes elementos ao ler o ficheiro e perde-os se gravar o evento.
 

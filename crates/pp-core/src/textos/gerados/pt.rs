@@ -1625,7 +1625,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     (
         "UIText",
         "MapPanel_note",
-        "Fora do recorte o mapa sai em branco na impressão e na exportação; aqui aparece esbatido. Os percursos nunca mudam de posição.",
+        "Fora do recorte o mapa fica em branco no ecrã, na impressão e na exportação; só aparece esbatido enquanto o recorte é desenhado ou ajustado. Os percursos nunca mudam de posição.",
     ),
     ("UIText", "MapPanel_pageSize", "Tamanho e orientação da página…"),
     (

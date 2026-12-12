@@ -1,7 +1,7 @@
 //! The map panel of the left column («Map», next to «Descriptions», «Ordering» and «Routes»): the crop of the map.
 //! Each course (each age class, for example) can have its own crop and page size; a course without one uses the
 //! crop of the event, and a part of a course can have its own as well. While the panel is shown, the map outside
-//! the crop is faded on the screen; it prints and exports white.
+//! the crop is white on the screen, on paper and in exports; it is faded only while the crop is drawn or adjusted.
 
 use crate::paineis::AcaoPainel;
 use egui::{RichText, Ui};
@@ -212,7 +212,7 @@ fn conteudo(ui: &mut Ui, resumo: &MapCropSummary, acoes: &mut Vec<AcaoPainel>) {
         ui,
         RichText::new(crate::t(
             "MapPanel_note",
-            "Outside the crop the map prints and exports white; here it is shown faded. The courses never move.",
+            "Outside the crop the map is white on screen, on paper and in exports; it is shown faded only while the crop is drawn or adjusted. The courses never move.",
         ))
         .weak()
         .size(11.0),

@@ -1534,7 +1534,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     (
         "UIText",
         "MapPanel_note",
-        "Outside the crop the map prints and exports white; here it is shown faded. The courses never move.",
+        "Outside the crop the map is white on screen, on paper and in exports; it is shown faded only while the crop is drawn or adjusted. The courses never move.",
     ),
     ("UIText", "MapPanel_pageSize", "Page size and orientation…"),
     (
