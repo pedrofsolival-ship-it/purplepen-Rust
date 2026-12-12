@@ -75,6 +75,10 @@ pub struct MenuState {
     pub can_paste: bool,
     /// The active course has items to select together (not in the C#).
     pub can_select_all_items: bool,
+    /// Several items are selected together (not in the C#).
+    pub can_align_items: bool,
+    /// Three items or more are selected together (not in the C#).
+    pub can_distribute_items: bool,
     /// `CanDeleteFork`.
     pub can_delete_fork: bool,
     /// `CanDeleteCourse`.
@@ -213,6 +217,8 @@ impl MenuState {
             can_copy: false,
             can_paste: false,
             can_select_all_items: false,
+            can_align_items: false,
+            can_distribute_items: false,
             can_delete_fork: false,
             can_delete_course: false,
             can_duplicate_course: false,
@@ -332,6 +338,17 @@ macro_rules! cmd {
             has_parameter: true,
         }
     };
+    ($name:literal, $method:literal, param, can $cn:literal => $c:expr) => {
+        CommandInfo {
+            name: $name,
+            method: $method,
+            can_execute_name: Some($cn),
+            can_execute: Some($c),
+            visible_name: None,
+            visible: None,
+            has_parameter: true,
+        }
+    };
     ($name:literal, $method:literal, can $cn:literal => $c:expr) => {
         CommandInfo {
             name: $name,
@@ -427,6 +444,8 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("PasteCommand", "paste", can "CanPaste" => |vm| vm.menu.can_paste),
     cmd!("DuplicateCommand", "duplicate_selection", can "CanCopy" => |vm| vm.menu.can_copy),
     cmd!("SelectAllItemsCommand", "select_all_items", can "CanSelectAllItems" => |vm| vm.menu.can_select_all_items),
+    cmd!("AlignItemsCommand", "align_items", param, can "CanAlignItems" => |vm| vm.menu.can_align_items),
+    cmd!("DistributeItemsCommand", "distribute_items", param, can "CanDistributeItems" => |vm| vm.menu.can_distribute_items),
     cmd!("CheckForUpdatesCommand", "check_for_updates"),
     cmd!("DuplicateCourseCommand", "duplicate_course", can "CanDuplicateCourse" => |vm| vm.menu.can_duplicate_course),
     cmd!("EscapeKeyCommand", "escape_key"),
@@ -635,6 +654,8 @@ impl MainWindowViewModel {
             "paste" => self.paste()?,
             "duplicate_selection" => self.duplicate_selection()?,
             "select_all_items" => self.select_all_items()?,
+            "align_items" => self.align_items(parameter)?,
+            "distribute_items" => self.distribute_items(parameter)?,
             "duplicate_course" => self.duplicate_course()?,
             "escape_key" => self.escape_key(),
             "exit" => self.exit(),
@@ -733,6 +754,8 @@ impl MainWindowViewModel {
         m.can_delete_selection = c.can_delete_selection()?;
         m.can_copy = c.can_copy_selection()?;
         m.can_select_all_items = c.can_select_all_items()?;
+        m.can_align_items = c.can_align_items();
+        m.can_distribute_items = c.can_distribute_items();
         m.can_paste = c.can_paste();
         m.can_delete_course = c.can_delete_current_course()?;
         m.can_duplicate_course = c.can_duplicate_current_course()?;
@@ -1075,6 +1098,20 @@ impl MainWindowViewModel {
     /// Duplicates the selected item (not in the C#).
     pub fn duplicate_selection(&mut self) -> ControllerResult<()> {
         self.ctl(|c| c.duplicate_selection())?;
+        Ok(())
+    }
+
+    /// Aligns the items selected together: left, center, right, top, middle or bottom (not in the C#).
+    pub fn align_items(&mut self, parameter: Option<&str>) -> ControllerResult<()> {
+        let Some(kind) = parameter.and_then(pp_core::controller::align::AlignKind::parse) else { return Ok(()) };
+        self.ctl(|c| c.align_items(kind))?;
+        Ok(())
+    }
+
+    /// Distributes the items selected together: horizontal or vertical (not in the C#).
+    pub fn distribute_items(&mut self, parameter: Option<&str>) -> ControllerResult<()> {
+        let horizontal = parameter != Some("vertical");
+        self.ctl(|c| c.distribute_items(horizontal))?;
         Ok(())
     }
 

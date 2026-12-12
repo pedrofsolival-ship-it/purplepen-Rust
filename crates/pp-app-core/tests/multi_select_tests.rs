@@ -1,6 +1,7 @@
 //! Several items of the event selected together (lot C4a): Shift and a click adds an item or takes it out, Shift
 //! and a drag over an empty part of the map selects the items inside a rectangle, a drag on one of them moves them
-//! all in one command, Delete deletes them all in one command, a click without Shift ends the selection.
+//! all in one command, Delete deletes them all in one command, a click without Shift ends the selection; aligned
+//! and distributed (lot C4b).
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod common;
@@ -121,6 +122,30 @@ fn several_items_are_selected_moved_and_deleted_together() {
     for id in all {
         assert_ne!(c.event_db().get_special(id).unwrap().kind, pp_core::event_db::SpecialKind::Descriptions);
     }
+
+    // Aligned left: the three boxes start at the same x (lot C4b); one undo puts them back.
+    c.move_specials_delta(&[b], 7.0, 0.0).unwrap();
+    c.select_specials(&[a, b, d]).unwrap();
+    let before = c.event_db().get_special(b).unwrap().locations.clone();
+    c.align_items(pp_core::controller::align::AlignKind::Left).unwrap();
+    let lefts: Vec<f32> =
+        c.course_objects_of_specials(&[a, b, d]).unwrap().iter().map(|o| o.item_bounds().left()).collect();
+    assert_eq!(lefts.len(), 3);
+    assert!(lefts.iter().all(|l| (l - lefts[0]).abs() < 1e-3), "{lefts:?}");
+    assert_eq!(c.selected_specials().len(), 3, "they stay selected");
+    c.undo().unwrap();
+    assert_eq!(c.event_db().get_special(b).unwrap().locations, before);
+
+    // Distributed vertically: equal gaps between the boxes, the first and the last in place.
+    c.select_specials(&[a, b, d]).unwrap();
+    c.move_specials_delta(&[b], 0.0, 20.0).unwrap();
+    c.select_specials(&[a, b, d]).unwrap();
+    c.distribute_items(false).unwrap();
+    let mut boxes: Vec<_> = c.course_objects_of_specials(&[a, b, d]).unwrap().iter().map(|o| o.item_bounds()).collect();
+    boxes.sort_by(|x, y| x.top().total_cmp(&y.top()));
+    let gap1 = boxes[1].top() - boxes[0].bottom();
+    let gap2 = boxes[2].top() - boxes[1].bottom();
+    assert!((gap1 - gap2).abs() < 1e-3, "{gap1} {gap2}");
     drop(c);
     let _ = std::fs::remove_dir_all(&folder);
 }

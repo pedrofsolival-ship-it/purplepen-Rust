@@ -4,7 +4,9 @@
 //! item "Check for _Updates..." of the Help menu (`CheckForUpdatesCommand`, new in Rust) was added by hand, and the
 //! two items of the terrain model ("Create _Terrain Model Files..." and "_Terrain Model...") were removed by hand: the
 //! terrain model is no longer part of this program. The route choice submenu of the Item menu (`SUB_ROUTE_CHOICE`) and its
-//! key bindings were also added by hand (its tools are in the course bar above the map, `paineis::faixa_partes`).
+//! key bindings were also added by hand (its tools are in the course bar above the map, `paineis::faixa_partes`). The
+//! items Copy, Paste, Duplicate and Select All Items of the Edit menu, and its submenu to align and distribute the
+//! items (`SUB_ALIGN`), were added by hand too.
 
 use crate::menus::{Entrada, Ferramenta, Item, Titulo};
 
@@ -383,6 +385,13 @@ pub const SUB_5: &[Entrada] = &[
         visivel: None,
         ativa: None,
     }),
+    Entrada::Sub {
+        titulo: Titulo::Texto("Ali_gn and Distribute", "MainFrame_alignMenu_Text"),
+        visivel: None,
+        ativa: None,
+        icone: None,
+        filhos: SUB_ALIGN,
+    },
 ];
 
 /// Generated from `MainWindow.axaml`.
@@ -1334,6 +1343,100 @@ pub const SUB_17: &[Entrada] = &[
         icone: None,
         marcada: Some("EndFlaggingChecked"),
         alternancia: Some("CheckBox"),
+        visivel: None,
+        ativa: None,
+    }),
+];
+
+/// The submenu to align and distribute the items selected together (added by hand, not in the C#).
+pub const SUB_ALIGN: &[Entrada] = &[
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Left", "MainFrame_alignLeftMenu_Text"),
+        comando: "AlignItemsCommand",
+        parametro: Some("left"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Center", "MainFrame_alignCenterMenu_Text"),
+        comando: "AlignItemsCommand",
+        parametro: Some("center"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Right", "MainFrame_alignRightMenu_Text"),
+        comando: "AlignItemsCommand",
+        parametro: Some("right"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Separador { visivel: None },
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Top", "MainFrame_alignTopMenu_Text"),
+        comando: "AlignItemsCommand",
+        parametro: Some("top"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Middle", "MainFrame_alignMiddleMenu_Text"),
+        comando: "AlignItemsCommand",
+        parametro: Some("middle"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("_Bottom", "MainFrame_alignBottomMenu_Text"),
+        comando: "AlignItemsCommand",
+        parametro: Some("bottom"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Separador { visivel: None },
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("Distribute _Horizontally", "MainFrame_distributeHorizontalMenu_Text"),
+        comando: "DistributeItemsCommand",
+        parametro: Some("horizontal"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("Distribute _Vertically", "MainFrame_distributeVerticalMenu_Text"),
+        comando: "DistributeItemsCommand",
+        parametro: Some("vertical"),
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
         visivel: None,
         ativa: None,
     }),

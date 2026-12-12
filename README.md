@@ -117,6 +117,16 @@ Vários itens do Purple Pen (linhas, retângulos, elipses, textos, imagens e os 
 | Arrastar um dos itens selecionados | Move-os todos; anula-se com um só Ctrl+Z |
 | Delete | Apaga-os todos; anula-se com um só Ctrl+Z |
 
+Com vários itens selecionados, o painel e o menu **Editar > Alinhar e distribuir** alinham-nos e distribuem-nos:
+
+| Comando | Resultado |
+|---|---|
+| Esquerda, Centro, Direita | Alinha as margens esquerdas, os centros ou as margens direitas pela caixa que envolve todos os itens |
+| Cima, Meio, Baixo | O mesmo na vertical (cima e baixo tal como se veem no mapa) |
+| Distribuir na horizontal ou na vertical | Com três itens ou mais, deixa espaços iguais entre eles; o primeiro e o último ficam no lugar |
+
+As caixas são as que os itens mostram no mapa, já rodadas. Cada alinhamento ou distribuição anula-se com um só Ctrl+Z e os itens continuam selecionados.
+
 Os itens selecionados juntos não mostram pegas. Um clique sem Shift, a tecla Escape ou outra seleção terminam a seleção de vários itens. Arrastar com o botão esquerdo numa zona vazia, sem Shift, continua a deslocar o mapa. O mapa nunca é alterado.
 
 ## Recorte do mapa
