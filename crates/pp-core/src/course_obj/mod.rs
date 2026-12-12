@@ -49,7 +49,7 @@ use crate::color::{CmykColor, Color};
 use crate::event_db::{ControlPoint, CourseAppearance, CourseControl, Special};
 use crate::geometry::{PointF, RectangleF, transform_point};
 use crate::image_resources::ImageResource;
-use crate::matrix::Matrix;
+use crate::matrix::{Matrix, MatrixOrder};
 use crate::object_store::Id;
 use crate::special_color::SpecialColor;
 use pp_graphics::errors::MapUsageException;
@@ -354,6 +354,12 @@ pub struct CourseObj {
     pub appearance: CourseAppearance,
     /// The shape and its kind.
     pub shape: Shape,
+    /// The rotation of the object around [`CourseObj::rotation_center`], in degrees counterclockwise (not in the
+    /// C#: the turned rectangles, ellipses, texts and images of the event). The shape stays unturned; the
+    /// rotation is applied when the object is drawn, hit, highlighted and added to a map.
+    pub rotation: f32,
+    /// The center of the rotation, in map coordinates.
+    pub rotation_center: PointF,
     /// The brush of the handles (`blueBrushKey`).
     blue_brush_key: GraphicsKey,
 }
@@ -465,8 +471,32 @@ impl CourseObj {
             course_obj_ratio,
             appearance: appearance.clone(),
             shape,
+            rotation: 0.0,
+            rotation_center: PointF::default(),
             blue_brush_key: GraphicsKey::new(),
         }
+    }
+
+    /// Turns the object around a center by an angle in degrees, counterclockwise.
+    pub fn set_rotation(&mut self, angle: f32, center: PointF) {
+        self.rotation = angle;
+        self.rotation_center = center;
+    }
+
+    /// The matrix of the rotation, `None` when the object is not turned.
+    fn rotation_matrix(&self) -> Option<Matrix> {
+        (self.rotation != 0.0).then(|| {
+            let mut m = Matrix::new();
+            m.rotate_at(self.rotation, self.rotation_center);
+            m
+        })
+    }
+
+    /// A point of the map in the unturned frame of the object.
+    fn unturned_point(&self, pt: PointF) -> PointF {
+        let mut m = Matrix::new();
+        m.rotate_at(-self.rotation, self.rotation_center);
+        transform_point(pt, &m)
     }
 
     /// The common fields and the shape.
@@ -548,6 +578,33 @@ impl CourseObj {
         options: &MapRenderOptions,
         dict: &mut SymDefDict,
     ) -> Result<(), CourseObjError> {
+        let Some(rotation) = self.rotation_matrix() else {
+            return self.add_unturned_to_map(map, sym_color, lower_sym_color, options, dict);
+        };
+        // The symbols are added unturned, then each is replaced by a turned copy.
+        let before: std::collections::HashSet<_> = map.all_symbols().iter().map(|s| s.id()).collect();
+        self.add_unturned_to_map(map, sym_color, lower_sym_color, options, dict)?;
+        let added: Vec<_> = map.all_symbols().iter().map(|s| s.id()).filter(|id| !before.contains(id)).collect();
+        for id in added {
+            let turned = match map.all_symbols().iter().find(|s| s.id() == id) {
+                Some(symbol) => symbol.clone_detached_with_transform(&rotation)?,
+                None => continue,
+            };
+            map.remove_symbol(id)?;
+            map.add_symbol(turned)?;
+        }
+        Ok(())
+    }
+
+    /// Adds the object to a map without its rotation.
+    fn add_unturned_to_map(
+        &self,
+        map: &mut Map,
+        sym_color: &Arc<SymColor>,
+        lower_sym_color: &Arc<SymColor>,
+        options: &MapRenderOptions,
+        dict: &mut SymDefDict,
+    ) -> Result<(), CourseObjError> {
         let (ctx, shape) = self.parts();
         // The overrides of AddToMap(map, symColor, lower, options, dict).
         match shape {
@@ -559,7 +616,7 @@ impl CourseObj {
                 return a.add_symbol(map, &symdef);
             }
             Shape::Rect(r) if !matches!(r.kind, RectKind::Special(_)) => {
-                return r.add_to_map_special(&ctx, map, sym_color, options, dict);
+                return r.add_to_map_special(&ctx, map, sym_color, options, dict, self.rotation);
             }
             Shape::Text(t) => return t.add_to_map(map, sym_color, lower_sym_color, dict),
             _ => {}
@@ -601,6 +658,7 @@ impl CourseObj {
 
     /// The distance of a point from this object, 0 if the object covers the point (`DistanceFromPoint`).
     pub fn distance_from_point(&self, pt: PointF) -> f64 {
+        let pt = if self.rotation != 0.0 { self.unturned_point(pt) } else { pt };
         let (ctx, shape) = self.parts();
         match shape {
             Shape::Point(p) => p.distance_from_point(&ctx, pt),
@@ -633,6 +691,31 @@ impl CourseObj {
         brush: GraphicsKey,
         erasing: bool,
     ) -> GraphicsResult<()> {
+        // A turned object is highlighted unturned, through the rotation in pixel coordinates (so that the
+        // rectangles and the texts of the highlight turn too).
+        if let Some(rotation) = self.rotation_matrix() {
+            let mut to_world = *xform_world_to_pixel;
+            if to_world.invert().is_ok() {
+                let mut in_pixels = to_world;
+                in_pixels.multiply_order(&rotation, MatrixOrder::Append);
+                in_pixels.multiply_order(xform_world_to_pixel, MatrixOrder::Append);
+                g.push_transform(&in_pixels)?;
+                let result = self.highlight_unturned(g, xform_world_to_pixel, brush, erasing);
+                let popped = g.pop_transform();
+                return result.and(popped);
+            }
+        }
+        self.highlight_unturned(g, xform_world_to_pixel, brush, erasing)
+    }
+
+    /// Draws or erases the highlight without the rotation.
+    fn highlight_unturned(
+        &self,
+        g: &mut dyn GraphicsTarget,
+        xform_world_to_pixel: &Matrix,
+        brush: GraphicsKey,
+        erasing: bool,
+    ) -> GraphicsResult<()> {
         let (ctx, shape) = self.parts();
         match shape {
             Shape::Point(p) => p.highlight(&ctx, g, xform_world_to_pixel, brush),
@@ -645,6 +728,8 @@ impl CourseObj {
 
     /// Offsets the object (`Offset`).
     pub fn offset(&mut self, dx: f32, dy: f32) {
+        self.rotation_center.x += dx;
+        self.rotation_center.y += dy;
         match &mut self.shape {
             Shape::Point(p) => {
                 p.location.x += dx;
@@ -672,12 +757,29 @@ impl CourseObj {
     /// The bounds of the highlight (`GetHighlightBounds`).
     pub fn get_highlight_bounds(&self) -> RectangleF {
         let (ctx, shape) = self.parts();
-        match shape {
+        let bounds = match shape {
             Shape::Point(p) => p.highlight_bounds(&ctx),
             Shape::Line(l) => l.highlight_bounds(),
             Shape::Area(a) => a.highlight_bounds(&ctx),
             Shape::Rect(r) => r.highlight_bounds(),
             Shape::Text(t) => t.highlight_bounds(),
+        };
+        match self.rotation_matrix() {
+            Some(rotation) => {
+                let mut corners = [
+                    PointF::new(bounds.left(), bounds.top()),
+                    PointF::new(bounds.right(), bounds.top()),
+                    PointF::new(bounds.right(), bounds.bottom()),
+                    PointF::new(bounds.left(), bounds.bottom()),
+                ];
+                rotation.transform_points(&mut corners);
+                let (mut l, mut t, mut r, mut b) = (corners[0].x, corners[0].y, corners[0].x, corners[0].y);
+                for c in &corners[1..] {
+                    (l, t, r, b) = (l.min(c.x), t.min(c.y), r.max(c.x), b.max(c.y));
+                }
+                RectangleF::from_ltrb(l, t, r, b)
+            }
+            None => bounds,
         }
     }
 
@@ -691,6 +793,10 @@ impl CourseObj {
 
     /// The handles drawn with the object, `None` for none (`GetHandles`).
     pub fn get_handles(&self) -> Option<Vec<PointF>> {
+        if self.rotation != 0.0 {
+            // A turned object is moved whole; its size is typed in the selection panel.
+            return None;
+        }
         let (ctx, shape) = self.parts();
         match shape {
             Shape::Point(p) => p.get_handles(&ctx),
@@ -752,6 +858,8 @@ impl CourseObj {
             && self.special_id == other.special_id
             && self.course_obj_ratio == other.course_obj_ratio
             && self.appearance == other.appearance
+            && self.rotation == other.rotation
+            && self.rotation_center == other.rotation_center
     }
 }
 
@@ -871,4 +979,90 @@ pub(crate) fn add_symdef(
     }
     map.add_symdef(symdef.clone())?;
     Ok(symdef)
+}
+
+#[cfg(test)]
+mod rotation_tests {
+    use super::*;
+    use crate::course_layout::CourseLayout;
+    use crate::event_db::LineKind;
+    use pp_graphics::graphics_target::{TextEffects, TextFaceMetrics, TextMetrics};
+
+    /// Text metrics for the maps of the tests: nothing is measured.
+    struct NoMetrics;
+
+    impl TextMetrics for NoMetrics {
+        fn get_text_face_metrics(&self, _: &str, _: f32, _: TextEffects) -> GraphicsResult<Box<dyn TextFaceMetrics>> {
+            Err(GraphicsError::InvalidOperation("no metrics".to_string()))
+        }
+
+        fn text_face_is_installed(&self, _: &str) -> bool {
+            true
+        }
+    }
+
+    /// A 20 x 10 rectangle special centered on (10, 5), turned by an angle.
+    fn rectangle(angle: f32) -> CourseObj {
+        let mut obj = CourseObj::rect_special(
+            Id::new(1),
+            &CourseAppearance::default(),
+            false,
+            SpecialColor::UPPER_PURPLE,
+            LineKind::Single,
+            0.5,
+            0.0,
+            0.0,
+            0.0,
+            RectangleF::new(0.0, 0.0, 20.0, 10.0),
+        );
+        obj.set_rotation(angle, PointF::new(10.0, 5.0));
+        obj
+    }
+
+    fn close(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1e-3
+    }
+
+    #[test]
+    fn a_turned_rectangle_is_hit_on_its_turned_edges() {
+        let obj = rectangle(90.0);
+        // Turned a quarter, the 20 mm side stands upright through x = 15 (the center plus half the height).
+        assert!(obj.distance_from_point(PointF::new(15.0, 5.0)) < 0.01);
+        assert!(obj.distance_from_point(PointF::new(10.0, 15.0)) < 0.01);
+        // The unturned right edge is now inside, far from any line.
+        assert!(obj.distance_from_point(PointF::new(20.0, 5.0)) > 4.0);
+        // Turned objects have no handles: they are moved whole.
+        assert!(obj.get_handles().is_none());
+        assert!(rectangle(0.0).get_handles().is_some());
+    }
+
+    #[test]
+    fn the_highlight_bounds_of_a_turned_rectangle_are_turned() {
+        let b = rectangle(90.0).get_highlight_bounds();
+        // 10 wide and 20 high, plus half the line width on each side.
+        assert!(close(b.width, 10.5) && close(b.height, 20.5), "{b:?}");
+        assert!(close(b.left(), 4.75) && close(b.top(), -5.25), "{b:?}");
+    }
+
+    #[test]
+    fn a_moved_turned_rectangle_keeps_turning_around_its_center() {
+        let mut obj = rectangle(45.0);
+        obj.offset(3.0, -2.0);
+        assert_eq!(obj.rotation_center, PointF::new(13.0, 3.0));
+        assert!(obj != rectangle(45.0));
+    }
+
+    #[test]
+    fn a_turned_rectangle_is_drawn_turned_in_the_map() {
+        let mut layout = CourseLayout::new();
+        layout.set_layer_color(CourseLayer::MAIN_COURSE, 11, "Purple", 0.2, 1.0, 0.0, 0.0, false);
+        layout.add_course_object(rectangle(90.0));
+        let map = layout.render_to_map(&MapRenderOptions::default(), Arc::new(NoMetrics), None).unwrap();
+        let symbols = map.all_symbols();
+        assert_eq!(symbols.len(), 1);
+        let b = symbols[0].bounding_box();
+        // 10 wide and 20 high once turned, plus the corners of the line, around the same center.
+        assert!((10.0..11.0).contains(&b.width) && (20.0..21.0).contains(&b.height), "{b:?}");
+        assert!(close(b.left() + b.width / 2.0, 10.0) && close(b.top() + b.height / 2.0, 5.0), "{b:?}");
+    }
 }

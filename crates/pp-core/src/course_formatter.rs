@@ -967,6 +967,12 @@ fn create_special(
         }
     };
 
+    if special.orientation != 0.0 && special.kind.can_turn() {
+        // A turned rectangle, ellipse, text or image turns around the center of its two corners.
+        let (p0, p1) = (loc(0)?, loc(1)?);
+        let center = PointF::new((p0.x + p1.x) / 2.0, (p0.y + p1.y) / 2.0);
+        course_obj.set_rotation(special.orientation, center);
+    }
     course_obj.layer = normal_layer;
     Ok(Some(course_obj))
 }

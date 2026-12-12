@@ -1180,6 +1180,9 @@ pub struct ImageBitmapSymbol {
     mm_per_pix_x: f32,
     /// The vertical size of a pixel in mm (`mmPerPixY`).
     mm_per_pix_y: f32,
+    /// The rotation around the center in degrees, counterclockwise (not in the C#: the turned images of the
+    /// event).
+    angle: f32,
     /// The bitmap (`bitmap`).
     bitmap: Option<Arc<dyn GraphicsBitmap>>,
     /// Whether the symbol is visible (`isVisible`).
@@ -1197,6 +1200,7 @@ impl fmt::Debug for ImageBitmapSymbol {
             .field("embedded_data", &self.embedded_data.as_ref().map(Vec::len))
             .field("mm_per_pix_x", &self.mm_per_pix_x)
             .field("mm_per_pix_y", &self.mm_per_pix_y)
+            .field("angle", &self.angle)
             .field("bitmap", &self.bitmap.as_ref().map(|b| (b.pixel_width(), b.pixel_height())))
             .field("is_visible", &self.is_visible)
             .field("sort_order", &self.sort_order)
@@ -1229,6 +1233,7 @@ impl ImageBitmapSymbol {
             file_name,
             mm_per_pix_x,
             mm_per_pix_y,
+            angle: 0.0,
             bitmap: None,
             is_visible,
             sort_order,
@@ -1262,6 +1267,34 @@ impl ImageBitmapSymbol {
         self.location
     }
 
+    /// The same symbol turned around its center by an angle in degrees, counterclockwise (not in the C#).
+    pub fn with_angle(mut self, angle: f32) -> ImageBitmapSymbol {
+        self.angle = angle;
+        if self.bitmap.is_some() && self.is_visible {
+            let bounds = self.rect_path().bounding_box();
+            self.base.set_bounding_box(bounds);
+        }
+        self
+    }
+
+    /// The rotation around the center in degrees, counterclockwise.
+    pub fn angle(&self) -> f32 {
+        self.angle
+    }
+
+    /// The rectangle of the bitmap before the rotation.
+    fn unrotated_rect(&self) -> RectangleF {
+        let Some(bitmap) = &self.bitmap else { return self.base.bounding_box() };
+        let width = f64::from(bitmap.pixel_width()) * f64::from(self.mm_per_pix_x);
+        let height = f64::from(bitmap.pixel_height()) * f64::from(self.mm_per_pix_y);
+        RectangleF::new(
+            (f64::from(self.location.x) - width / 2.0) as f32,
+            (f64::from(self.location.y) - height / 2.0) as f32,
+            width as f32,
+            height as f32,
+        )
+    }
+
     /// The embedded bitmap file (`EmbeddedData`).
     pub fn embedded_data(&self) -> Option<&[u8]> {
         self.embedded_data.as_deref()
@@ -1287,13 +1320,24 @@ impl ImageBitmapSymbol {
         self.bitmap.as_deref()
     }
 
-    /// The rectangle path of the bitmap.
+    /// The rectangle path of the bitmap, turned by its angle.
     fn rect_path(&self) -> SymPath {
-        SymPath::create_rectangle_path(self.base.bounding_box())
+        let path = SymPath::create_rectangle_path(self.unrotated_rect());
+        if self.angle == 0.0 {
+            return path;
+        }
+        let mut rotation = Matrix::new();
+        rotation.rotate_at(self.angle, self.location);
+        path.transform(&rotation)
     }
 
     /// A copy with another definition, location and pixel size.
     fn with(&self, def: Arc<ImageSymDef>, location: PointF, mm_x: f32, mm_y: f32) -> ImageBitmapSymbol {
+        self.with_unturned(def, location, mm_x, mm_y).with_angle(self.angle)
+    }
+
+    /// A copy with another definition, location and pixel size, not turned.
+    fn with_unturned(&self, def: Arc<ImageSymDef>, location: PointF, mm_x: f32, mm_y: f32) -> ImageBitmapSymbol {
         ImageBitmapSymbol::new(
             def,
             self.file_name.clone(),
@@ -1336,12 +1380,15 @@ impl Symbol for ImageBitmapSymbol {
         new_symdef: Option<&SymDefHandle>,
         transform: &Matrix,
     ) -> Result<Box<dyn Symbol>, MapUsageException> {
-        Ok(Box::new(self.with(
-            image_def(new_symdef, &self.def)?,
-            transform_point(self.location, transform),
-            transform_distance(self.mm_per_pix_x, transform),
-            transform_distance(self.mm_per_pix_y, transform),
-        )))
+        Ok(Box::new(
+            self.with_unturned(
+                image_def(new_symdef, &self.def)?,
+                transform_point(self.location, transform),
+                transform_distance(self.mm_per_pix_x, transform),
+                transform_distance(self.mm_per_pix_y, transform),
+            )
+            .with_angle(transform_angle(self.angle, transform)),
+        ))
     }
 
     /// Hit tests the rectangle of the bitmap as an area.
@@ -1374,10 +1421,13 @@ impl Symbol for ImageBitmapSymbol {
         }
         let mut matrix = Matrix::new();
         matrix.translate(self.location.x, self.location.y);
+        if self.angle != 0.0 {
+            matrix.rotate(self.angle);
+        }
         matrix.scale(1.0, -1.0);
         matrix.translate(-self.location.x, -self.location.y);
         g.push_transform(&matrix)?;
-        let result = g.draw_bitmap(bitmap.as_ref(), self.base.bounding_box(), BitmapScaling::HighQuality);
+        let result = g.draw_bitmap(bitmap.as_ref(), self.unrotated_rect(), BitmapScaling::HighQuality);
         let popped = g.pop_transform();
         result.and(popped)
     }
