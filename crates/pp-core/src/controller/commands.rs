@@ -156,6 +156,10 @@ impl Controller {
             return Ok(false);
         }
         let selection = self.selection()?;
+        // A route chosen in the route choice panel, with nothing else selected.
+        if selection.selection_kind == SelectionKind::None && self.selected_route().is_some() {
+            return Ok(true);
+        }
         Ok(matches!(
             selection.selection_kind,
             SelectionKind::Control
@@ -173,6 +177,10 @@ impl Controller {
         }
         self.cancel_mode();
         let selection = self.selection()?;
+        if selection.selection_kind == SelectionKind::None && self.selected_route().is_some() {
+            // A route chosen in the route choice panel, with nothing else selected.
+            return self.delete_selected_route();
+        }
         match selection.selection_kind {
             SelectionKind::Control => {
                 if selection.selected_course_control.is_none() {

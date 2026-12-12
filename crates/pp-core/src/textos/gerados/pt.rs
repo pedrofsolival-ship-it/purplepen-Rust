@@ -2330,6 +2330,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "RouteChoiceBar_select", "Selecionar rota"),
     ("UIText", "RouteChoiceBar_show", "Mostrar rotas"),
     ("UIText", "RoutePanel_button", "Rotas"),
+    ("UIText", "RoutePanel_deleteTip", "Apagar esta rota"),
     ("UIText", "RoutePanel_final", "Distância final: {0}"),
     ("UIText", "RoutePanel_longestTag", "mais longa"),
     ("UIText", "RoutePanel_noCourse", "Abra um percurso para ver as suas escolhas de rota."),
