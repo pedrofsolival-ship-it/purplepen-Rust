@@ -526,11 +526,15 @@ impl DragHandleMode {
         let delta_y = location.y - self.start_drag.y;
         let new_handle_location = PointF::new(handle.x + delta_x, handle.y + delta_y);
 
-        if start.special_id.is_not_none() {
+        let keep = controller.keep_proportions();
+        if start.special_id.is_not_none() && start.is_rotation_handle(handle) {
+            // Turning a rectangle, ellipse, text or image with its rotation handle (not in the C#).
+            controller.turn_special(start.special_id, start.angle_to(new_handle_location))
+        } else if start.special_id.is_not_none() {
             // Moving a corner of a special.
             let mut moved = start.clone();
             if let Some(rect_obj) = start.as_rect() {
-                moved.move_handle(handle, location);
+                moved.move_handle_keeping(handle, location, keep);
                 let Some(moved_rect) = moved.as_rect() else { return Ok(()) };
                 let rect = moved_rect.rect;
                 if matches!(rect_obj.kind, crate::course_obj::RectKind::Description(_)) {
@@ -548,7 +552,7 @@ impl DragHandleMode {
             } else if start.as_text().is_some_and(|t| matches!(t.kind, TextKind::BasicText { .. })) {
                 // Moving text handles is sort of special too.
                 moved.move_handle(handle, location);
-                let mut rect = moved.get_highlight_bounds();
+                let mut rect = moved.unturned_highlight_bounds();
                 if let Some(moved_text) = moved.as_text() {
                     rect = moved_text.adjust_bounding_rect(rect)?;
                 }
@@ -585,7 +589,9 @@ impl CommandMode for DragHandleMode {
     }
 
     fn status_text(&mut self, _controller: &mut Controller) -> String {
-        if is_rect_or_basic_text(&self.course_object_drag) {
+        if self.course_object_start.is_rotation_handle(self.handle_location) {
+            status_bar_text::ROTATING_OBJECT()
+        } else if is_rect_or_basic_text(&self.course_object_drag) {
             status_bar_text::SIZING_RECTANGLE()
         } else {
             status_bar_text::DRAGGING_CORNER()
@@ -606,7 +612,7 @@ impl CommandMode for DragHandleMode {
 
     fn left_button_drag(
         &mut self,
-        _controller: &mut Controller,
+        controller: &mut Controller,
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
@@ -614,6 +620,7 @@ impl CommandMode for DragHandleMode {
         display_update_needed: &mut bool,
     ) {
         self.current_location = location;
+        let keep = controller.keep_proportions();
 
         // Update the highlight.
         self.course_object_drag = self.course_object_start.clone();
@@ -621,7 +628,7 @@ impl CommandMode for DragHandleMode {
             self.handle_location.x + location.x - self.start_drag.x,
             self.handle_location.y + location.y - self.start_drag.y,
         );
-        self.course_object_drag.move_handle(self.handle_location, new_handle_location);
+        self.course_object_drag.move_handle_keeping(self.handle_location, new_handle_location, keep);
 
         *display_update_needed = true;
     }

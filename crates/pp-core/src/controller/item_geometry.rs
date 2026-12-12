@@ -17,6 +17,9 @@ use crate::selection_info::SelectionKind;
 /// The undo cookie of a change of position, size or angle.
 const GEOMETRY_COOKIE: i32 = 9302;
 
+/// The undo cookie of a turn with the rotation handle.
+const TURN_COOKIE: i32 = 9303;
+
 /// The smallest width or height that can be given, in millimeters.
 pub const MIN_SIZE: f32 = 0.1;
 
@@ -42,7 +45,7 @@ pub struct ItemGeometry {
     /// The angle in degrees, counterclockwise, for the items that can turn (crossing points, rectangles,
     /// ellipses, texts and images).
     pub angle: Option<f32>,
-    /// The proportions are kept by default (images).
+    /// The proportions are kept: always for images, else as the «Keep proportions» box says.
     pub keep_proportions: bool,
 }
 
@@ -109,6 +112,27 @@ pub fn relocated(
 }
 
 impl Controller {
+    /// Dragging a handle of a rectangle or ellipse keeps its proportions.
+    pub fn keep_proportions(&self) -> bool {
+        self.keep_proportions
+    }
+
+    /// Sets whether dragging a handle of a rectangle or ellipse keeps its proportions.
+    pub fn set_keep_proportions(&mut self, keep: bool) {
+        self.keep_proportions = keep;
+    }
+
+    /// Turns an item to an angle in degrees, counterclockwise, in one command (the rotation handle).
+    pub fn turn_special(&mut self, special_id: Id<Special>, angle: f32) -> ControllerResult<()> {
+        let angle = angle.rem_euclid(360.0);
+        if self.event_db().get_special(special_id)?.orientation == angle {
+            return Ok(());
+        }
+        self.command(TURN_COOKIE, command_name_text::ROTATE(), |db| {
+            change_event::change_special_orientation(db, special_id, angle)
+        })
+    }
+
     /// The position and size of the selected item, when it is a special and the program is in the default mode.
     pub fn selected_item_geometry(&mut self) -> ControllerResult<Option<ItemGeometry>> {
         if !self.is_default_mode() {
@@ -119,7 +143,11 @@ impl Controller {
             return Ok(None);
         }
         let id = selection.selected_special;
-        Ok(geometry_of(id, &*self.event_db().get_special(id)?))
+        let keep = self.keep_proportions;
+        Ok(geometry_of(id, &*self.event_db().get_special(id)?).map(|mut g| {
+            g.keep_proportions |= keep;
+            g
+        }))
     }
 
     /// Gives an item a new position, size and angle, in one command that can be undone. Nothing is done when

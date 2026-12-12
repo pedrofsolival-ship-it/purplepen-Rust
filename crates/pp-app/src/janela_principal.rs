@@ -431,6 +431,7 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::CopiarRecorte(nivel, curso) => vm.copy_map_crop_from(nivel, curso),
         AcaoPainel::AjustarPaginaRecorte(nivel) => vm.fit_print_area_to_map_crop(nivel),
         AcaoPainel::GeometriaItem(g) => vm.set_item_geometry(g),
+        AcaoPainel::ManterProporcoes(manter) => vm.set_keep_proportions(manter),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

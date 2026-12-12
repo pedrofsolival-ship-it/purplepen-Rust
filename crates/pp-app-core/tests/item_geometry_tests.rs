@@ -70,6 +70,34 @@ fn items_are_moved_stretched_and_turned_by_numbers() {
     c.undo().unwrap();
     assert_eq!(c.event_db().get_special(id).unwrap().orientation, 0.0);
 
+    // The rotation handle above the rectangle turns it with the mouse, in one command (lot C3b).
+    let obj = c.selection_mgr().selected_course_objects().unwrap().unwrap()[0].clone();
+    let handle = obj.get_handles().expect("the rectangle has handles")[8];
+    let center = obj.rotation_center;
+    assert!(obj.is_rotation_handle(handle));
+    let target = PointF::new(center.x - 10.0, center.y);
+    c.left_button_down(Pane::Map, handle, 0.1);
+    c.left_button_drag(Pane::Map, target, handle, 0.1);
+    c.left_button_end_drag(Pane::Map, target, handle, 0.1);
+    assert!(close(c.event_db().get_special(id).unwrap().orientation, 90.0));
+    c.undo().unwrap();
+    assert_eq!(c.event_db().get_special(id).unwrap().orientation, 0.0);
+
+    // With «Keep proportions», a corner handle keeps the proportions of the rectangle.
+    c.set_keep_proportions(true);
+    assert!(c.selected_item_geometry().unwrap().unwrap().keep_proportions);
+    let before = c.selected_item_geometry().unwrap().unwrap();
+    let obj = c.selection_mgr().selected_course_objects().unwrap().unwrap()[0].clone();
+    let corner = obj.get_handles().unwrap()[2];
+    let target = PointF::new(corner.x + before.width, corner.y);
+    c.left_button_down(Pane::Map, corner, 0.1);
+    c.left_button_drag(Pane::Map, target, corner, 0.1);
+    c.left_button_end_drag(Pane::Map, target, corner, 0.1);
+    let after = c.selected_item_geometry().unwrap().unwrap();
+    assert!(close(after.width, before.width * 2.0), "{before:?} {after:?}");
+    assert!(close(after.width / after.height, before.width / before.height), "{before:?} {after:?}");
+    c.set_keep_proportions(false);
+
     // A registration mark has no size: only its position changes.
     c.begin_add_point_special_mode(SpecialKind::RegMark).unwrap();
     c.left_button_click(Pane::Map, PointF::new(-30.0, 120.0), 0.1);

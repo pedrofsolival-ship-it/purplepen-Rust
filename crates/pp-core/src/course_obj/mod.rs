@@ -54,6 +54,8 @@ use crate::object_store::Id;
 use crate::special_color::SpecialColor;
 use pp_graphics::errors::MapUsageException;
 use pp_graphics::graphics_target::{GraphicsBitmapLoader, GraphicsError, GraphicsKey, GraphicsResult, GraphicsTarget};
+use pp_graphics::line_cap::LineCapMode;
+use pp_graphics::line_join::LineJoinMode;
 use pp_graphics::sym_color::SymColor;
 use pp_map::map::Map;
 use pp_map::sym_def::{SymDef, SymDefHandle};
@@ -360,6 +362,8 @@ pub struct CourseObj {
     pub rotation: f32,
     /// The center of the rotation, in map coordinates.
     pub rotation_center: PointF,
+    /// The object can be turned with the mouse: it has a rotation handle (set with the rotation).
+    pub turnable: bool,
     /// The brush of the handles (`blueBrushKey`).
     blue_brush_key: GraphicsKey,
 }
@@ -374,6 +378,9 @@ pub(crate) struct Ctx<'a> {
     /// `specialId`.
     pub special_id: Id<Special>,
 }
+
+/// The index of the rotation handle among the handles of a turnable object (after the 8 handles of its box).
+const ROTATION_HANDLE: usize = 8;
 
 /// The highlight brush shared by all course objects (`highlightBrushKey`, static in C#).
 fn highlight_brush_key() -> GraphicsKey {
@@ -473,6 +480,7 @@ impl CourseObj {
             shape,
             rotation: 0.0,
             rotation_center: PointF::default(),
+            turnable: false,
             blue_brush_key: GraphicsKey::new(),
         }
     }
@@ -481,6 +489,101 @@ impl CourseObj {
     pub fn set_rotation(&mut self, angle: f32, center: PointF) {
         self.rotation = angle;
         self.rotation_center = center;
+        self.turnable = true;
+    }
+
+    /// The box of a turnable object before the rotation: the rectangle of a rectangle, ellipse or image, the
+    /// bounding rectangle of a text.
+    fn unturned_box(&self) -> Option<RectangleF> {
+        match &self.shape {
+            Shape::Rect(r) => Some(r.rect),
+            Shape::Text(t) => t.rect_bounding(),
+            _ => None,
+        }
+    }
+
+    /// The handles of a turnable object before the rotation: the 8 handles of its box, then the rotation
+    /// handle above the middle of its top edge.
+    fn unturned_handles(&self) -> Option<Vec<PointF>> {
+        if !self.turnable {
+            return None;
+        }
+        let b = self.unturned_box()?;
+        let mut handles = rect_handles(b);
+        // The map coordinates grow upwards: the top edge is the bottom of the rectangle.
+        let distance = (b.height.abs().max(b.width.abs()) * 0.2).max(2.0);
+        handles.push(PointF::new(b.x + b.width / 2.0, b.bottom() + distance));
+        Some(handles)
+    }
+
+    /// The index of the handle of a turnable object nearest to a point, among [`CourseObj::get_handles`].
+    fn nearest_handle(&self, point: PointF) -> Option<usize> {
+        let handles = self.get_handles()?;
+        (0..handles.len()).min_by(|&a, &b| {
+            crate::geometry::distance(handles[a], point).total_cmp(&crate::geometry::distance(handles[b], point))
+        })
+    }
+
+    /// The handle is the rotation handle of a turnable object.
+    pub fn is_rotation_handle(&self, handle: PointF) -> bool {
+        self.turnable && self.nearest_handle(handle) == Some(ROTATION_HANDLE)
+    }
+
+    /// The angle given by the rotation handle dragged to a point: whole degrees, held at the multiples of 45
+    /// degrees within 3 degrees, from 0 to 360.
+    pub fn angle_to(&self, point: PointF) -> f32 {
+        let raw = crate::geometry::angle(self.rotation_center, point) - 90.0;
+        let mut a = raw.round();
+        let nearest_45 = (raw / 45.0).round() * 45.0;
+        if (raw - nearest_45).abs() <= 3.0 {
+            a = nearest_45;
+        }
+        a.rem_euclid(360.0)
+    }
+
+    /// Moves a handle of a turnable object: the rotation handle turns it; another handle resizes its box in
+    /// its own frame, the opposite side staying where it is on the map. `keep_proportions` keeps the aspect of
+    /// rectangles and ellipses.
+    fn move_turnable_handle(&mut self, old_handle: PointF, new_handle: PointF, keep_proportions: bool) {
+        let (Some(index), Some(local)) = (self.nearest_handle(old_handle), self.unturned_handles()) else {
+            return;
+        };
+        if index == ROTATION_HANDLE {
+            self.rotation = self.angle_to(new_handle);
+            return;
+        }
+        let local_new = self.unturned_point(new_handle);
+        match &mut self.shape {
+            Shape::Rect(r) => r.move_handle_keeping(local[index], local_new, keep_proportions),
+            Shape::Text(t) => t.move_handle(local[index], local_new),
+            _ => return,
+        }
+        // The box keeps its place on the map: its new center, turned around the old center, becomes the
+        // center of the rotation.
+        let Some(b) = self.unturned_box() else { return };
+        let local_center = PointF::new(b.x + b.width / 2.0, b.y + b.height / 2.0);
+        let mut m = Matrix::new();
+        m.rotate_at(self.rotation, self.rotation_center);
+        let world_center = transform_point(local_center, &m);
+        let (dx, dy) = (world_center.x - local_center.x, world_center.y - local_center.y);
+        match &mut self.shape {
+            Shape::Rect(r) => r.rect.offset(dx, dy),
+            Shape::Text(t) => t.offset(dx, dy),
+            _ => {}
+        }
+        self.rotation_center = world_center;
+    }
+
+    /// The bounds of the highlight without the rotation.
+    pub fn unturned_highlight_bounds(&self) -> RectangleF {
+        let (ctx, shape) = self.parts();
+        match shape {
+            Shape::Point(p) => p.highlight_bounds(&ctx),
+            Shape::Line(l) => l.highlight_bounds(),
+            Shape::Area(a) => a.highlight_bounds(&ctx),
+            Shape::Rect(r) => r.highlight_bounds(),
+            Shape::Text(t) => t.highlight_bounds(),
+        }
     }
 
     /// The matrix of the rotation, `None` when the object is not turned.
@@ -744,25 +847,41 @@ impl CourseObj {
 
     /// Moves a handle of the object (`MoveHandle`).
     pub fn move_handle(&mut self, old_handle: PointF, new_handle: PointF) {
+        self.move_handle_keeping(old_handle, new_handle, false);
+    }
+
+    /// Moves a handle of the object; `keep_proportions` keeps the aspect of the rectangles and ellipses that are
+    /// resized (not in the C#).
+    pub fn move_handle_keeping(&mut self, old_handle: PointF, new_handle: PointF, keep_proportions: bool) {
+        if self.turnable {
+            self.move_turnable_handle(old_handle, new_handle, keep_proportions);
+            return;
+        }
         let (ctx, shape) = self.parts_mut();
         match shape {
             Shape::Point(p) => p.move_handle(&ctx, old_handle, new_handle),
             Shape::Line(l) => l.move_handle(old_handle, new_handle),
             Shape::Area(a) => a.move_handle(old_handle, new_handle),
-            Shape::Rect(r) => r.move_handle(old_handle, new_handle),
+            Shape::Rect(r) => r.move_handle_keeping(old_handle, new_handle, keep_proportions),
             Shape::Text(t) => t.move_handle(old_handle, new_handle),
         }
     }
 
     /// The bounds of the highlight (`GetHighlightBounds`).
     pub fn get_highlight_bounds(&self) -> RectangleF {
-        let (ctx, shape) = self.parts();
-        let bounds = match shape {
-            Shape::Point(p) => p.highlight_bounds(&ctx),
-            Shape::Line(l) => l.highlight_bounds(),
-            Shape::Area(a) => a.highlight_bounds(&ctx),
-            Shape::Rect(r) => r.highlight_bounds(),
-            Shape::Text(t) => t.highlight_bounds(),
+        let bounds = self.unturned_highlight_bounds();
+        // The rotation handle of a turnable object is outside its box: the area that is drawn again includes it.
+        let bounds = match self.unturned_handles() {
+            Some(handles) => {
+                let h = handles[ROTATION_HANDLE];
+                RectangleF::from_ltrb(
+                    bounds.left().min(h.x),
+                    bounds.top().min(h.y),
+                    bounds.right().max(h.x),
+                    bounds.bottom().max(h.y),
+                )
+            }
+            None => bounds,
         };
         match self.rotation_matrix() {
             Some(rotation) => {
@@ -793,9 +912,13 @@ impl CourseObj {
 
     /// The handles drawn with the object, `None` for none (`GetHandles`).
     pub fn get_handles(&self) -> Option<Vec<PointF>> {
-        if self.rotation != 0.0 {
-            // A turned object is moved whole; its size is typed in the selection panel.
-            return None;
+        if self.turnable {
+            // The handles of the box and the rotation handle, turned with the object.
+            let mut handles = self.unturned_handles()?;
+            if let Some(rotation) = self.rotation_matrix() {
+                rotation.transform_points(&mut handles);
+            }
+            return Some(handles);
         }
         let (ctx, shape) = self.parts();
         match shape {
@@ -809,6 +932,21 @@ impl CourseObj {
 
     /// The cursor for a handle (`GetHandleCursor`).
     pub fn get_handle_cursor(&self, handle_point: PointF) -> MousePointerShape {
+        if self.turnable {
+            // The cursor follows the direction of the handle from the center, turned with the object.
+            return match self.nearest_handle(handle_point) {
+                Some(ROTATION_HANDLE) | None => MousePointerShape::CROSS,
+                Some(_) => {
+                    let a = crate::geometry::angle(self.rotation_center, handle_point).rem_euclid(180.0);
+                    match ((a / 45.0).round() as i32).rem_euclid(4) {
+                        0 => MousePointerShape::SIZE_WE,
+                        1 => MousePointerShape::SIZE_NESW,
+                        2 => MousePointerShape::SIZE_NS,
+                        _ => MousePointerShape::SIZE_NWSE,
+                    }
+                }
+            };
+        }
         let handles = match &self.shape {
             Shape::Rect(r) => Some(r.get_handles()),
             Shape::Text(t) if matches!(t.kind, TextKind::BasicText { .. }) => t.get_handles(),
@@ -829,7 +967,42 @@ impl CourseObj {
     ) -> GraphicsResult<()> {
         let brush = highlight_brush(g)?;
         self.highlight(g, xform_world_to_pixel, brush, false)?;
-        draw_handles(g, xform_world_to_pixel, layout_scale, self.get_handles().as_deref(), self.blue_brush_key)
+        let handles = self.get_handles();
+        match handles.as_deref() {
+            Some(handles) if self.turnable && handles.len() > ROTATION_HANDLE => {
+                draw_handles(
+                    g,
+                    xform_world_to_pixel,
+                    layout_scale,
+                    Some(&handles[..ROTATION_HANDLE]),
+                    self.blue_brush_key,
+                )?;
+                // The rotation handle: a round handle on a stem from the middle of the top edge.
+                let (top, knob) = self.rotation_stem(handles, xform_world_to_pixel);
+                let pen = GraphicsKey::new();
+                g.create_pen(
+                    pen,
+                    CmykColor::from_rgb(0.0, 0.0, 1.0),
+                    1.0,
+                    LineCapMode::Flat,
+                    LineJoinMode::Miter,
+                    5.0,
+                )?;
+                g.draw_line(pen, top, knob)?;
+                let radius = handle_size(layout_scale) as f32 / 2.0 + 1.0;
+                g.fill_ellipse(self.blue_brush_key, knob, radius, radius)
+            }
+            handles => draw_handles(g, xform_world_to_pixel, layout_scale, handles, self.blue_brush_key),
+        }
+    }
+
+    /// The pixel locations of the stem of the rotation handle: the middle of the top edge and the handle.
+    fn rotation_stem(&self, handles: &[PointF], xform_world_to_pixel: &Matrix) -> (PointF, PointF) {
+        // The middle of the top edge on the map is the bottom middle handle of the rectangle (index 6).
+        (
+            transform_point(handles[6], xform_world_to_pixel),
+            transform_point(handles[ROTATION_HANDLE], xform_world_to_pixel),
+        )
     }
 
     /// Erases the highlight and the handles with a brush (`EraseHighlight`).
@@ -842,8 +1015,16 @@ impl CourseObj {
     ) -> GraphicsResult<()> {
         self.highlight(g, xform_world_to_pixel, erase_brush, true)?;
         if let Some(handles) = self.get_handles() {
-            for handle in handles {
-                g.fill_rectangle(erase_brush, handle_rect(handle, xform_world_to_pixel, layout_scale))?;
+            for handle in &handles {
+                g.fill_rectangle(erase_brush, handle_rect(*handle, xform_world_to_pixel, layout_scale))?;
+            }
+            if self.turnable && handles.len() > ROTATION_HANDLE {
+                let (top, knob) = self.rotation_stem(&handles, xform_world_to_pixel);
+                let pen = GraphicsKey::new();
+                g.create_pen_brush(pen, erase_brush, 3.0, LineCapMode::Round, LineJoinMode::Round, 5.0)?;
+                g.draw_line(pen, top, knob)?;
+                let radius = handle_size(layout_scale) as f32 / 2.0 + 2.0;
+                g.fill_ellipse(erase_brush, knob, radius, radius)?;
             }
         }
         Ok(())
@@ -860,6 +1041,7 @@ impl CourseObj {
             && self.appearance == other.appearance
             && self.rotation == other.rotation
             && self.rotation_center == other.rotation_center
+            && self.turnable == other.turnable
     }
 }
 
@@ -1031,17 +1213,75 @@ mod rotation_tests {
         assert!(obj.distance_from_point(PointF::new(10.0, 15.0)) < 0.01);
         // The unturned right edge is now inside, far from any line.
         assert!(obj.distance_from_point(PointF::new(20.0, 5.0)) > 4.0);
-        // Turned objects have no handles: they are moved whole.
-        assert!(obj.get_handles().is_none());
-        assert!(rectangle(0.0).get_handles().is_some());
+    }
+
+    #[test]
+    fn the_handles_turn_with_the_object() {
+        // Unturned: the 8 handles of the box, then the rotation handle 4 mm above the middle of the top edge
+        // (a fifth of the larger side, at least 2 mm).
+        let handles = rectangle(0.0).get_handles().unwrap();
+        assert_eq!(handles.len(), 9);
+        assert_eq!(handles[8], PointF::new(10.0, 14.0));
+        // Turned a quarter, the rotation handle points left; the right middle handle points up.
+        let handles = rectangle(90.0).get_handles().unwrap();
+        assert!(close(handles[8].x, 1.0) && close(handles[8].y, 5.0), "{:?}", handles[8]);
+        assert!(close(handles[4].x, 10.0) && close(handles[4].y, 15.0), "{:?}", handles[4]);
+        assert!(rectangle(90.0).is_rotation_handle(handles[8]));
+        assert!(!rectangle(90.0).is_rotation_handle(handles[4]));
+    }
+
+    #[test]
+    fn the_rotation_handle_turns_the_object() {
+        let mut obj = rectangle(0.0);
+        let handle = obj.get_handles().unwrap()[8];
+        // Dragged to the left of the center: a quarter turn counterclockwise.
+        obj.move_handle(handle, PointF::new(0.0, 5.0));
+        assert_eq!(obj.rotation, 90.0);
+        // Near a multiple of 45 degrees, the angle is held at it; elsewhere it is rounded to a degree.
+        assert_eq!(obj.angle_to(PointF::new(10.0 - 10.0, 5.0 + 10.4)), 45.0);
+        assert_eq!(obj.angle_to(PointF::new(10.0 + 10.0, 5.0 + 3.64)), 290.0);
+    }
+
+    #[test]
+    fn a_turned_rectangle_is_resized_with_its_opposite_side_in_place() {
+        let mut obj = rectangle(90.0);
+        let before = obj.get_handles().unwrap();
+        // Turned a quarter, the right middle handle (index 4) is at the top; drag it 6 mm further up.
+        let top = before[4];
+        obj.move_handle(top, PointF::new(top.x, top.y + 6.0));
+        let after = obj.get_handles().unwrap();
+        // The box is 26 mm long now; the opposite handle (left middle, index 3) has not moved.
+        assert!(close(obj.as_rect().unwrap().rect.width, 26.0));
+        assert!(close(after[3].x, before[3].x) && close(after[3].y, before[3].y), "{:?} {:?}", before[3], after[3]);
+        assert!(close(after[4].x, top.x) && close(after[4].y, top.y + 6.0), "{:?}", after[4]);
+        assert_eq!(obj.rotation, 90.0);
+    }
+
+    #[test]
+    fn the_proportions_can_be_kept() {
+        let mut obj = rectangle(0.0);
+        // The bottom right corner on the map (index 2 of the handles: right, top of the rectangle).
+        let corner = obj.get_handles().unwrap()[2];
+        obj.move_handle_keeping(corner, PointF::new(corner.x + 20.0, corner.y), true);
+        let r = obj.as_rect().unwrap().rect;
+        assert!(close(r.width / r.height, 2.0), "{r:?}");
+        let mut free = rectangle(0.0);
+        free.move_handle_keeping(corner, PointF::new(corner.x + 20.0, corner.y), false);
+        let r = free.as_rect().unwrap().rect;
+        assert!(close(r.width, 40.0) && close(r.height, 10.0), "{r:?}");
     }
 
     #[test]
     fn the_highlight_bounds_of_a_turned_rectangle_are_turned() {
         let b = rectangle(90.0).get_highlight_bounds();
-        // 10 wide and 20 high, plus half the line width on each side.
-        assert!(close(b.width, 10.5) && close(b.height, 20.5), "{b:?}");
-        assert!(close(b.left(), 4.75) && close(b.top(), -5.25), "{b:?}");
+        // 10 wide and 20 high, plus half the line width on each side, and the rotation handle 4 mm to the left.
+        assert!(close(b.width, 14.25) && close(b.height, 20.5), "{b:?}");
+        assert!(close(b.left(), 1.0) && close(b.top(), -5.25), "{b:?}");
+        // Without a rotation handle, the highlight is the box with the line.
+        let mut plain = rectangle(0.0);
+        plain.turnable = false;
+        let b = plain.get_highlight_bounds();
+        assert!(close(b.width, 20.5) && close(b.height, 10.5), "{b:?}");
     }
 
     #[test]

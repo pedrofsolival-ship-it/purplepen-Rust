@@ -824,6 +824,8 @@ pub struct Controller {
     selected_route: Option<route_choices::RouteRef>,
     /// The copied item, for Paste and Duplicate (not in the C#).
     clipboard: Option<clipboard::Clipboard>,
+    /// Dragging a handle of a rectangle or ellipse keeps its proportions (the «Keep proportions» box).
+    keep_proportions: bool,
 }
 
 impl Controller {
@@ -852,6 +854,7 @@ impl Controller {
             show_route_choices: false,
             selected_route: None,
             clipboard: None,
+            keep_proportions: false,
         };
         // Reset state.
         controller.reset_state();

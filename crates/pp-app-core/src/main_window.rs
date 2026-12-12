@@ -410,6 +410,15 @@ impl MainWindowViewModel {
         lock_controller(shared).set_item_geometry(g.special_id, g.left, g.top, g.width, g.height, g.angle)
     }
 
+    /// Sets whether the handles of rectangles and ellipses keep their proportions (the «Keep proportions» box).
+    pub fn set_keep_proportions(&mut self, keep: bool) -> ControllerResult<()> {
+        let Some(shared) = &self.controller else { return Ok(()) };
+        let mut controller = lock_controller(shared);
+        controller.set_keep_proportions(keep);
+        self.selected_item_geometry = controller.selected_item_geometry()?;
+        Ok(())
+    }
+
     /// Removes the crop of a level: the course or part uses the crop of the level above.
     pub fn remove_map_crop(&mut self, kind: PrintAreaKind) -> ControllerResult<()> {
         self.with_map_crop(|c| c.set_map_crop(kind, None))
