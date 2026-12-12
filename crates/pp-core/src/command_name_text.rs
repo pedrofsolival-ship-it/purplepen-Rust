@@ -295,3 +295,11 @@ pub fn ADD_MAP_FLIP() -> &'static str {
 pub fn SET_MAP_CROP() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "SetMapCrop", "Crop Map")
 }
+/// `MoveMapObjects` (not in the C#).
+pub fn MOVE_MAP_OBJECTS() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "MoveMapObjects", "Move Map Objects")
+}
+/// `DeleteMapObjects` (not in the C#).
+pub fn DELETE_MAP_OBJECTS() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "DeleteMapObjects", "Delete Map Objects")
+}

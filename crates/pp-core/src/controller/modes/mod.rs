@@ -56,6 +56,7 @@ mod add_remove_gap_mode;
 mod add_text_mode;
 mod crop_select_mode;
 mod default_mode;
+mod map_edit_mode;
 mod move_controls_mode;
 mod rectangle_select_mode;
 mod rotate_mode;
@@ -72,6 +73,7 @@ pub use add_remove_gap_mode::{AddControlGapMode, AddLegGapMode, RemoveControlGap
 pub use add_text_mode::AddTextMode;
 pub use crop_select_mode::CropSelectMode;
 pub use default_mode::{DefaultMode, DragHandleMode, DragObjectMode};
+pub use map_edit_mode::{MapEditMode, MapObjectsHighlight};
 pub use move_controls_mode::{
     ConfirmAllControlsMoveMode, MoveAllControlSelected, MoveAllLocationSelected, SelectControlToMoveMode,
     SelectNewControlLocationMode,

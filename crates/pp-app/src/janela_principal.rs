@@ -427,6 +427,11 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::RemoverRecorte(nivel) => vm.remove_map_crop(nivel),
         AcaoPainel::CopiarRecorte(nivel, curso) => vm.copy_map_crop_from(nivel, curso),
         AcaoPainel::AjustarPaginaRecorte(nivel) => vm.fit_print_area_to_map_crop(nivel),
+        AcaoPainel::EditarMapa => vm.begin_map_editing(),
+        AcaoPainel::GravarMapa => vm.save_map_edits(),
+        AcaoPainel::TerminarEdicaoMapa(gravar) => vm.end_map_editing(gravar),
+        AcaoPainel::ApagarObjetosMapa => vm.delete_map_selection(),
+        AcaoPainel::AnularMapa(repetir) => vm.undo_redo_map_edit(repetir),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

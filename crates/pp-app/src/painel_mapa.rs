@@ -7,6 +7,7 @@ use crate::paineis::AcaoPainel;
 use egui::{RichText, Ui};
 use pp_core::controller::PrintAreaKind;
 use pp_core::controller::map_crop::MapCropSummary;
+use pp_core::controller::map_edit::MapEditSummary;
 use pp_core::event_db::MapCropShape;
 
 /// The level chosen in the panel, kept between frames.
@@ -30,6 +31,8 @@ pub fn painel_mapa(ui: &mut Ui, inst: &crate::nucleo::Instantaneo) -> Vec<AcaoPa
     egui::ScrollArea::vertical().id_salt("painel-mapa").auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::new().inner_margin(egui::Margin::same(6)).show(ui, |ui| {
             ui.add_enabled_ui(inst.livre && inst.com_evento, |ui| {
+                edicao(ui, &inst.edicao_mapa, &mut acoes);
+                ui.separator();
                 ui.label(RichText::new(crate::t("MapPanel_title", "Map crop")).strong().size(15.0));
                 conteudo(ui, &inst.recorte, &mut acoes);
             });
@@ -198,4 +201,95 @@ fn conteudo(ui: &mut Ui, resumo: &MapCropSummary, acoes: &mut Vec<AcaoPainel>) {
         .weak()
         .size(11.0),
     );
+}
+
+/// A button that gives up the keyboard focus, so that the shortcuts keep working; true when clicked.
+fn botao(ui: &mut Ui, texto: impl Into<egui::WidgetText>, ativo: bool) -> bool {
+    let r = ui.add_enabled(ativo, egui::Button::new(texto));
+    r.surrender_focus();
+    r.clicked()
+}
+
+/// The editing of the objects of the map: open it, the selection, delete, undo and redo, save, end.
+fn edicao(ui: &mut Ui, e: &MapEditSummary, acoes: &mut Vec<AcaoPainel>) {
+    ui.label(RichText::new(crate::t("MapEdit_title", "Map objects")).strong().size(15.0));
+    if !e.editing {
+        if e.can_edit {
+            if botao(ui, crate::t("MapEdit_begin", "Edit map objects"), true) {
+                acoes.push(AcaoPainel::EditarMapa);
+            }
+            texto(
+                ui,
+                RichText::new(crate::t(
+                    "MapEdit_beginNote",
+                    "The changes are saved into the map file; a dated backup of the file is kept at the first save.",
+                ))
+                .weak()
+                .size(11.0),
+            );
+        } else {
+            texto(
+                ui,
+                RichText::new(crate::t("MapEdit_notAvailable", "Available with OCAD or OpenOrienteering Mapper maps."))
+                    .weak(),
+            );
+        }
+        return;
+    }
+
+    let mut estado = crate::t("MapEdit_editing", "Editing {0}").replace("{0}", &e.file_name);
+    if e.dirty {
+        estado.push_str(" \u{b7} ");
+        estado.push_str(crate::t("MapEdit_unsaved", "changes not saved"));
+    }
+    texto(ui, RichText::new(estado).weak());
+    if !e.selecting && botao(ui, crate::t("MapEdit_select", "Select objects"), true) {
+        acoes.push(AcaoPainel::EditarMapa);
+    }
+    ui.add_space(2.0);
+    if e.selection.is_empty() {
+        texto(ui, crate::t("MapEdit_noSelection", "No object selected: click an object on the map."));
+    } else {
+        for nome in e.selection.iter().take(5) {
+            texto(ui, RichText::new(nome).strong());
+        }
+        if e.selection.len() > 5 {
+            texto(ui, format!("\u{2026} (+{})", e.selection.len() - 5));
+        }
+    }
+    ui.add_space(2.0);
+    ui.horizontal_wrapped(|ui| {
+        if botao(ui, crate::t("MapEdit_delete", "Delete"), e.selecting && !e.selection.is_empty()) {
+            acoes.push(AcaoPainel::ApagarObjetosMapa);
+        }
+        let anular = ui
+            .add_enabled(e.undo_name.is_some(), egui::Button::new(crate::t("MapEdit_undo", "Undo")))
+            .on_hover_text(e.undo_name.clone().unwrap_or_default());
+        anular.surrender_focus();
+        if anular.clicked() {
+            acoes.push(AcaoPainel::AnularMapa(false));
+        }
+        let repetir = ui
+            .add_enabled(e.redo_name.is_some(), egui::Button::new(crate::t("MapEdit_redo", "Redo")))
+            .on_hover_text(e.redo_name.clone().unwrap_or_default());
+        repetir.surrender_focus();
+        if repetir.clicked() {
+            acoes.push(AcaoPainel::AnularMapa(true));
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        if botao(ui, RichText::new(crate::t("MapEdit_save", "Save map")).strong(), e.dirty) {
+            acoes.push(AcaoPainel::GravarMapa);
+        }
+        if e.dirty {
+            if botao(ui, crate::t("MapEdit_saveAndEnd", "Save and end"), true) {
+                acoes.push(AcaoPainel::TerminarEdicaoMapa(true));
+            }
+            if botao(ui, crate::t("MapEdit_endWithoutSaving", "End without saving"), true) {
+                acoes.push(AcaoPainel::TerminarEdicaoMapa(false));
+            }
+        } else if botao(ui, crate::t("MapEdit_end", "End editing"), true) {
+            acoes.push(AcaoPainel::TerminarEdicaoMapa(false));
+        }
+    });
 }

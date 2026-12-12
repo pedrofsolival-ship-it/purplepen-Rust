@@ -627,6 +627,15 @@ impl MapDisplay {
         self.raise_changed();
     }
 
+    /// Replaces the map drawn by another one of the same file, a snapshot of the map being edited (not in the C#).
+    /// Nothing when the display has no OCAD map.
+    pub fn replace_map(&mut self, map: Map) {
+        if self.map_type == MapType::OCAD {
+            self.map = Some(Arc::new(map));
+            self.raise_changed();
+        }
+    }
+
     /// Sets the polygon of the crop of the map, or none (not in the C#). The map outside the polygon is left
     /// white; the course is never cropped. A polygon of fewer than three corners is none.
     pub fn set_map_crop(&mut self, polygon: Option<Vec<PointF>>) {

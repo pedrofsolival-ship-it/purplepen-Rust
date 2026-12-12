@@ -4,3 +4,4 @@
 //! written map. The crop of the map, which never changes the map file, is in [`crate::event_db::map_crop`].
 
 pub mod save;
+pub mod session;

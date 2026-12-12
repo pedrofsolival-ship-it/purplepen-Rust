@@ -58,6 +58,16 @@ pub enum AcaoPainel {
     CopiarRecorte(PrintAreaKind, Id<Course>),
     /// The map panel fits the print area of a level to its crop.
     AjustarPaginaRecorte(PrintAreaKind),
+    /// The map panel opens the editing of the objects of the map, or goes back to selecting them.
+    EditarMapa,
+    /// The map panel saves the edited map.
+    GravarMapa,
+    /// The map panel ends the editing of the map, saving it first if true.
+    TerminarEdicaoMapa(bool),
+    /// The map panel deletes the selected objects of the map.
+    ApagarObjetosMapa,
+    /// The map panel undoes (false) or redoes (true) the last change of the map.
+    AnularMapa(bool),
 }
 
 // ---------------------------------------------------------------------------------------------------------------

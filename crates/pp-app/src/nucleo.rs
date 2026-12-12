@@ -211,6 +211,8 @@ pub struct Instantaneo {
     pub mostrar_mapa: bool,
     /// The crops of the active course or part, for the map panel.
     pub recorte: pp_core::controller::map_crop::MapCropSummary,
+    /// The session of editing the objects of the map, for the map panel.
+    pub edicao_mapa: pp_core::controller::map_edit::MapEditSummary,
     /// `SelectedObjectDescription`.
     pub selecao: Vec<TextPart>,
     /// The main window holds a controller (an event is open).
@@ -252,6 +254,7 @@ impl Instantaneo {
             rota_selecionada: vm.selected_route,
             mostrar_mapa: vm.show_map_panel,
             recorte: vm.map_crop_summary.clone(),
+            edicao_mapa: vm.map_edit_summary.clone(),
             selecao: vm.selected_object_description.clone(),
             com_evento: vm.controller().is_some(),
             livre: true,

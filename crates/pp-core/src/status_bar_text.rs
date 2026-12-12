@@ -313,3 +313,11 @@ pub fn CROP_POLYGON() -> &'static str {
         "Drag a corner to move it, a middle handle to add a corner, a corner onto its neighbour to remove it. Then press Apply in the Map panel.",
     )
 }
+/// The objects of the map are being edited (not in the C#).
+pub fn EDIT_MAP_OBJECTS() -> &'static str {
+    crate::textos::com_recuo(
+        "StatusBarText",
+        "EditMapObjects",
+        "Map editing: click an object to select it, drag it to move it; Delete deletes it; Ctrl+Z undoes. Right button: move the map.",
+    )
+}

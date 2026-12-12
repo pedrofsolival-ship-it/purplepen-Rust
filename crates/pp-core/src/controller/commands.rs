@@ -149,6 +149,9 @@ impl Controller {
     /// The selected object can be deleted: a control, special, text line or map exchange at a control, in the
     /// default mode (`CanDeleteSelection`).
     pub fn can_delete_selection(&mut self) -> ControllerResult<bool> {
+        if self.is_map_edit_mode() {
+            return Ok(self.map_edit.as_ref().is_some_and(|s| !s.selection().is_empty()));
+        }
         if self.is_selecting_route_choice() {
             return Ok(self.selected_route().is_some());
         }
@@ -171,6 +174,10 @@ impl Controller {
 
     /// Deletes the selected object (`DeleteSelection`).
     pub fn delete_selection(&mut self) -> ControllerResult<bool> {
+        if self.is_map_edit_mode() {
+            self.delete_map_selection()?;
+            return Ok(true);
+        }
         if self.is_selecting_route_choice() {
             // The selected route choice line; the mode goes on.
             return self.delete_selected_route();

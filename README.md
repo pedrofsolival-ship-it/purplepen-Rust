@@ -84,6 +84,18 @@ Fora do recorte, o mapa sai em branco na impressão, no PDF e na exportação de
 
 No ficheiro `.ppen`, cada recorte é um elemento `map-crop` (com os atributos `enabled` e `shape`, um atributo `part` nas partes e um elemento `point` por canto), no elemento `event` (recorte do evento) ou no elemento `course`. O Purple Pen original ignora estes elementos ao ler o ficheiro e perde-os se gravar o evento.
 
+## Edição dos objetos do mapa
+
+No painel **«Mapa»**, a secção **«Objetos do mapa»** permite editar o próprio mapa, quando é um ficheiro OCAD ou OpenOrienteering Mapper (os mapas PDF e de imagem chegam numa fase seguinte).
+
+- **Editar objetos do mapa** abre a edição: clique num objeto para o selecionar e arraste-o para o mover. **Apagar** (ou a tecla Delete) apaga os objetos selecionados.
+- Enquanto se selecionam objetos do mapa, **Ctrl+Z** e **Ctrl+Y** (ou «Anular» e «Repetir» no painel) aplicam-se ao mapa, sem limite prático de passos. Com outra ferramenta ativa, voltam a aplicar-se ao evento.
+- **Gravar mapa** grava no próprio ficheiro do mapa. Na primeira gravação de cada sessão, o ficheiro original é copiado para uma cópia de segurança datada ao lado dele (por exemplo, `Mapa.2026-12-12.ocd.bak`), que nunca é substituída. A gravação é feita num ficheiro temporário que só depois substitui o mapa.
+- Gravar o evento (Ctrl+S) grava também o mapa, se tiver alterações, e ao sair do programa as alterações do mapa por gravar contam como alterações do evento.
+- **Terminar edição** fecha a edição; com alterações por gravar, escolha **Gravar e terminar** ou **Terminar sem gravar**.
+
+As alterações ao mapa nunca movem os percursos nem os pontos de controlo.
+
 ## Compilar
 
 Requisitos: Rust 1.99.1 ou compatível (edição 2024) e acesso à rede na primeira compilação (o `cargo` descarrega as crates e os binários pré-compilados do Skia usados pelo `skia-safe`).

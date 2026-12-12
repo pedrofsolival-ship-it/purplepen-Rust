@@ -66,6 +66,7 @@
 pub mod commands;
 pub mod exports;
 pub mod map_crop;
+pub mod map_edit;
 pub mod modes;
 pub mod route_choices;
 
@@ -642,6 +643,11 @@ pub trait CommandMode: Send {
         false
     }
 
+    /// This is the mode that selects and moves the objects of the map.
+    fn is_map_edit_mode(&self) -> bool {
+        false
+    }
+
     /// The mode that edits the crop of the map; `None` for other modes.
     fn as_crop_select(&mut self) -> Option<&mut modes::CropSelectMode> {
         None
@@ -820,6 +826,8 @@ pub struct Controller {
     show_route_choices: bool,
     /// The selected route choice line (start control, end control, route index).
     selected_route: Option<route_choices::RouteRef>,
+    /// The session of editing the objects of the map, if one is open (not in the C#).
+    pub(crate) map_edit: Option<crate::map_editor::session::MapEditSession>,
 }
 
 impl Controller {
@@ -847,6 +855,7 @@ impl Controller {
             in_change_map_file_check: false,
             show_route_choices: false,
             selected_route: None,
+            map_edit: None,
         };
         // Reset state.
         controller.reset_state();
@@ -932,7 +941,7 @@ impl Controller {
 
     /// The loaded file has unsaved changes (`IsDirty`).
     pub fn is_dirty(&self) -> bool {
-        self.undo_mgr().is_dirty()
+        self.undo_mgr().is_dirty() || self.map_edit.as_ref().is_some_and(|s| s.is_dirty())
     }
 
     /// A change number of the controller, the selection and the event (`ChangeNum`).
@@ -1074,6 +1083,14 @@ impl Controller {
     /// once for the new map.
     fn new_map_file_loaded(&mut self) {
         self.force_change_update(true);
+        // A session of editing another map file ends; its changes not saved are dropped.
+        let map_file_name = self.map_file_name();
+        if self.map_edit.as_ref().is_some_and(|s| Some(s.path().to_string_lossy().into_owned()) != map_file_name) {
+            self.map_edit = None;
+            if self.is_map_edit_mode() {
+                self.default_command_mode();
+            }
+        }
 
         if let Err(e) = self.doc.reload_map() {
             self.post_delayed_error_message(e.message());
@@ -1579,7 +1596,19 @@ impl Controller {
 
     /// Saves the event in a (possibly) new file; false if it failed (the error is posted) (`SaveAs`).
     pub fn save_as(&mut self, new_file_name: &str) -> bool {
+        // The edited map is saved with the event, into its own file.
+        if self.map_edit.as_ref().is_some_and(|s| s.is_dirty())
+            && let Err(e) = self.save_map_edits()
+        {
+            let map_file = self.map_file_name().unwrap_or_default();
+            self.handle_error(&e, misc_text::CANNOT_SAVE_FILE(), &[&map_file]);
+            return false;
+        }
+        let was_map_edit_mode = self.is_map_edit_mode();
         self.cancel_mode();
+        if was_map_edit_mode {
+            self.set_command_mode(Some(Box::new(modes::MapEditMode::default())));
+        }
         if let Err(e) = self.doc.event_db_mut().save(new_file_name) {
             self.handle_error(&e, misc_text::CANNOT_SAVE_FILE(), &[new_file_name]);
             return false;
@@ -1638,6 +1667,15 @@ impl Controller {
 
     /// The status of undo and redo (`GetUndoStatus`).
     pub fn get_undo_status(&self) -> UndoStatus {
+        if let Some(session) = self.map_edit.as_ref().filter(|_| self.is_map_edit_mode()) {
+            // While the objects of the map are being selected, undo and redo apply to the map.
+            return UndoStatus {
+                can_undo: session.can_undo(),
+                can_redo: session.can_redo(),
+                undo_name: session.undo_name(),
+                redo_name: session.redo_name(),
+            };
+        }
         let undo_mgr = self.undo_mgr();
         let can_undo = undo_mgr.can_undo();
         let can_redo = undo_mgr.can_redo();
@@ -1651,6 +1689,9 @@ impl Controller {
 
     /// Undoes one command (`Undo`).
     pub fn undo(&mut self) -> ControllerResult<()> {
+        if self.is_map_edit_mode() {
+            return self.undo_map_edit();
+        }
         self.cancel_mode();
         self.doc.event_db_mut().undo()?;
         self.sync_description_standard();
@@ -1659,6 +1700,9 @@ impl Controller {
 
     /// Redoes one command (`Redo`).
     pub fn redo(&mut self) -> ControllerResult<()> {
+        if self.is_map_edit_mode() {
+            return self.redo_map_edit();
+        }
         self.cancel_mode();
         self.doc.event_db_mut().redo()?;
         self.sync_description_standard();

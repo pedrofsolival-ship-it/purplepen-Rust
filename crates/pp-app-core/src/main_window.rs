@@ -16,6 +16,7 @@ use crate::user_interface::{MainWindowUserInterface, UiShared, lock_shared};
 use crate::{SharedController, lock_controller};
 use pp_core::bitmap_creation::BitmapCreationSettings;
 use pp_core::controller::map_crop::MapCropSummary;
+use pp_core::controller::map_edit::MapEditSummary;
 use pp_core::controller::{Controller, ControllerResult, DragAction, Pane, PrintAreaKind};
 use pp_core::core_map_util::MapFileValidator;
 use pp_core::course_obj::{MousePointerShape, PredefinedMousePointerShape};
@@ -150,6 +151,8 @@ pub struct MainWindowViewModel {
     pub show_map_panel: bool,
     /// The crops of the active course or part, for the map panel.
     pub map_crop_summary: MapCropSummary,
+    /// The session of editing the objects of the map, for the map panel.
+    pub map_edit_summary: MapEditSummary,
     /// The names of the course tabs (`TabNames`).
     pub tab_names: Vec<String>,
     /// The selected tab (`SelectedTabIndex`).
@@ -232,6 +235,7 @@ impl MainWindowViewModel {
             selected_route: None,
             show_map_panel: false,
             map_crop_summary: MapCropSummary::default(),
+            map_edit_summary: MapEditSummary::default(),
             tab_names: Vec::new(),
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
@@ -407,6 +411,37 @@ impl MainWindowViewModel {
         self.with_map_crop(|c| c.copy_map_crop_from(kind, source))
     }
 
+    /// Opens a session of editing the objects of the map, or goes back to selecting objects.
+    pub fn begin_map_editing(&mut self) -> ControllerResult<()> {
+        self.with_map_crop(Controller::begin_map_editing)
+    }
+
+    /// Saves the edited map into its file (a dated backup is made at the first save).
+    pub fn save_map_edits(&mut self) -> ControllerResult<()> {
+        self.with_map_crop(|c| c.save_map_edits().map(|_| ()))
+    }
+
+    /// Ends the editing of the map, saving it first if `save`; otherwise the changes not saved are dropped.
+    pub fn end_map_editing(&mut self, save: bool) -> ControllerResult<()> {
+        self.with_map_crop(|c| {
+            if save {
+                c.save_map_edits()?;
+            }
+            c.end_map_editing();
+            Ok(())
+        })
+    }
+
+    /// Deletes the selected objects of the map.
+    pub fn delete_map_selection(&mut self) -> ControllerResult<()> {
+        self.with_map_crop(Controller::delete_map_selection)
+    }
+
+    /// Undoes or redoes the last change of the map.
+    pub fn undo_redo_map_edit(&mut self, redo: bool) -> ControllerResult<()> {
+        self.with_map_crop(|c| if redo { c.redo_map_edit() } else { c.undo_map_edit() })
+    }
+
     /// Makes the print area of a level the rectangle around its crop.
     pub fn fit_print_area_to_map_crop(&mut self, kind: PrintAreaKind) -> ControllerResult<()> {
         self.with_map_crop(|c| c.fit_print_area_to_map_crop(kind))
@@ -420,6 +455,7 @@ impl MainWindowViewModel {
         };
         let mut controller = lock_controller(&shared);
         self.map_crop_summary = controller.map_crop_summary()?;
+        self.map_edit_summary = controller.map_edit_summary();
         if !self.map_display_attached {
             return Ok(());
         }
