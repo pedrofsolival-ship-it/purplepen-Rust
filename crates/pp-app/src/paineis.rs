@@ -42,8 +42,6 @@ pub enum AcaoPainel {
     EscolherRota(Id<ControlPoint>, Id<ControlPoint>, Option<usize>),
     /// The route choice panel selected a route to show it on the map.
     SelecionarRota(Id<ControlPoint>, Id<ControlPoint>, usize),
-    /// The route choice panel changed whether the course is measured along the chosen routes.
-    MedirPelasRotas(bool),
 }
 
 // ---------------------------------------------------------------------------------------------------------------

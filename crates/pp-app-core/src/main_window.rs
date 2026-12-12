@@ -370,14 +370,6 @@ impl MainWindowViewModel {
         Ok(())
     }
 
-    /// Sets whether the active course is measured along the chosen routes.
-    pub fn set_route_choice_length(&mut self, value: bool) -> ControllerResult<()> {
-        if let Some(shared) = self.controller.clone() {
-            lock_controller(&shared).set_route_choice_length(value)?;
-        }
-        Ok(())
-    }
-
     /// Shows or hides the topology view (`OnShowTopologyChanged`).
     pub fn set_show_topology(&mut self, value: bool) -> ControllerResult<()> {
         if value {

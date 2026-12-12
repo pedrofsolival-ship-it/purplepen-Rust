@@ -177,7 +177,7 @@ pub struct MapViewer {
     tooltip: FadingPopup,
     tooltip_text: Option<(String, String)>,
     /// The numbers of the route choice lines: where (map mm), the number, the color and whether it is selected.
-    route_labels: Vec<(PointD, String, Color32, bool)>,
+    route_labels: Vec<(PointD, String, Color32, bool, f32)>,
     /// A button went down inside the viewer and is held (the implicit pointer capture of Avalonia).
     captured: bool,
     /// The pointer is inside the drawing area.
@@ -719,7 +719,11 @@ impl MapViewer {
 
     /// The number of each route choice line, in a disc of its color halfway along the line (never printed).
     fn paint_route_labels(&self, painter: &egui::Painter, rect: Rect) {
-        for (world, number, color, selected) in &self.route_labels {
+        for (world, number, color, selected, length) in &self.route_labels {
+            // A route too short on the screen shows no number: the numbers would cover each other and the map.
+            if !*selected && self.pan_zoom.world_to_pixel_distance(*length) < MIN_LABELED_ROUTE_PIXELS {
+                continue;
+            }
             let p = self.pan_zoom.world_to_pixel(*world);
             let center = Pos2::new(rect.min.x + p.x as f32, rect.min.y + p.y as f32);
             let radius = if *selected { 10.0 } else { 8.0 };
@@ -905,10 +909,13 @@ impl MapViewer {
     }
 }
 
+/// A route choice line shorter than this on the screen, in logical pixels, shows no number (unless selected).
+const MIN_LABELED_ROUTE_PIXELS: f32 = 80.0;
+
 /// The numbers to show on the route choice lines drawn over the map.
 fn route_labels(
     lines: Option<&[pp_core::route_overlay_line::RouteOverlayLine]>,
-) -> Vec<(PointD, String, Color32, bool)> {
+) -> Vec<(PointD, String, Color32, bool, f32)> {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     lines
         .unwrap_or_default()
@@ -918,7 +925,8 @@ fn route_labels(
             let at = l.label_point()?;
             let [r, g, b] = pp_core::map_display::route_rgb(l.color);
             let color = Color32::from_rgb(byte(r), byte(g), byte(b));
-            Some((PointD::new(f64::from(at.x), f64::from(at.y)), l.number.to_string(), color, l.selected))
+            let length: f32 = l.path.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+            Some((PointD::new(f64::from(at.x), f64::from(at.y)), l.number.to_string(), color, l.selected, length))
         })
         .collect()
 }

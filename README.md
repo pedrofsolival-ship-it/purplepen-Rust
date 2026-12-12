@@ -58,15 +58,14 @@ Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor r
 
 Cada rota mostra no mapa o seu número, num círculo da sua cor a meio do traçado.
 
-**Painel «Rotas».** O terceiro botão da coluna esquerda («Descrições», «Ordenação», «Rotas») abre um painel com:
+**Painel «Rotas».** O terceiro botão da coluna esquerda («Descrições», «Ordenação», «Rotas») mostra:
 
-- **Distância do percurso** (ou da parte) medida de quatro formas: pelas linhas das pernadas, pelas rotas mais curtas, pelas rotas mais longas e pelas rotas escolhidas (a distância final).
-- **Caixa «Medir o percurso pelas rotas escolhidas»:** é a mesma opção do menu. Por baixo indica-se a distância que aparece nas sinaléticas.
-- **Para cada pernada com rotas:**
-  - o comprimento da linha da pernada;
-  - uma tabela com cada rota: a cor, o comprimento, a diferença para a mais curta (em metros e em percentagem) e a indicação «mais curta», «mais longa» ou «escolhida».
+- **Distância final:** o percurso medido pelas rotas escolhidas, e por baixo a distância pelas rotas mais curtas e pelas mais longas.
+- **Uma linha por rota, em cada pernada:** a cor, o comprimento, a diferença para a mais curta e a indicação «mais curta» ou «mais longa».
 
-No painel, o botão de opção de uma rota escolhe-a como a melhor (fica verde). A opção «Automática (a mais curta)» tira a marcação. Clicar em «Rota n» seleciona essa rota e mostra-a no mapa. Todas estas alterações podem ser anuladas com Ctrl+Z.
+Um clique numa rota escolhe-a (fica verde) e mostra-a no mapa. Um clique na rota escolhida volta à mais curta. Estas alterações podem ser anuladas (Editar > Anular).
+
+As rotas são desenhadas com traço grosso e cores vivas, apenas no ecrã.
 
 Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melhor rota e o da linha da pernada. Quando o percurso tem rotas, o painel de seleção do percurso mostra também o comprimento medido da outra forma (pelas linhas das pernadas ou pela escolha de rota).
 

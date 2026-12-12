@@ -206,3 +206,25 @@ fn best_route_and_colors() {
     assert_eq!(colors, vec![RouteColor::Other, RouteColor::Shortest, RouteColor::Best]);
     assert!((route_choice::best_route_length(&db, c1, c2).unwrap().unwrap() - 1200.0).abs() < 0.05);
 }
+
+/// Marking the best route is undone in one step, and redone.
+#[test]
+fn best_route_mark_is_undone() {
+    let (mut db, c1, c2) = set_up();
+    begin(&mut db, 2, "Add route");
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 0.0)]).unwrap();
+    change_event::add_leg_route(&mut db, c1, c2, &[PointF::new(50.0, 30.0)]).unwrap();
+    end(&mut db, 2);
+
+    begin(&mut db, 3, "Best route");
+    change_event::set_preferred_leg_route(&mut db, c1, c2, Some(1)).unwrap();
+    end(&mut db, 3);
+    let marked = |db: &EventDB| -> Vec<bool> {
+        query_event::get_leg_routes(db, c1, c2).unwrap().iter().map(|r| r.preferred).collect()
+    };
+    assert_eq!(marked(&db), vec![false, true]);
+    db.undo().unwrap();
+    assert_eq!(marked(&db), vec![false, false]);
+    db.redo().unwrap();
+    assert_eq!(marked(&db), vec![false, true]);
+}
