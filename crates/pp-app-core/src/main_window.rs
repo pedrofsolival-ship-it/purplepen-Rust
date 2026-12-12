@@ -156,6 +156,8 @@ pub struct MainWindowViewModel {
     pub selected_tab_index: i32,
     /// The description of the selected object (`SelectedObjectDescription`).
     pub selected_object_description: Vec<TextPart>,
+    /// The position and size of the selected item, for the fields of the selection panel.
+    pub selected_item_geometry: Option<pp_core::controller::item_geometry::ItemGeometry>,
     /// The zoom of the main map (`MapZoomFactor`).
     pub map_zoom_factor: f32,
     /// The mouse location in the map (`MouseLocationInMap`).
@@ -235,6 +237,7 @@ impl MainWindowViewModel {
             tab_names: Vec::new(),
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
+            selected_item_geometry: None,
             map_zoom_factor: 0.0,
             mouse_location_in_map: None,
             map_viewer_pixel_size: 0.0,
@@ -395,6 +398,16 @@ impl MainWindowViewModel {
     /// Switches the crop of a level off (the whole map shows) or on again.
     pub fn set_map_crop_enabled(&mut self, kind: PrintAreaKind, enabled: bool) -> ControllerResult<()> {
         self.with_map_crop(|c| c.set_map_crop_enabled(kind, enabled))
+    }
+
+    /// Gives an item a new position, size and angle, typed in the selection panel (one command that can be undone).
+    pub fn set_item_geometry(
+        &mut self,
+        geometry: pp_core::controller::item_geometry::ItemGeometry,
+    ) -> ControllerResult<()> {
+        let Some(shared) = &self.controller else { return Ok(()) };
+        let g = geometry;
+        lock_controller(shared).set_item_geometry(g.special_id, g.left, g.top, g.width, g.height, g.angle)
     }
 
     /// Removes the crop of a level: the course or part uses the crop of the level above.
@@ -821,7 +834,9 @@ impl MainWindowViewModel {
 
     fn update_selection_panel(&mut self) -> ControllerResult<()> {
         if let Some(shared) = &self.controller {
-            self.selected_object_description = lock_controller(shared).get_selection_description()?;
+            let mut controller = lock_controller(shared);
+            self.selected_object_description = controller.get_selection_description()?;
+            self.selected_item_geometry = controller.selected_item_geometry()?;
         }
         Ok(())
     }

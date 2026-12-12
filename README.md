@@ -81,6 +81,19 @@ Os itens que se acrescentam ao mapa pelo menu **Adicionar** (linhas, retângulos
 
 A cópia aparece sempre no percurso ativo, mesmo que o original só apareça noutros percursos. A sinalética (as descrições) não se copia, porque há uma por percurso. Cada colagem anula-se com Ctrl+Z. O mapa nunca é alterado.
 
+## Posição e tamanho dos itens
+
+Com um item selecionado, o painel por baixo da sinalética mostra a secção **«Posição e tamanho»**, com valores em milímetros no mapa:
+
+| Campo | Significado |
+|---|---|
+| X e Y | Canto superior esquerdo do item (o Y cresce para cima, como no mapa) |
+| Largura e Altura | Tamanho da caixa do item; o item estica-se a partir do canto superior esquerdo |
+| Ângulo | Só no ponto de passagem facultativo, em graus |
+| Manter proporções | Ao mudar a largura, a altura acompanha (e vice-versa); ligado por omissão nas imagens |
+
+Escreve-se um valor e prime-se Enter (ou Tab), ou arrasta-se o rato sobre o número. Cada alteração anula-se com Ctrl+Z. Os pontos (primeiros socorros, abastecimento, marca de mira e outros) e a sinalética só mudam de posição, porque o seu tamanho é fixo ou vem das colunas e das linhas. O mapa nunca é alterado.
+
 ## Recorte do mapa
 
 O quarto botão da coluna esquerda, **«Mapa»**, abre o recorte do mapa: a parte do mapa que aparece, é impressa e é exportada. Serve para tirar a moldura do cartógrafo (legenda, título, autor) ou para dar a cada escalão o seu mapa, por exemplo um mapa maior para a Elite e um mais pequeno para a T10.

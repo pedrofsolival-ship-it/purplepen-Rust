@@ -66,6 +66,7 @@
 pub mod clipboard;
 pub mod commands;
 pub mod exports;
+pub mod item_geometry;
 pub mod map_crop;
 pub mod modes;
 pub mod route_choices;

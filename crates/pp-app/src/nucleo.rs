@@ -213,6 +213,8 @@ pub struct Instantaneo {
     pub recorte: pp_core::controller::map_crop::MapCropSummary,
     /// `SelectedObjectDescription`.
     pub selecao: Vec<TextPart>,
+    /// The position and size of the selected item (`None`: no item of the event is selected).
+    pub geometria: Option<pp_core::controller::item_geometry::ItemGeometry>,
     /// The main window holds a controller (an event is open).
     pub com_evento: bool,
     /// The snapshot was taken in this frame (the window is interactive).
@@ -253,6 +255,7 @@ impl Instantaneo {
             mostrar_mapa: vm.show_map_panel,
             recorte: vm.map_crop_summary.clone(),
             selecao: vm.selected_object_description.clone(),
+            geometria: vm.selected_item_geometry,
             com_evento: vm.controller().is_some(),
             livre: true,
         }
