@@ -176,6 +176,8 @@ pub struct MapViewer {
     inverting_texture: Option<TextureHandle>,
     tooltip: FadingPopup,
     tooltip_text: Option<(String, String)>,
+    /// The numbers of the route choice lines: where (map mm), the number, the color and whether it is selected.
+    route_labels: Vec<(PointD, String, Color32, bool)>,
     /// A button went down inside the viewer and is held (the implicit pointer capture of Avalonia).
     captured: bool,
     /// The pointer is inside the drawing area.
@@ -220,6 +222,7 @@ impl MapViewer {
             inverting_texture: None,
             tooltip: FadingPopup::new(),
             tooltip_text: None,
+            route_labels: Vec::new(),
             captured: false,
             inside: false,
             synced_zoom: None,
@@ -369,6 +372,7 @@ impl MapViewer {
                 self.set_highlights(highlights.as_deref());
                 self.set_render_scale(vm.menu.map_render_scale);
                 self.tooltip_text = vm.map_viewer_tool_tip.as_ref().map(|t| (t.title.clone(), t.text.clone()));
+                self.route_labels = route_labels(vm.route_overlay.as_deref());
             } else {
                 let repaint = self.repaint_fn();
                 if let Some(display) = vm.topology_map_display.as_mut()
@@ -708,8 +712,26 @@ impl MapViewer {
                 self.paint_inverting(&ctx, &painter, rect, &layers, &inverting, surround);
             }
         }
+        self.paint_route_labels(&painter, rect);
         self.paint_scroll_bars(ui, rect, area);
         self.paint_tooltip(&ctx, rect, now_ms, dark);
+    }
+
+    /// The number of each route choice line, in a disc of its color halfway along the line (never printed).
+    fn paint_route_labels(&self, painter: &egui::Painter, rect: Rect) {
+        for (world, number, color, selected) in &self.route_labels {
+            let p = self.pan_zoom.world_to_pixel(*world);
+            let center = Pos2::new(rect.min.x + p.x as f32, rect.min.y + p.y as f32);
+            let radius = if *selected { 10.0 } else { 8.0 };
+            painter.circle(center, radius, *color, egui::Stroke::new(1.5, Color32::WHITE));
+            painter.text(
+                center,
+                egui::Align2::CENTER_CENTER,
+                number,
+                egui::FontId::proportional(if *selected { 13.0 } else { 11.0 }),
+                Color32::WHITE,
+            );
+        }
     }
 
     /// The normal highlights over the map, from an image of their bounds widened by 2 pixels (and their border),
@@ -881,6 +903,24 @@ impl MapViewer {
                 });
         });
     }
+}
+
+/// The numbers to show on the route choice lines drawn over the map.
+fn route_labels(
+    lines: Option<&[pp_core::route_overlay_line::RouteOverlayLine]>,
+) -> Vec<(PointD, String, Color32, bool)> {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    lines
+        .unwrap_or_default()
+        .iter()
+        .filter(|l| l.number > 0)
+        .filter_map(|l| {
+            let at = l.label_point()?;
+            let [r, g, b] = pp_core::map_display::route_rgb(l.color);
+            let color = Color32::from_rgb(byte(r), byte(g), byte(b));
+            Some((PointD::new(f64::from(at.x), f64::from(at.y)), l.number.to_string(), color, l.selected))
+        })
+        .collect()
 }
 
 /// The egui cursor of a mouse pointer shape (`Cursors.CursorFromMousePointerShape`).

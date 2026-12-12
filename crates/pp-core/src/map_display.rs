@@ -145,6 +145,16 @@ const SELECTED_ROUTE_WIDTH: f32 = 0.6;
 /// Opacity of the route choice lines.
 const ROUTE_ALPHA: f32 = 0.85;
 
+/// The red, green and blue (0 to 1) of a route choice line of a color, as drawn on the map; for the route choice
+/// panel and the numbers of the routes.
+pub fn route_rgb(color: RouteColor) -> [f32; 3] {
+    match color {
+        RouteColor::Best => BEST_ROUTE_COLOR,
+        RouteColor::Shortest => SHORTEST_ROUTE_COLOR,
+        RouteColor::Other => OTHER_ROUTE_COLOR,
+    }
+}
+
 /// The map display (`MapDisplay`). Cloning shares the map, the bitmap and the course map, as the C#
 /// `MemberwiseClone` does.
 #[derive(Clone)]
@@ -874,11 +884,7 @@ impl MapDisplay {
                 if layer(line) != current || line.path.len() < 2 {
                     continue;
                 }
-                let rgb = match line.color {
-                    RouteColor::Best => BEST_ROUTE_COLOR,
-                    RouteColor::Shortest => SHORTEST_ROUTE_COLOR,
-                    RouteColor::Other => OTHER_ROUTE_COLOR,
-                };
+                let rgb = route_rgb(line.color);
                 let width = if line.selected { SELECTED_ROUTE_WIDTH } else { ROUTE_WIDTH };
                 let pen = GraphicsKey::new();
                 g.create_pen(

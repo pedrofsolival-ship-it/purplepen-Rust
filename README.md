@@ -56,6 +56,18 @@ As linhas de escolha de rota servem para comparar os caminhos possíveis de uma 
 
 Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
 
+Cada rota mostra no mapa o seu número, num círculo da sua cor a meio do traçado.
+
+**Painel «Rotas».** O terceiro botão da coluna esquerda («Descrições», «Ordenação», «Rotas») abre um painel com:
+
+- **Distância do percurso** (ou da parte) medida de quatro formas: pelas linhas das pernadas, pelas rotas mais curtas, pelas rotas mais longas e pelas rotas escolhidas (a distância final).
+- **Caixa «Medir o percurso pelas rotas escolhidas»:** é a mesma opção do menu. Por baixo indica-se a distância que aparece nas sinaléticas.
+- **Para cada pernada com rotas:**
+  - o comprimento da linha da pernada;
+  - uma tabela com cada rota: a cor, o comprimento, a diferença para a mais curta (em metros e em percentagem) e a indicação «mais curta», «mais longa» ou «escolhida».
+
+No painel, o botão de opção de uma rota escolhe-a como a melhor (fica verde). A opção «Automática (a mais curta)» tira a marcação. Clicar em «Rota n» seleciona essa rota e mostra-a no mapa. Todas estas alterações podem ser anuladas com Ctrl+Z.
+
 Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melhor rota e o da linha da pernada. Quando o percurso tem rotas, o painel de seleção do percurso mostra também o comprimento medido da outra forma (pelas linhas das pernadas ou pela escolha de rota).
 
 No ficheiro `.ppen`, cada rota é um elemento `route` dentro de `routes` no elemento `leg`, com o atributo `preferred="true"` na rota marcada como a melhor; a opção do percurso é o atributo `route-choice-length="true"` do elemento `options`. Os atributos `climb` e `climb-manual` de ficheiros antigos são ignorados ao ler e deixam de ser gravados.

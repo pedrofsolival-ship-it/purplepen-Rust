@@ -13,9 +13,10 @@ use pp_app_core::description_viewer::{
 };
 use pp_core::controller::{DescriptionValue, VariationDescriber};
 use pp_core::description_renderer::{DescriptionRenderer, HitTestKind, HitTestResult};
-use pp_core::event_db::DescriptionKind;
+use pp_core::event_db::{ControlPoint, DescriptionKind};
 use pp_core::geometry::{PointF, RectangleF};
 use pp_core::map_display::MapServices;
+use pp_core::object_store::Id;
 use pp_core::selection_describer::{TextFormat, TextPart};
 use pp_graphics::graphics_target::GraphicsBitmapFormat;
 use pp_graphics::graphics_target::GraphicsTarget;
@@ -37,6 +38,12 @@ pub enum AcaoPainel {
     Parte(i32),
     /// The part properties button.
     PropriedadesParte,
+    /// The route choice panel chose the best route of a leg (`None`: the shortest one, automatically).
+    EscolherRota(Id<ControlPoint>, Id<ControlPoint>, Option<usize>),
+    /// The route choice panel selected a route to show it on the map.
+    SelecionarRota(Id<ControlPoint>, Id<ControlPoint>, usize),
+    /// The route choice panel changed whether the course is measured along the chosen routes.
+    MedirPelasRotas(bool),
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -10,7 +10,7 @@ use crate::event_db::ControlPoint;
 use crate::geometry::PointF;
 use crate::object_store::Id;
 use crate::query_event;
-use crate::route_choice::{self, LegRouteChoices};
+use crate::route_choice::{self, LegRouteChoices, RouteSummary};
 use crate::route_overlay_line::RouteOverlayLine;
 
 /// A route choice line: the start and end controls of its leg and its index among the routes of the leg.
@@ -53,6 +53,41 @@ impl Controller {
         let designator = self.active_designator()?;
         let view = CourseView::create_viewing_course_view(self.doc.event_db(), &designator)?;
         Ok(route_choice::course_route_choices(self.doc.event_db(), &view)?)
+    }
+
+    /// The route choices of the active course (or part) and its length measured along the leg lines, the shortest,
+    /// the longest and the chosen routes. `None` for the all controls view and for score courses.
+    pub fn active_route_summary(&mut self) -> ControllerResult<Option<RouteSummary>> {
+        let designator = self.active_designator()?;
+        if designator.course_id().is_none() {
+            return Ok(None);
+        }
+        let view = CourseView::create_viewing_course_view(self.doc.event_db(), &designator)?;
+        if view.kind()? == crate::course_view::CourseViewKind::Score {
+            return Ok(None);
+        }
+        Ok(Some(route_choice::course_route_summary(self.doc.event_db(), &view)?))
+    }
+
+    /// Marks a route as the best route of its leg (`Some(index)`), or removes the mark so that the shortest route
+    /// is the best one (`None`), as one undo command.
+    pub fn set_best_route(
+        &mut self,
+        control_id1: Id<ControlPoint>,
+        control_id2: Id<ControlPoint>,
+        index: Option<usize>,
+    ) -> ControllerResult<()> {
+        let routes = query_event::get_leg_routes(self.event_db(), control_id1, control_id2)?;
+        if index.is_some_and(|i| i >= routes.len()) {
+            return Ok(());
+        }
+        let current = routes.iter().position(|r| r.preferred);
+        if current == index {
+            return Ok(());
+        }
+        self.command(9105, command_name_text::SET_BEST_LEG_ROUTE(), |db| {
+            change_event::set_preferred_leg_route(db, control_id1, control_id2, index)
+        })
     }
 
     /// The route choice lines to draw over the course: `None` when they are hidden.
