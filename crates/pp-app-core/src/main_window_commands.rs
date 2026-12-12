@@ -73,6 +73,8 @@ pub struct MenuState {
     pub can_copy: bool,
     /// An item has been copied (not in the C#).
     pub can_paste: bool,
+    /// The active course has items to select together (not in the C#).
+    pub can_select_all_items: bool,
     /// `CanDeleteFork`.
     pub can_delete_fork: bool,
     /// `CanDeleteCourse`.
@@ -210,6 +212,7 @@ impl MenuState {
             can_delete_selection: false,
             can_copy: false,
             can_paste: false,
+            can_select_all_items: false,
             can_delete_fork: false,
             can_delete_course: false,
             can_duplicate_course: false,
@@ -423,6 +426,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("CopyCommand", "copy_selection", can "CanCopy" => |vm| vm.menu.can_copy),
     cmd!("PasteCommand", "paste", can "CanPaste" => |vm| vm.menu.can_paste),
     cmd!("DuplicateCommand", "duplicate_selection", can "CanCopy" => |vm| vm.menu.can_copy),
+    cmd!("SelectAllItemsCommand", "select_all_items", can "CanSelectAllItems" => |vm| vm.menu.can_select_all_items),
     cmd!("CheckForUpdatesCommand", "check_for_updates"),
     cmd!("DuplicateCourseCommand", "duplicate_course", can "CanDuplicateCourse" => |vm| vm.menu.can_duplicate_course),
     cmd!("EscapeKeyCommand", "escape_key"),
@@ -630,6 +634,7 @@ impl MainWindowViewModel {
             "copy_selection" => self.copy_selection()?,
             "paste" => self.paste()?,
             "duplicate_selection" => self.duplicate_selection()?,
+            "select_all_items" => self.select_all_items()?,
             "duplicate_course" => self.duplicate_course()?,
             "escape_key" => self.escape_key(),
             "exit" => self.exit(),
@@ -727,6 +732,7 @@ impl MainWindowViewModel {
         m.can_redo = undo_status.can_redo;
         m.can_delete_selection = c.can_delete_selection()?;
         m.can_copy = c.can_copy_selection()?;
+        m.can_select_all_items = c.can_select_all_items()?;
         m.can_paste = c.can_paste();
         m.can_delete_course = c.can_delete_current_course()?;
         m.can_duplicate_course = c.can_duplicate_current_course()?;
@@ -1069,6 +1075,12 @@ impl MainWindowViewModel {
     /// Duplicates the selected item (not in the C#).
     pub fn duplicate_selection(&mut self) -> ControllerResult<()> {
         self.ctl(|c| c.duplicate_selection())?;
+        Ok(())
+    }
+
+    /// Selects all the items of the active course together (not in the C#).
+    pub fn select_all_items(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.select_all_items())?;
         Ok(())
     }
 

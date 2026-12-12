@@ -69,6 +69,7 @@ pub mod exports;
 pub mod item_geometry;
 pub mod map_crop;
 pub mod modes;
+pub mod multi_select;
 pub mod route_choices;
 
 pub use modes::DefaultMode;
@@ -826,6 +827,10 @@ pub struct Controller {
     clipboard: Option<clipboard::Clipboard>,
     /// Dragging a handle of a rectangle or ellipse keeps its proportions (the «Keep proportions» box).
     keep_proportions: bool,
+    /// The Shift key is held (told by the user interface before the mouse events).
+    shift_held: bool,
+    /// The items selected with the first selected item.
+    multi_selection: Option<multi_select::MultiSelection>,
 }
 
 impl Controller {
@@ -855,6 +860,8 @@ impl Controller {
             selected_route: None,
             clipboard: None,
             keep_proportions: false,
+            shift_held: false,
+            multi_selection: None,
         };
         // Reset state.
         controller.reset_state();

@@ -372,6 +372,17 @@ pub const SUB_5: &[Entrada] = &[
         visivel: None,
         ativa: None,
     }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("Select _All Items", "MainFrame_selectAllItemsMenu_Text"),
+        comando: "SelectAllItemsCommand",
+        parametro: None,
+        atalho: Some("Ctrl+Shift+A"),
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
 ];
 
 /// Generated from `MainWindow.axaml`.
@@ -2197,6 +2208,7 @@ pub const TECLAS: &[(&str, &str)] = &[
     ("Ctrl+C", "CopyCommand"),
     ("Ctrl+V", "PasteCommand"),
     ("Ctrl+D", "DuplicateCommand"),
+    ("Ctrl+Shift+A", "SelectAllItemsCommand"),
     ("Delete", "DeleteSelectionCommand"),
     ("F2", "ViewEntireCourseCommand"),
     ("F3", "ViewEntireMapCommand"),

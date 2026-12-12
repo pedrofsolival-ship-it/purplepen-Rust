@@ -8,6 +8,7 @@ use super::add_control_mode::create_leg_highlights;
 use super::{
     TopologyDragControlMode, highlights, hit_test_object_handle, is_rect_or_basic_text, report, selected_course_objects,
 };
+use crate::controller::multi_select::{DragItemsMode, SelectItemsMode, hit_selected_item};
 use crate::controller::{CommandMode, Controller, ControllerResult, DragAction, Pane, convert_text_parts_to_tool_tip};
 use crate::course_layout::CourseLayout;
 use crate::course_obj::{CourseLayer, CourseObj, LineObjKind, MousePointerShape, PointObjKind, Shape, TextKind};
@@ -101,8 +102,12 @@ fn hit_test(
 }
 
 impl DefaultMode {
-    /// The selected objects, empty if there are none or they cannot be read.
+    /// The selected objects, empty if there are none or they cannot be read, or when several items are selected
+    /// (they have no handles and are dragged together).
     fn selected(controller: &mut Controller) -> Vec<CourseObj> {
+        if !controller.selected_specials().is_empty() {
+            return Vec::new();
+        }
         let selected = selected_course_objects(controller);
         report(controller, selected).unwrap_or_default()
     }
@@ -141,7 +146,12 @@ impl CommandMode for DefaultMode {
     }
 
     fn get_highlights(&mut self, controller: &mut Controller, pane: Pane) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
-        // No command in progress. Just return the active selected objects.
+        // No command in progress. Just return the active selected objects (several items, without handles).
+        if pane == Pane::Map
+            && let Some(items) = controller.multi_selection_highlights()
+        {
+            return Some(items);
+        }
         let mut selection_mgr = controller.selection_mgr();
         let selected = match pane {
             Pane::Map => selection_mgr.selected_course_objects().ok().flatten(),
@@ -179,6 +189,13 @@ impl CommandMode for DefaultMode {
         if pane != Pane::Map {
             return MousePointerShape::DEFAULT;
         }
+        let items = controller.selected_specials();
+        if !items.is_empty()
+            && let Ok(objects) = controller.course_objects_of_specials(&items)
+            && hit_selected_item(&objects, location, pixel_size)
+        {
+            return MousePointerShape::SIZE_ALL;
+        }
         let selected = DefaultMode::selected(controller);
         if let Some((_, _, handle_cursor)) = hit_test_handle(&selected, location, pixel_size) {
             handle_cursor
@@ -197,6 +214,17 @@ impl CommandMode for DefaultMode {
         pixel_size: f32,
     ) -> bool {
         let clicked = hit_test(controller, pane, location, pixel_size, &clickable);
+        if pane == Pane::Map && controller.shift_held() {
+            // Shift and a click adds an item to the selection or takes it out (not in the C#).
+            if let Some(Some(item)) = report(controller, clicked)
+                && item.special_id.is_not_none()
+            {
+                let result = controller.toggle_special_in_selection(item.special_id);
+                report(controller, result);
+            }
+            return false;
+        }
+        controller.clear_multi_selection();
         match report(controller, clicked) {
             Some(Some(clicked_object)) => controller.selection_mgr().select_course_object(&clicked_object),
             Some(None) if pane == Pane::Map => controller.clear_selection(), // clicked on nothing.
@@ -233,6 +261,28 @@ impl CommandMode for DefaultMode {
     ) -> DragAction {
         match pane {
             Pane::Map => {
+                // Several items selected: a drag on one of them moves them all (not in the C#).
+                let items = controller.selected_specials();
+                if !items.is_empty() && !controller.shift_held() {
+                    let objects = controller.course_objects_of_specials(&items);
+                    if let Some(objects) = report(controller, objects)
+                        && hit_selected_item(&objects, location, pixel_size)
+                    {
+                        controller.set_command_mode(Some(Box::new(DragItemsMode::new(items, objects, location))));
+                        *display_update_needed = true;
+                        return DragAction::ImmediateDrag;
+                    }
+                }
+                // Shift and a drag over an empty part of the map selects the items inside a rectangle.
+                if controller.shift_held() {
+                    let hit = hit_test(controller, pane, location, pixel_size, &clickable);
+                    if let Some(None) = report(controller, hit) {
+                        controller.set_command_mode(Some(Box::new(SelectItemsMode::new(location))));
+                        *display_update_needed = true;
+                        return DragAction::ImmediateDrag;
+                    }
+                    return DragAction::DelayedMapPan;
+                }
                 let selected = DefaultMode::selected(controller);
                 // Are we initiating a drag of a corner?
                 if let Some((clicked_object, handle_location, _)) = hit_test_handle(&selected, location, pixel_size) {

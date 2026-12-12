@@ -75,6 +75,7 @@ pub fn painel_selecao(
     ui: &mut Ui,
     partes: &[TextPart],
     geometria: Option<&ItemGeometry>,
+    itens: usize,
     livre: bool,
 ) -> Option<AcaoPainel> {
     const BASE: f32 = 15.0;
@@ -118,6 +119,21 @@ pub fn painel_selecao(
                         ui.label(r);
                     }
                 });
+            }
+            if itens >= 2 {
+                // Several items selected together (not in the C#).
+                ui.add_space(10.0);
+                let titulo = crate::t("ItemSelection_count", "{0} items selected").replace("{0}", &itens.to_string());
+                ui.label(RichText::new(titulo).font(negrito(BASE)).color(preto));
+                ui.add_space(4.0);
+                ui.add(
+                    egui::Label::new(crate::t(
+                        "ItemSelection_hint",
+                        "Drag one of them to move them all. Shift and a click adds an item or takes it out; Delete \
+                         deletes them all.",
+                    ))
+                    .wrap(),
+                );
             }
             if let Some(g) = geometria {
                 ui.add_space(10.0);

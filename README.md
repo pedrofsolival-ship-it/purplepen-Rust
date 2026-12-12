@@ -105,6 +105,20 @@ No mapa, retângulos, elipses, textos e imagens selecionados mostram oito pegas 
 
 Com «Manter proporções» ligado no painel, as pegas dos retângulos e das elipses mantêm as proporções; as imagens mantêm-nas sempre. A rotação é gravada no ficheiro .ppen; o Purple Pen original ignora-a e mostra o item direito. Ao criar ficheiros OCAD 11 ou posteriores, as imagens rodadas ficam direitas, porque o formato dos objetos de paginação não guarda o ângulo; nos ficheiros OCAD até à versão 10, as imagens entram como fundos e mantêm a rotação.
 
+## Selecionar vários itens
+
+Vários itens do Purple Pen (linhas, retângulos, elipses, textos, imagens e os outros itens especiais) podem ficar selecionados ao mesmo tempo:
+
+| Ação | Resultado |
+|---|---|
+| Shift + clique num item | Junta o item à seleção ou tira-o dela |
+| Shift + arrastar numa zona vazia do mapa | Seleciona os itens que ficam inteiros dentro do retângulo, mantendo os que já estavam selecionados |
+| Editar > Selecionar todos os itens (Ctrl+Shift+A) | Seleciona todos os itens do percurso ativo, exceto a sinalética |
+| Arrastar um dos itens selecionados | Move-os todos; anula-se com um só Ctrl+Z |
+| Delete | Apaga-os todos; anula-se com um só Ctrl+Z |
+
+Os itens selecionados juntos não mostram pegas. Um clique sem Shift, a tecla Escape ou outra seleção terminam a seleção de vários itens. Arrastar com o botão esquerdo numa zona vazia, sem Shift, continua a deslocar o mapa. O mapa nunca é alterado.
+
 ## Recorte do mapa
 
 O quarto botão da coluna esquerda, **«Mapa»**, abre o recorte do mapa: a parte do mapa que aparece, é impressa e é exportada. Serve para tirar a moldura do cartógrafo (legenda, título, autor) ou para dar a cada escalão o seu mapa, por exemplo um mapa maior para a Elite e um mais pequeno para a T10.

@@ -883,6 +883,17 @@ impl CourseObj {
             }
             None => bounds,
         };
+        self.turned_bounds(bounds)
+    }
+
+    /// The bounds of the object as it shows on the map, turned, without the rotation handle (not in the C#: the
+    /// selection of items by a rectangle, their alignment).
+    pub fn item_bounds(&self) -> RectangleF {
+        self.turned_bounds(self.unturned_highlight_bounds())
+    }
+
+    /// The bounds of a rectangle of the unturned frame once turned.
+    fn turned_bounds(&self, bounds: RectangleF) -> RectangleF {
         match self.rotation_matrix() {
             Some(rotation) => {
                 let mut corners = [

@@ -158,6 +158,8 @@ pub struct MainWindowViewModel {
     pub selected_object_description: Vec<TextPart>,
     /// The position and size of the selected item, for the fields of the selection panel.
     pub selected_item_geometry: Option<pp_core::controller::item_geometry::ItemGeometry>,
+    /// The number of items selected together (0 when one item or none is selected).
+    pub selected_item_count: usize,
     /// The zoom of the main map (`MapZoomFactor`).
     pub map_zoom_factor: f32,
     /// The mouse location in the map (`MouseLocationInMap`).
@@ -238,6 +240,7 @@ impl MainWindowViewModel {
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
             selected_item_geometry: None,
+            selected_item_count: 0,
             map_zoom_factor: 0.0,
             mouse_location_in_map: None,
             map_viewer_pixel_size: 0.0,
@@ -408,6 +411,13 @@ impl MainWindowViewModel {
         let Some(shared) = &self.controller else { return Ok(()) };
         let g = geometry;
         lock_controller(shared).set_item_geometry(g.special_id, g.left, g.top, g.width, g.height, g.angle)
+    }
+
+    /// Tells the controller whether the Shift key is held, before mouse events.
+    pub fn set_shift_held(&mut self, held: bool) {
+        if let Some(shared) = &self.controller {
+            lock_controller(shared).set_shift_held(held);
+        }
     }
 
     /// Sets whether the handles of rectangles and ellipses keep their proportions (the «Keep proportions» box).
@@ -845,7 +855,9 @@ impl MainWindowViewModel {
         if let Some(shared) = &self.controller {
             let mut controller = lock_controller(shared);
             self.selected_object_description = controller.get_selection_description()?;
-            self.selected_item_geometry = controller.selected_item_geometry()?;
+            let items = controller.selected_specials().len();
+            self.selected_item_count = items;
+            self.selected_item_geometry = if items >= 2 { None } else { controller.selected_item_geometry()? };
         }
         Ok(())
     }
