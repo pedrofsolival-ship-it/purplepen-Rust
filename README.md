@@ -69,6 +69,18 @@ Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melho
 
 No ficheiro `.ppen`, cada rota é um elemento `route` dentro de `routes` no elemento `leg`, com o atributo `preferred="true"` na rota marcada como a melhor; a opção do percurso é o atributo `route-choice-length="true"` do elemento `options`. Os atributos `climb` e `climb-manual` de ficheiros antigos são ignorados ao ler e deixam de ser gravados.
 
+## Copiar, colar e duplicar itens
+
+Os itens que se acrescentam ao mapa pelo menu **Adicionar** (linhas, retângulos, elipses, textos, imagens e os outros itens especiais) podem ser copiados no menu **Editar**:
+
+| Comando | Atalho | Função |
+|---|---|---|
+| Copiar | Ctrl+C | Copia o item selecionado, com a cor, a espessura, o texto, a imagem e os percursos onde aparece |
+| Colar | Ctrl+V | Acrescenta uma cópia 3 mm à direita e abaixo da anterior (cada nova colagem afasta-se mais) e seleciona-a |
+| Duplicar | Ctrl+D | Copia e cola o item selecionado de uma vez |
+
+A cópia aparece sempre no percurso ativo, mesmo que o original só apareça noutros percursos. A sinalética (as descrições) não se copia, porque há uma por percurso. Cada colagem anula-se com Ctrl+Z. O mapa nunca é alterado.
+
 ## Recorte do mapa
 
 O quarto botão da coluna esquerda, **«Mapa»**, abre o recorte do mapa: a parte do mapa que aparece, é impressa e é exportada. Serve para tirar a moldura do cartógrafo (legenda, título, autor) ou para dar a cada escalão o seu mapa, por exemplo um mapa maior para a Elite e um mais pequeno para a T10.

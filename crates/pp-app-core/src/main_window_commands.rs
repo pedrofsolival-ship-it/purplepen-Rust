@@ -69,6 +69,10 @@ pub struct MenuState {
     pub can_redo: bool,
     /// `CanDeleteSelection`.
     pub can_delete_selection: bool,
+    /// The selected item can be copied (not in the C#).
+    pub can_copy: bool,
+    /// An item has been copied (not in the C#).
+    pub can_paste: bool,
     /// `CanDeleteFork`.
     pub can_delete_fork: bool,
     /// `CanDeleteCourse`.
@@ -204,6 +208,8 @@ impl MenuState {
             can_undo: false,
             can_redo: false,
             can_delete_selection: false,
+            can_copy: false,
+            can_paste: false,
             can_delete_fork: false,
             can_delete_course: false,
             can_duplicate_course: false,
@@ -414,6 +420,9 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("DeleteCourseCommand", "delete_course", can "CanDeleteCourse" => |vm| vm.menu.can_delete_course),
     cmd!("DeleteForkCommand", "delete_fork", can "CanDeleteFork" => |vm| vm.menu.can_delete_fork),
     cmd!("DeleteSelectionCommand", "delete_selection", can "CanDeleteSelection" => |vm| vm.menu.can_delete_selection),
+    cmd!("CopyCommand", "copy_selection", can "CanCopy" => |vm| vm.menu.can_copy),
+    cmd!("PasteCommand", "paste", can "CanPaste" => |vm| vm.menu.can_paste),
+    cmd!("DuplicateCommand", "duplicate_selection", can "CanCopy" => |vm| vm.menu.can_copy),
     cmd!("CheckForUpdatesCommand", "check_for_updates"),
     cmd!("DuplicateCourseCommand", "duplicate_course", can "CanDuplicateCourse" => |vm| vm.menu.can_duplicate_course),
     cmd!("EscapeKeyCommand", "escape_key"),
@@ -618,6 +627,9 @@ impl MainWindowViewModel {
             "delete_course" => self.delete_course()?,
             "delete_fork" => self.delete_fork()?,
             "delete_selection" => self.delete_selection()?,
+            "copy_selection" => self.copy_selection()?,
+            "paste" => self.paste()?,
+            "duplicate_selection" => self.duplicate_selection()?,
             "duplicate_course" => self.duplicate_course()?,
             "escape_key" => self.escape_key(),
             "exit" => self.exit(),
@@ -714,6 +726,8 @@ impl MainWindowViewModel {
         m.can_undo = undo_status.can_undo;
         m.can_redo = undo_status.can_redo;
         m.can_delete_selection = c.can_delete_selection()?;
+        m.can_copy = c.can_copy_selection()?;
+        m.can_paste = c.can_paste();
         m.can_delete_course = c.can_delete_current_course()?;
         m.can_duplicate_course = c.can_duplicate_current_course()?;
         m.can_add_bend = status_enabled(c.can_add_bend())?;
@@ -1037,6 +1051,24 @@ impl MainWindowViewModel {
     /// `DeleteSelection`.
     pub fn delete_selection(&mut self) -> ControllerResult<()> {
         self.ctl(|c| c.delete_selection())?;
+        Ok(())
+    }
+
+    /// Copies the selected item (not in the C#).
+    pub fn copy_selection(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.copy_selection())?;
+        Ok(())
+    }
+
+    /// Pastes the copied item (not in the C#).
+    pub fn paste(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.paste())?;
+        Ok(())
+    }
+
+    /// Duplicates the selected item (not in the C#).
+    pub fn duplicate_selection(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| c.duplicate_selection())?;
         Ok(())
     }
 

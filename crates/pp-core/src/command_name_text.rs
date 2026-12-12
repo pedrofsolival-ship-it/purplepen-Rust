@@ -295,3 +295,7 @@ pub fn ADD_MAP_FLIP() -> &'static str {
 pub fn SET_MAP_CROP() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "SetMapCrop", "Crop Map")
 }
+/// `Paste` (not in the C#).
+pub fn PASTE() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "Paste", "Paste")
+}
