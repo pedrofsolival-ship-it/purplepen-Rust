@@ -65,7 +65,7 @@ Cada rota mostra no mapa o seu número, num círculo da sua cor a meio do traça
 
 Um clique numa rota escolhe-a (fica verde) e mostra-a no mapa. Um clique na rota escolhida volta à mais curta. Estas alterações podem ser anuladas (Editar > Anular).
 
-As rotas são desenhadas com traço grosso e cores vivas, apenas no ecrã.
+As rotas são desenhadas com cores vivas, apenas no ecrã. Por baixo do traço, o mapa aparece com as cores invertidas, por isso as linhas do mapa continuam visíveis através da rota.
 
 Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melhor rota e o da linha da pernada. Quando o percurso tem rotas, o painel de seleção do percurso mostra também o comprimento medido da outra forma (pelas linhas das pernadas ou pela escolha de rota).
 

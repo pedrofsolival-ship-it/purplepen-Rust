@@ -30,8 +30,8 @@ use crate::route_choice::RouteColor;
 use crate::route_overlay_line::RouteOverlayLine;
 use crate::swop_color_converter::SwopColorConverter;
 use pp_graphics::graphics_target::{
-    BitmapGraphicsTargetProvider, BitmapScaling, ColorConverter, GraphicsBitmap, GraphicsBitmapLoader, GraphicsError,
-    GraphicsKey, GraphicsResult, GraphicsTarget, TextMetrics,
+    BitmapGraphicsTargetProvider, BitmapScaling, BlendMode, ColorConverter, GraphicsBitmap, GraphicsBitmapLoader,
+    GraphicsError, GraphicsKey, GraphicsResult, GraphicsTarget, TextMetrics,
 };
 use pp_graphics::line_cap::LineCapMode;
 use pp_graphics::line_join::LineJoinMode;
@@ -139,9 +139,9 @@ const SHORTEST_ROUTE_COLOR: [f32; 3] = [1.00, 0.10, 0.10];
 /// Color of the other route choice lines: blue.
 const OTHER_ROUTE_COLOR: [f32; 3] = [0.00, 0.65, 1.00];
 /// Line width of a route choice line, in map mm.
-const ROUTE_WIDTH: f32 = 0.7;
+const ROUTE_WIDTH: f32 = 0.5;
 /// Line width of the selected route choice line, in map mm.
-const SELECTED_ROUTE_WIDTH: f32 = 1.1;
+const SELECTED_ROUTE_WIDTH: f32 = 0.8;
 /// Opacity of the route choice lines.
 const ROUTE_ALPHA: f32 = 1.0;
 
@@ -886,16 +886,20 @@ impl MapDisplay {
                 }
                 let rgb = route_rgb(line.color);
                 let width = if line.selected { SELECTED_ROUTE_WIDTH } else { ROUTE_WIDTH };
-                let pen = GraphicsKey::new();
-                g.create_pen(
-                    pen,
-                    CmykColor::from_rgba(rgb[0], rgb[1], rgb[2], ROUTE_ALPHA),
-                    width,
-                    LineCapMode::Round,
-                    LineJoinMode::Round,
-                    5.0,
-                )?;
-                g.draw_polyline(pen, &line.path)?;
+                // First the map under the line is inverted (white paper becomes black, dark lines become light),
+                // then the color of the route is laid over it with `Screen`: on paper the line has the color of
+                // the route, and the map below shows through in the opposite colors.
+                let passes = [
+                    (BlendMode::Difference, [1.0, 1.0, 1.0, ROUTE_ALPHA]),
+                    (BlendMode::Screen, [rgb[0], rgb[1], rgb[2], ROUTE_ALPHA]),
+                ];
+                for (mode, color) in passes {
+                    g.push_blending(mode)?;
+                    let pen = GraphicsKey::new();
+                    g.create_screen_pen(pen, color, width, LineCapMode::Round, LineJoinMode::Round, 5.0)?;
+                    g.draw_polyline(pen, &line.path)?;
+                    g.pop_blending()?;
+                }
             }
         }
         g.pop_anti_aliasing()

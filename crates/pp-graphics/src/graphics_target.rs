@@ -146,6 +146,10 @@ pub enum VerticalTextAlignment {
 pub enum BlendMode {
     /// The darker of the two colors in each component.
     Darken,
+    /// The absolute difference of the two colors: white drawn this way inverts what is below (screen only).
+    Difference,
+    /// The inverse of the product of the inverses: lightens what is below with the color drawn (screen only).
+    Screen,
 }
 
 /// Style flags of a font (`TextEffects`, a `[Flags]` enumeration).
@@ -412,6 +416,22 @@ pub trait GraphicsTarget {
         join: LineJoinMode,
         miter_limit: f32,
     ) -> GraphicsResult<()>;
+
+    /// Creates a pen of an exact screen color (red, green, blue and alpha from 0 to 1), not converted through the
+    /// CMYK color profile, for what is only drawn on the screen (the route choice lines). Not in C#; by default it is
+    /// `create_pen` with `CmykColor::from_rgba`.
+    fn create_screen_pen(
+        &mut self,
+        key: GraphicsKey,
+        rgba: [f32; 4],
+        width: f32,
+        caps: LineCapMode,
+        join: LineJoinMode,
+        miter_limit: f32,
+    ) -> GraphicsResult<()> {
+        let [r, g, b, a] = rgba;
+        self.create_pen(key, CmykColor::from_rgba(r, g, b, a), width, caps, join, miter_limit)
+    }
 
     /// Creates a font (`CreateFont`).
     fn create_font(
