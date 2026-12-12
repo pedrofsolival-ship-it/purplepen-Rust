@@ -297,3 +297,19 @@ pub fn NEW_LOCATION_FOR_MOVE_ALL_CONTROLS() -> &'static str {
         "Click the left mouse button on the new location for the control or registration mark",
     )
 }
+/// The crop of the map is a rectangle being edited (not in the C#).
+pub fn CROP_RECTANGLE() -> &'static str {
+    crate::textos::com_recuo(
+        "StatusBarText",
+        "CropRectangle",
+        "Drag the handles to crop the map, or drag inside the crop to move it. Then press Apply in the Map panel.",
+    )
+}
+/// The crop of the map is a polygon being edited (not in the C#).
+pub fn CROP_POLYGON() -> &'static str {
+    crate::textos::com_recuo(
+        "StatusBarText",
+        "CropPolygon",
+        "Drag a corner to move it, a middle handle to add a corner, a corner onto its neighbour to remove it. Then press Apply in the Map panel.",
+    )
+}

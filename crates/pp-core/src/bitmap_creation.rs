@@ -254,6 +254,9 @@ impl<'c> BitmapCreation<'c> {
         // Set the course layout into the map display.
         current_map_display.set_course(Some(Arc::new(layout))).map_err(export_err)?;
         current_map_display.set_print_area(None);
+        let crop = query_event::get_map_crop(self.controller.event_db(), course_designator).map_err(export_err)?;
+        current_map_display.set_map_crop(crop.and_then(|c| c.clip_polygon().map(<[_]>::to_vec)));
+        current_map_display.set_map_crop_veiled(false);
 
         let coordinate_mapper =
             if self.settings.world_file { CoordinateMapper::of_map_display(&current_map_display)? } else { None };

@@ -2,6 +2,7 @@
 
 use super::course_control::CourseControl;
 use super::kinds::{ControlLabelKind, CourseKind, DescriptionKind};
+use super::map_crop::MapCrop;
 use super::print_area::PrintArea;
 use super::relay::{PartOptions, RelaySettings};
 use super::util;
@@ -53,6 +54,10 @@ pub struct Course {
     pub print_area: PrintArea,
     /// Print area of the parts, by part number (`partPrintAreas`).
     pub part_print_areas: Dictionary<i32, PrintArea>,
+    /// The crop of the map for this course, instead of the one of the event (not in the C#).
+    pub map_crop: Option<MapCrop>,
+    /// The crops of the map of the parts, by part number (not in the C#).
+    pub part_map_crops: Dictionary<i32, MapCrop>,
     /// Options of the parts, by part number (`partOptions`).
     pub part_options: Dictionary<i32, PartOptions>,
     /// The relay settings (`relaySettings`).
@@ -83,6 +88,8 @@ impl Default for Course {
             desc_kind: DescriptionKind::default(),
             print_area: PrintArea::default(),
             part_print_areas: Dictionary::new(),
+            map_crop: None,
+            part_map_crops: Dictionary::new(),
             part_options: Dictionary::new(),
             relay_settings: RelaySettings::default(),
             first_course_control: Id::none(),
@@ -256,11 +263,18 @@ impl PartialEq for Course {
             || other.score_column != self.score_column
             || other.part_print_areas.len() != self.part_print_areas.len()
             || other.hide_from_reports != self.hide_from_reports
+            || other.map_crop != self.map_crop
+            || other.part_map_crops.len() != self.part_map_crops.len()
         {
             return false;
         }
         for (part, area) in self.part_print_areas.iter() {
             if other.part_print_areas.get(part) != Some(area) {
+                return false;
+            }
+        }
+        for (part, crop) in self.part_map_crops.iter() {
+            if other.part_map_crops.get(part) != Some(crop) {
                 return false;
             }
         }
@@ -309,6 +323,7 @@ impl StorableObject for Course {
             "secondary-title",
             "first",
             "print-area",
+            "map-crop",
             "options",
             "labels",
             "part-options",
@@ -342,6 +357,17 @@ impl StorableObject for Course {
                         print_area = Some(area);
                     } else {
                         self.part_print_areas.insert(part, area);
+                    }
+                }
+
+                "map-crop" => {
+                    let part = xmlinput.get_attribute_int_or("part", -1)?;
+                    if let Some(crop) = MapCrop::read_xml(xmlinput)? {
+                        if part == -1 {
+                            self.map_crop = Some(crop);
+                        } else {
+                            self.part_map_crops.insert(part, crop);
+                        }
                     }
                 }
 
@@ -467,6 +493,13 @@ impl StorableObject for Course {
 
         for (part, area) in self.part_print_areas.iter() {
             area.write_attributes_and_content(xmloutput, *part)?;
+        }
+
+        if let Some(crop) = &self.map_crop {
+            crop.write_xml(xmloutput, -1)?;
+        }
+        for (part, crop) in self.part_map_crops.iter() {
+            crop.write_xml(xmloutput, *part)?;
         }
 
         xmloutput.write_start_element("options")?;

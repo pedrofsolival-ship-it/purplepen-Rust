@@ -202,6 +202,9 @@ impl Printable for CoursePrinting<'_> {
         // Set the course layout into the map display.
         self.map_display.set_course(Some(Arc::new(layout))).map_err(print_err)?;
         self.map_display.set_print_area(None);
+        let crop = query_event::get_map_crop(self.controller.event_db(), &page.course_designator).map_err(print_err)?;
+        self.map_display.set_map_crop(crop.and_then(|c| c.clip_polygon().map(<[_]>::to_vec)));
+        self.map_display.set_map_crop_veiled(false);
 
         // Set the transform, and the clip.
         let transform = create_inverted_rectangle_transform(page.map_rectangle, page.print_rectangle);

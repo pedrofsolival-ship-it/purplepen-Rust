@@ -103,6 +103,7 @@ pub mod image_resources;
 pub mod leg_gap;
 pub mod logo_drawing;
 pub mod map_display;
+pub mod map_editor;
 pub mod map_quality;
 pub mod map_util;
 pub mod map_viewport_controller;

@@ -291,3 +291,7 @@ pub fn MOVE_ALL_CONTROLS() -> &'static str {
 pub fn ADD_MAP_FLIP() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "AddMapFlip", "Add Map Flip")
 }
+/// `SetMapCrop` (not in the C#).
+pub fn SET_MAP_CROP() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "SetMapCrop", "Crop Map")
+}

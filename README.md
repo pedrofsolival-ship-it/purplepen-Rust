@@ -69,6 +69,21 @@ Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melho
 
 No ficheiro `.ppen`, cada rota é um elemento `route` dentro de `routes` no elemento `leg`, com o atributo `preferred="true"` na rota marcada como a melhor; a opção do percurso é o atributo `route-choice-length="true"` do elemento `options`. Os atributos `climb` e `climb-manual` de ficheiros antigos são ignorados ao ler e deixam de ser gravados.
 
+## Recorte do mapa
+
+O quarto botão da coluna esquerda, **«Mapa»**, abre o recorte do mapa: a parte do mapa que aparece, é impressa e é exportada. Serve para tirar a moldura do cartógrafo (legenda, título, autor) ou para dar a cada escalão o seu mapa, por exemplo um mapa maior para a Elite e um mais pequeno para a T10.
+
+- **Níveis:** cada percurso pode ter o seu recorte («Este percurso»); um percurso sem recorte próprio usa o do evento («Todo o evento»), que também vale para a Matriz de Pontos de Controlo. Nos percursos com várias partes, cada parte pode ter o seu («Esta parte»).
+- **Retângulo:** arraste as alças no mapa, ou arraste dentro do recorte para o mover.
+- **Polígono:** arraste um canto para o mover, uma alça do meio de um lado para acrescentar um canto, ou um canto para cima do vizinho para o retirar.
+- **Aplicar** grava o recorte; **Cancelar** desiste. A caixa **«Recorte ativo»** desliga o recorte sem o apagar, e **«Remover este recorte»** volta ao recorte do nível acima.
+- **Ajustar a página ao recorte** põe a área de impressão desse nível igual ao retângulo à volta do recorte.
+- **Copiar o recorte de outro percurso** dá ao percurso ativo o recorte de outro, para o ajustar a partir daí.
+
+Fora do recorte, o mapa sai em branco na impressão, no PDF e na exportação de imagem. No ecrã aparece esbatido enquanto o painel «Mapa» está aberto, para se ver onde fica o contorno. O recorte nunca altera o ficheiro do mapa nem move os percursos, e todas as alterações podem ser anuladas (Ctrl+Z).
+
+No ficheiro `.ppen`, cada recorte é um elemento `map-crop` (com os atributos `enabled` e `shape`, um atributo `part` nas partes e um elemento `point` por canto), no elemento `event` (recorte do evento) ou no elemento `course`. O Purple Pen original ignora estes elementos ao ler o ficheiro e perde-os se gravar o evento.
+
 ## Compilar
 
 Requisitos: Rust 1.99.1 ou compatível (edição 2024) e acesso à rede na primeira compilação (o `cargo` descarrega as crates e os binários pré-compilados do Skia usados pelo `skia-safe`).

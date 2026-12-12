@@ -24,14 +24,15 @@ use crate::color::{CmykColor, DefaultColorConverter};
 use crate::course_layout::CourseLayout;
 use crate::course_obj::{CourseObjError, MapRenderOptions};
 use crate::event_db::MapType;
-use crate::geometry::{RectangleF, transform_distance, transform_rectangle};
+use crate::geometry::{PointF, RectangleF, transform_distance, transform_rectangle};
 use crate::matrix::Matrix;
 use crate::route_choice::RouteColor;
 use crate::route_overlay_line::RouteOverlayLine;
 use crate::swop_color_converter::SwopColorConverter;
+use pp_graphics::fill_mode::AreaFillMode;
 use pp_graphics::graphics_target::{
     BitmapGraphicsTargetProvider, BitmapScaling, BlendMode, ColorConverter, GraphicsBitmap, GraphicsBitmapLoader,
-    GraphicsError, GraphicsKey, GraphicsResult, GraphicsTarget, TextMetrics,
+    GraphicsError, GraphicsKey, GraphicsPathPart, GraphicsPathPartKind, GraphicsResult, GraphicsTarget, TextMetrics,
 };
 use pp_graphics::line_cap::LineCapMode;
 use pp_graphics::line_join::LineJoinMode;
@@ -200,6 +201,10 @@ pub struct MapDisplay {
     printing: bool,
     /// The alternative routes drawn over the course, or none (`routeOverlay`).
     route_overlay: Option<Vec<RouteOverlayLine>>,
+    /// The polygon of the crop of the map, or none (not in the C#): the map outside it is not drawn.
+    map_crop: Option<Vec<PointF>>,
+    /// While the crop is edited on screen the map outside it is veiled instead of hidden; never when printing.
+    map_crop_veiled: bool,
     /// The listeners of the `Changed` event.
     changed: Vec<MapDisplayChanged>,
 }
@@ -240,6 +245,8 @@ impl MapDisplay {
             print_area: None,
             printing: false,
             route_overlay: None,
+            map_crop: None,
+            map_crop_veiled: false,
             changed: Vec::new(),
         }
     }
@@ -620,6 +627,75 @@ impl MapDisplay {
         self.raise_changed();
     }
 
+    /// Sets the polygon of the crop of the map, or none (not in the C#). The map outside the polygon is left
+    /// white; the course is never cropped. A polygon of fewer than three corners is none.
+    pub fn set_map_crop(&mut self, polygon: Option<Vec<PointF>>) {
+        let polygon = polygon.filter(|p| p.len() >= 3);
+        if self.map_crop != polygon {
+            self.map_crop = polygon;
+            self.raise_changed();
+        }
+    }
+
+    /// The polygon of the crop of the map, if any.
+    pub fn map_crop(&self) -> Option<&[PointF]> {
+        self.map_crop.as_deref()
+    }
+
+    /// Veils the map outside the crop instead of hiding it, to edit the crop on screen (not in the C#). Printing
+    /// always hides it.
+    pub fn set_map_crop_veiled(&mut self, veiled: bool) {
+        if self.map_crop_veiled != veiled {
+            self.map_crop_veiled = veiled;
+            self.raise_changed();
+        }
+    }
+
+    /// The polygon to clip the map with: the crop, unless it is only veiled on screen.
+    fn map_crop_clip(&self) -> Option<&[PointF]> {
+        if self.map_crop_veiled && !self.printing { None } else { self.map_crop.as_deref() }
+    }
+
+    /// The parts of a closed polygon.
+    fn polygon_parts(points: &[PointF]) -> Vec<GraphicsPathPart> {
+        vec![
+            GraphicsPathPart::new(GraphicsPathPartKind::Start, vec![points[0]]),
+            GraphicsPathPart::new(GraphicsPathPartKind::Lines, points[1..].to_vec()),
+            GraphicsPathPart::new(GraphicsPathPartKind::Close, Vec::new()),
+        ]
+    }
+
+    /// Starts clipping the map to the crop; gives whether a clip was pushed, to pop it after the map.
+    fn push_map_crop(&self, g: &mut dyn GraphicsTarget) -> GraphicsResult<bool> {
+        match self.map_crop_clip() {
+            Some(polygon) => {
+                g.push_clip_parts(&MapDisplay::polygon_parts(polygon), AreaFillMode::Alternate)?;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    /// Veils the visible rectangle outside the crop with 70 % white, while the crop is edited on screen.
+    fn draw_map_crop_veil(&self, g: &mut dyn GraphicsTarget, vis_rect: RectangleF) -> GraphicsResult<()> {
+        let Some(polygon) = self.map_crop.as_deref().filter(|_| self.map_crop_veiled && !self.printing) else {
+            return Ok(());
+        };
+        let outer = [
+            PointF::new(vis_rect.left(), vis_rect.top()),
+            PointF::new(vis_rect.right(), vis_rect.top()),
+            PointF::new(vis_rect.right(), vis_rect.bottom()),
+            PointF::new(vis_rect.left(), vis_rect.bottom()),
+        ];
+        let mut parts = MapDisplay::polygon_parts(&outer);
+        parts.extend(MapDisplay::polygon_parts(polygon));
+        let brush = GraphicsKey::new();
+        g.create_solid_brush(brush, CmykColor::from_cmyka(0.0, 0.0, 0.0, 0.0, 0.7))?;
+        g.push_anti_aliasing(false)?;
+        g.fill_path_parts(brush, &parts, AreaFillMode::Alternate)?;
+        g.pop_anti_aliasing()
+    }
+
     /// Dims the bitmap of a bitmap or PDF map when the intensity is below 0.99 and the bitmap is not too large
     /// (36 million pixels), otherwise drops the dimmed bitmap (`UpdateDimmedBitmap`).
     pub fn update_dimmed_bitmap(&mut self) {
@@ -818,13 +894,21 @@ impl MapDisplay {
                     render_options.color_begin_draw_exclusive = None;
                     render_options.color_end_draw_inclusive = self.lower_purple_map_layer;
                 }
+                let clipped = self.push_map_crop(g)?;
                 self.draw_ocad_map(g, vis_rect, &render_options, throw_on_cancel)?;
+                if clipped {
+                    g.pop_clip()?;
+                }
                 g.pop_anti_aliasing()?;
                 g.set_intensity(save_intensity)?;
             }
             MapType::Bitmap | MapType::PDF => {
                 g.push_anti_aliasing(anti_alias)?;
+                let clipped = self.push_map_crop(g)?;
                 self.draw_bitmap_map(g)?;
+                if clipped {
+                    g.pop_clip()?;
+                }
                 g.pop_anti_aliasing()?;
             }
             MapType::None => {}
@@ -845,7 +929,11 @@ impl MapDisplay {
             g.push_anti_aliasing(anti_alias)?;
             render_options.color_begin_draw_exclusive = self.lower_purple_map_layer;
             render_options.color_end_draw_inclusive = None;
+            let clipped = self.push_map_crop(g)?;
             self.draw_ocad_map(g, vis_rect, &render_options, throw_on_cancel)?;
+            if clipped {
+                g.pop_clip()?;
+            }
             g.pop_anti_aliasing()?;
             g.set_intensity(save_intensity)?;
 
@@ -855,6 +943,8 @@ impl MapDisplay {
             render_options.color_end_draw_inclusive = None;
             self.draw_course_map(g, vis_rect, &mut render_options)?;
         }
+
+        self.draw_map_crop_veil(g, vis_rect)?;
 
         check_cancel()?;
         self.draw_route_overlay(g)?;

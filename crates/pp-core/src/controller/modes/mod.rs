@@ -54,6 +54,7 @@ mod add_image_mode;
 mod add_leg_route_mode;
 mod add_remove_gap_mode;
 mod add_text_mode;
+mod crop_select_mode;
 mod default_mode;
 mod move_controls_mode;
 mod rectangle_select_mode;
@@ -69,6 +70,7 @@ pub use add_image_mode::AddRectangleMode;
 pub use add_leg_route_mode::{AddLegRouteMode, RouteDrawingHighlight};
 pub use add_remove_gap_mode::{AddControlGapMode, AddLegGapMode, RemoveControlGapMode, RemoveLegGapMode};
 pub use add_text_mode::AddTextMode;
+pub use crop_select_mode::CropSelectMode;
 pub use default_mode::{DefaultMode, DragHandleMode, DragObjectMode};
 pub use move_controls_mode::{
     ConfirmAllControlsMoveMode, MoveAllControlSelected, MoveAllLocationSelected, SelectControlToMoveMode,

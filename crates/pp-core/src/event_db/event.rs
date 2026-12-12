@@ -3,6 +3,7 @@
 
 use super::course_appearance::{CourseAppearance, ItemScaling, MapType, PurpleColorBlend};
 use super::kinds::DescriptionKind;
+use super::map_crop::MapCrop;
 use super::print_area::PrintArea;
 use super::punch::PunchcardFormat;
 use super::util as event_db_util;
@@ -46,6 +47,8 @@ pub struct Event {
     /// [`Event::set_default_print_area_if_missing`] when the file had no `print-area` element (the C#
     /// `printArea == null` during `ReadAttributesAndContent`). Not part of the equality.
     pub print_area_missing: bool,
+    /// The crop of the map for all controls and for the courses without a crop of their own (not in the C#).
+    pub map_crop: Option<MapCrop>,
     /// Initial control code to use; the default is 31 (`firstControlCode`).
     pub first_control_code: i32,
     /// Disallow codes that can be read upside down, such as 161 (`disallowInvertibleCodes`).
@@ -95,6 +98,7 @@ impl Default for Event {
             all_controls_desc_kind: DescriptionKind::Symbols,
             print_area: PrintArea::default_print_area(),
             print_area_missing: false,
+            map_crop: None,
             first_control_code: 0,
             disallow_invertible_codes: false,
             ignore_missing_fonts: false,
@@ -319,6 +323,7 @@ impl PartialEq for Event {
             && self.punchcard_format == other.punchcard_format
             && self.course_appearance == other.course_appearance
             && self.print_area == other.print_area
+            && self.map_crop == other.map_crop
             && other.description_lang_id == self.description_lang_id
             && other.description_standard == self.description_standard
             && other.livelox_importable_event_id == self.livelox_importable_event_id
@@ -349,7 +354,7 @@ impl StorableObject for Event {
         self.course_appearance.purple_color_blend = PurpleColorBlend::None;
         self.print_area_missing = true;
 
-        const NAMES: [&str; 14] = [
+        const NAMES: [&str; 15] = [
             "standards",
             "title",
             "notes",
@@ -359,6 +364,7 @@ impl StorableObject for Event {
             "punch-card",
             "course-appearance",
             "print-area",
+            "map-crop",
             "descriptions",
             "ocad",
             "custom-symbol-text",
@@ -405,6 +411,7 @@ impl StorableObject for Event {
                     self.print_area = print_area;
                     self.print_area_missing = false;
                 }
+                "map-crop" => self.map_crop = MapCrop::read_xml(xmlinput)?,
                 "descriptions" => {
                     self.description_lang_id = xmlinput.get_attribute_string("lang")?;
                     let description_color = xmlinput.get_attribute_string_or("color", "black");
@@ -487,6 +494,9 @@ impl StorableObject for Event {
         xmloutput.write_end_element()?;
 
         self.print_area.write_attributes_and_content(xmloutput, -1)?;
+        if let Some(crop) = &self.map_crop {
+            crop.write_xml(xmloutput, -1)?;
+        }
 
         xmloutput.write_start_element("numbering")?;
         xmloutput.write_attribute_string("start", &int_text(self.first_control_code))?;

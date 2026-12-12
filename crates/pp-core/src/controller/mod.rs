@@ -65,6 +65,7 @@
 
 pub mod commands;
 pub mod exports;
+pub mod map_crop;
 pub mod modes;
 pub mod route_choices;
 
@@ -639,6 +640,11 @@ pub trait CommandMode: Send {
     /// This is the mode that selects and edits route choice lines.
     fn is_select_route_choice_mode(&self) -> bool {
         false
+    }
+
+    /// The mode that edits the crop of the map; `None` for other modes.
+    fn as_crop_select(&mut self) -> Option<&mut modes::CropSelectMode> {
+        None
     }
 }
 

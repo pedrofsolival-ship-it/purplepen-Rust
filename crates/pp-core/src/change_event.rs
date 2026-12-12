@@ -14,7 +14,7 @@ use crate::circle_gap::CircleGap;
 use crate::errors::{ApplicationException, MapUsageException};
 use crate::event_db::{
     ControlLabelKind, ControlPoint, ControlPointKind, Course, CourseAppearance, CourseControl, CourseDesignator,
-    CourseKind, DescriptionKind, EmbeddedImage, EventDB, FlaggingKind, Leg, LegRoute, LineKind, MapIssueKind,
+    CourseKind, DescriptionKind, EmbeddedImage, EventDB, FlaggingKind, Leg, LegRoute, LineKind, MapCrop, MapIssueKind,
     PartOptions, PrintArea, PunchPattern, PunchcardFormat, RelaySettings, Special, SpecialKind,
 };
 use crate::geometry::{self, Matrix, MatrixOrder, PointF, RectangleF, SizeF};
@@ -657,6 +657,37 @@ pub fn change_print_area(
             }
         } else {
             course.part_print_areas.insert(course_designator.part(), print_area);
+        }
+        event_db.replace_course(course_designator.course_id(), &course)?;
+    }
+    Ok(())
+}
+
+/// Sets or removes the crop of the map (not in the C#): of the event for the all controls designator, of a
+/// course for a designator of all its parts, of one part otherwise. Without a crop of its own, a part uses the
+/// crop of its course, and a course the crop of the event.
+pub fn change_map_crop(
+    event_db: &mut EventDB,
+    course_designator: &CourseDesignator,
+    crop: Option<MapCrop>,
+) -> ChangeResult<()> {
+    if course_designator.is_all_controls() {
+        let mut e = (*event_db.get_event()).clone();
+        e.map_crop = crop;
+        event_db.change_event(&e)?;
+    } else {
+        let mut course = course_clone(event_db, course_designator.course_id())?;
+        if course_designator.all_parts() {
+            course.map_crop = crop;
+        } else {
+            match crop {
+                Some(crop) => {
+                    course.part_map_crops.insert(course_designator.part(), crop);
+                }
+                None => {
+                    course.part_map_crops.remove(&course_designator.part());
+                }
+            }
         }
         event_db.replace_course(course_designator.course_id(), &course)?;
     }

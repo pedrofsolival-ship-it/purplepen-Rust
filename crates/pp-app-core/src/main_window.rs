@@ -15,6 +15,7 @@ use crate::description_viewer::{DescriptionData, DescriptionViewerViewModel, Sel
 use crate::user_interface::{MainWindowUserInterface, UiShared, lock_shared};
 use crate::{SharedController, lock_controller};
 use pp_core::bitmap_creation::BitmapCreationSettings;
+use pp_core::controller::map_crop::MapCropSummary;
 use pp_core::controller::{Controller, ControllerResult, DragAction, Pane, PrintAreaKind};
 use pp_core::core_map_util::MapFileValidator;
 use pp_core::course_obj::{MousePointerShape, PredefinedMousePointerShape};
@@ -22,8 +23,8 @@ use pp_core::course_pdf::CoursePdfSettings;
 use pp_core::course_printing::CoursePrintSettings;
 use pp_core::description_printing::DescriptionPrintSettings;
 use pp_core::dialog_settings::RouteGadgetCreationSettings;
-use pp_core::event_db::ControlPoint;
 use pp_core::event_db::MapType;
+use pp_core::event_db::{ControlPoint, Course, MapCropShape};
 use pp_core::export_kml::ExportKmlSettings;
 use pp_core::geometry::{PointF, RectangleF};
 use pp_core::gpx_file::GpxCreationSettings;
@@ -144,6 +145,11 @@ pub struct MainWindowViewModel {
     pub route_summary: Option<RouteSummary>,
     /// The selected route choice line as (start control, end control, route index).
     pub selected_route: Option<(Id<ControlPoint>, Id<ControlPoint>, usize)>,
+    /// The map panel (the crop of the map) is shown in the left column; the map outside the crop is veiled
+    /// instead of hidden while it is shown.
+    pub show_map_panel: bool,
+    /// The crops of the active course or part, for the map panel.
+    pub map_crop_summary: MapCropSummary,
     /// The names of the course tabs (`TabNames`).
     pub tab_names: Vec<String>,
     /// The selected tab (`SelectedTabIndex`).
@@ -224,6 +230,8 @@ impl MainWindowViewModel {
             show_routes: false,
             route_summary: None,
             selected_route: None,
+            show_map_panel: false,
+            map_crop_summary: MapCropSummary::default(),
             tab_names: Vec::new(),
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
@@ -306,7 +314,7 @@ impl MainWindowViewModel {
 
     /// The left column shows the descriptions (`ShowDescriptions`).
     pub fn show_descriptions(&self) -> bool {
-        !self.show_topology && !self.show_routes
+        !self.show_topology && !self.show_routes && !self.show_map_panel
     }
 
     /// Shows the descriptions in the left column (`ShowDescriptions` setter).
@@ -314,6 +322,7 @@ impl MainWindowViewModel {
         if value {
             self.set_show_topology(false)?;
             self.show_routes = false;
+            self.set_show_map_panel(false)?;
         }
         Ok(())
     }
@@ -322,8 +331,107 @@ impl MainWindowViewModel {
     pub fn set_show_routes(&mut self, value: bool) -> ControllerResult<()> {
         if value {
             self.set_show_topology(false)?;
+            self.set_show_map_panel(false)?;
         }
         self.show_routes = value;
+        Ok(())
+    }
+
+    /// Shows the map panel (the crop of the map) in the left column, or the descriptions again. Hiding it
+    /// cancels the editing of a crop.
+    pub fn set_show_map_panel(&mut self, value: bool) -> ControllerResult<()> {
+        if value {
+            self.set_show_topology(false)?;
+            self.show_routes = false;
+        } else if self.show_map_panel {
+            self.cancel_edit_map_crop();
+        }
+        if self.show_map_panel != value {
+            self.show_map_panel = value;
+            if let Some(shared) = &self.controller {
+                lock_controller(shared).force_change_update(false);
+            }
+        }
+        Ok(())
+    }
+
+    /// Runs a command of the crop of the map on the controller.
+    fn with_map_crop(&mut self, f: impl FnOnce(&mut Controller) -> ControllerResult<()>) -> ControllerResult<()> {
+        match self.controller.clone() {
+            Some(shared) => f(&mut lock_controller(&shared)),
+            None => Ok(()),
+        }
+    }
+
+    /// Starts editing the crop of a level with a shape, and brings it into view.
+    pub fn begin_edit_map_crop(&mut self, kind: PrintAreaKind, shape: MapCropShape) -> ControllerResult<()> {
+        let mut bounds = None;
+        self.with_map_crop(|c| {
+            c.begin_edit_map_crop(kind, shape)?;
+            bounds = c.editing_map_crop().map(|crop| crop.bounds());
+            c.force_change_update(false);
+            Ok(())
+        })?;
+        if let Some(bounds) = bounds {
+            self.scroll_map_rectangle_into_view(bounds);
+        }
+        Ok(())
+    }
+
+    /// Saves the crop being edited.
+    pub fn apply_map_crop(&mut self) -> ControllerResult<()> {
+        self.with_map_crop(Controller::end_edit_map_crop)
+    }
+
+    /// Stops editing the crop without saving it.
+    pub fn cancel_edit_map_crop(&mut self) {
+        let _ = self.with_map_crop(|c| {
+            c.cancel_edit_map_crop();
+            c.force_change_update(false);
+            Ok(())
+        });
+    }
+
+    /// Switches the crop of a level off (the whole map shows) or on again.
+    pub fn set_map_crop_enabled(&mut self, kind: PrintAreaKind, enabled: bool) -> ControllerResult<()> {
+        self.with_map_crop(|c| c.set_map_crop_enabled(kind, enabled))
+    }
+
+    /// Removes the crop of a level: the course or part uses the crop of the level above.
+    pub fn remove_map_crop(&mut self, kind: PrintAreaKind) -> ControllerResult<()> {
+        self.with_map_crop(|c| c.set_map_crop(kind, None))
+    }
+
+    /// Gives a level the crop of another course.
+    pub fn copy_map_crop_from(&mut self, kind: PrintAreaKind, source: Id<Course>) -> ControllerResult<()> {
+        self.with_map_crop(|c| c.copy_map_crop_from(kind, source))
+    }
+
+    /// Makes the print area of a level the rectangle around its crop.
+    pub fn fit_print_area_to_map_crop(&mut self, kind: PrintAreaKind) -> ControllerResult<()> {
+        self.with_map_crop(|c| c.fit_print_area_to_map_crop(kind))
+    }
+
+    /// Clips the map of the active course to its crop (the crop being edited while one is), veiled instead of
+    /// hidden while the map panel is shown or a crop is edited, and refreshes the summary of the map panel.
+    fn update_map_crop(&mut self) -> ControllerResult<()> {
+        let Some(shared) = self.controller.clone() else {
+            return Ok(());
+        };
+        let mut controller = lock_controller(&shared);
+        self.map_crop_summary = controller.map_crop_summary()?;
+        if !self.map_display_attached {
+            return Ok(());
+        }
+        let editing = controller.editing_map_crop();
+        let polygon = match &editing {
+            Some(crop) => crop.clip_polygon().map(<[_]>::to_vec),
+            None => controller.active_map_crop_polygon()?,
+        };
+        let veiled = self.show_map_panel || editing.is_some();
+        let display = controller.map_display_mut();
+        display.set_map_crop(polygon);
+        display.set_map_crop_veiled(veiled);
         Ok(())
     }
 
@@ -387,6 +495,10 @@ impl MainWindowViewModel {
     pub fn set_show_topology(&mut self, value: bool) -> ControllerResult<()> {
         if value {
             self.show_routes = false;
+            if self.show_map_panel {
+                self.cancel_edit_map_crop();
+                self.show_map_panel = false;
+            }
         }
         if self.show_topology == value {
             return Ok(());
@@ -540,6 +652,7 @@ impl MainWindowViewModel {
             self.update_topology_highlight();
             self.update_route_overlay()?;
             self.update_route_summary()?;
+            self.update_map_crop()?;
             self.update_custom_symbol_text();
 
             // Warn about non-renderable objects and missing fonts: the controller reports each list only once
