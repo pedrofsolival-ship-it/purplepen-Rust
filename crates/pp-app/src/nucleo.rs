@@ -215,6 +215,8 @@ pub struct Instantaneo {
     pub selecao: Vec<TextPart>,
     /// The position and size of the selected item (`None`: no item of the event is selected).
     pub geometria: Option<pp_core::controller::item_geometry::ItemGeometry>,
+    /// The picture of the selected item, when it is an image.
+    pub imagem: Option<std::sync::Arc<pp_core::event_db::EmbeddedImage>>,
     /// The number of items selected together (0 for one or none).
     pub itens_selecionados: usize,
     /// The main window holds a controller (an event is open).
@@ -258,6 +260,7 @@ impl Instantaneo {
             recorte: vm.map_crop_summary.clone(),
             selecao: vm.selected_object_description.clone(),
             geometria: vm.selected_item_geometry,
+            imagem: vm.selected_image.clone(),
             itens_selecionados: vm.selected_item_count,
             com_evento: vm.controller().is_some(),
             livre: true,

@@ -1111,6 +1111,18 @@ pub fn change_special_locations(
     Ok(())
 }
 
+/// Changes the embedded image of an image special (not in the C#: used when an image is cropped).
+pub fn change_special_image(
+    event_db: &mut EventDB,
+    special_id: Id<Special>,
+    new_image: Arc<EmbeddedImage>,
+) -> ChangeResult<()> {
+    let mut special = special_clone(event_db, special_id)?;
+    special.image_bitmap = Some(new_image);
+    event_db.replace_special(special_id, &special)?;
+    Ok(())
+}
+
 /// Changes the orientation of a special (`ChangeSpecialOrientation`). Must be an optional crossing point.
 pub fn change_special_orientation(
     event_db: &mut EventDB,

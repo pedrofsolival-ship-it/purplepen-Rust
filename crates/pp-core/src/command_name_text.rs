@@ -303,6 +303,10 @@ pub fn PASTE() -> &'static str {
 pub fn CHANGE_POSITION_AND_SIZE() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "ChangePositionAndSize", "Change Position and Size")
 }
+/// `CropImage` (not in the C#).
+pub fn CROP_IMAGE() -> &'static str {
+    crate::textos::com_recuo("CommandNameText", "CropImage", "Crop Image")
+}
 /// `Align` (not in the C#).
 pub fn ALIGN() -> &'static str {
     crate::textos::com_recuo("CommandNameText", "Align", "Align")

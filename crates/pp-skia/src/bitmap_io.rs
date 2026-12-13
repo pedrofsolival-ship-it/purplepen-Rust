@@ -430,6 +430,50 @@ pub fn read_bitmap_from_stream(data: &[u8]) -> GraphicsResult<BitmapWithResoluti
     })
 }
 
+/// Crops an image file to a rectangle of its pixels (not in the C#: the crop of an image of the event): the file is
+/// decoded, the rectangle (cut to the image) kept, and the result encoded again in the format of the file, with its
+/// resolution (JPEG at quality 92; a format that cannot be written, as PNG). `None` when the file cannot be decoded
+/// or the rectangle holds no pixel of it.
+pub fn crop_image_file(data: &[u8], x: i32, y: i32, width: i32, height: i32) -> Option<Vec<u8>> {
+    let source = read_bitmap_from_stream(data).ok()?;
+    let image = &source.bitmap;
+    let rect = sk::IRect::intersect(
+        &sk::IRect::from_xywh(x, y, width, height),
+        &sk::IRect::from_wh(image.width(), image.height()),
+    )?;
+    if rect.is_empty() {
+        return None;
+    }
+    let info = sk::ImageInfo::new((rect.width(), rect.height()), sk::ColorType::N32, sk::AlphaType::Premul, None);
+    let row_bytes = info.min_row_bytes();
+    let mut pixels = vec![0u8; info.compute_byte_size(row_bytes)];
+    if !image.read_pixels(&info, &mut pixels, row_bytes, (rect.left, rect.top), sk::image::CachingHint::Allow) {
+        return None;
+    }
+    let cropped = sk::images::raster_from_data(&info, sk::Data::new_copy(&pixels), row_bytes)?;
+    let format = match source.format {
+        f @ (GraphicsBitmapFormat::Png
+        | GraphicsBitmapFormat::Jpeg
+        | GraphicsBitmapFormat::Bmp
+        | GraphicsBitmapFormat::Gif
+        | GraphicsBitmapFormat::Tiff
+        | GraphicsBitmapFormat::WebP) => f,
+        _ => GraphicsBitmapFormat::Png,
+    };
+    let dpi = |d: f64| if d > 0.0 { d } else { 96.0 };
+    let mut out = Vec::new();
+    write_pixels_to_stream(
+        &cropped,
+        format,
+        dpi(source.horizontal_resolution),
+        dpi(source.vertical_resolution),
+        &mut out,
+        92,
+    )
+    .ok()?;
+    Some(out)
+}
+
 /// `ReadBitmapViaImageSharp`: the formats Skia cannot decode. Only uncompressed TIFF is supported here.
 fn decode_fallback(data: &[u8], format: GraphicsBitmapFormat) -> GraphicsResult<sk::Image> {
     match format {
@@ -801,5 +845,32 @@ mod tests {
         assert_eq!(round1(96.012), 96.0);
         assert_eq!(to_dpi(3780.0, Units::PerMeter), 96.0);
         assert_eq!(to_dpi(11811.0, Units::PerMeter), 300.0);
+    }
+
+    /// A PNG cropped stays a PNG of the size of the rectangle, with the pixels of that part.
+    #[test]
+    fn crop_of_a_png() {
+        // 4 x 2 pixels: the left half red, the right half blue.
+        let (w, h) = (4, 2);
+        let mut rgba = Vec::new();
+        for _ in 0..h {
+            for x in 0..w {
+                rgba.extend_from_slice(if x < 2 { &[255, 0, 0, 255] } else { &[0, 0, 255, 255] });
+            }
+        }
+        let info = sk::ImageInfo::new((w, h), sk::ColorType::RGBA8888, sk::AlphaType::Unpremul, None);
+        let image = sk::images::raster_from_data(&info, sk::Data::new_copy(&rgba), info.min_row_bytes()).unwrap();
+        let mut png = Vec::new();
+        write_pixels_to_stream(&image, GraphicsBitmapFormat::Png, 96.0, 96.0, &mut png, 92).unwrap();
+
+        let cropped = crop_image_file(&png, 2, 0, 2, 2).unwrap();
+        let back = read_bitmap_from_stream(&cropped).unwrap();
+        assert_eq!(back.format, GraphicsBitmapFormat::Png);
+        assert_eq!((back.bitmap.width(), back.bitmap.height()), (2, 2));
+        let mut px = [0u8; 4];
+        let one = sk::ImageInfo::new((1, 1), sk::ColorType::RGBA8888, sk::AlphaType::Unpremul, None);
+        assert!(back.bitmap.read_pixels(&one, &mut px, 4, (0, 0), sk::image::CachingHint::Allow));
+        assert_eq!(px, [0, 0, 255, 255]);
+        assert!(crop_image_file(&png, 10, 10, 2, 2).is_none());
     }
 }

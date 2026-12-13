@@ -9,13 +9,17 @@
 
 use super::{Controller, ControllerResult, command_name_text};
 use crate::change_event;
-use crate::event_db::{Special, SpecialKind};
-use crate::geometry::PointF;
+use crate::event_db::{EmbeddedImage, Special, SpecialKind};
+use crate::geometry::{Matrix, PointF};
 use crate::object_store::Id;
 use crate::selection_info::SelectionKind;
+use std::sync::Arc;
 
 /// The undo cookie of a change of position, size or angle.
 const GEOMETRY_COOKIE: i32 = 9302;
+
+/// The undo cookie of the crop of an image.
+const CROP_COOKIE: i32 = 9304;
 
 /// The undo cookie of a turn with the rotation handle.
 const TURN_COOKIE: i32 = 9303;
@@ -111,6 +115,35 @@ pub fn relocated(
         .collect()
 }
 
+/// The new points of an image whose picture is cropped: `crop` is the part of the picture taken away on each side
+/// (left, top, right, bottom), as fractions of its width and height. The box shrinks with the picture, so that what
+/// remains stays where it was on the map; a turned image keeps its angle, around the center of the new box.
+pub fn cropped_locations(current: &ItemGeometry, points: &[PointF], crop: [f32; 4]) -> Vec<PointF> {
+    let [l, t, r, b] = crop.map(|f| f.clamp(0.0, 1.0));
+    let width = current.width * (1.0 - l - r).max(0.0);
+    let height = current.height * (1.0 - t - b).max(0.0);
+    let left = current.left + current.width * l;
+    let top = current.top - current.height * t;
+    let mut new_points = relocated(current, points, left, top, width, height);
+    let angle = current.angle.unwrap_or(0.0);
+    if angle != 0.0 {
+        // The image turns around the center of its box: the new center goes where the turn puts it, and the new
+        // box (unturned) is moved there.
+        let old_center = PointF::new(current.left + current.width / 2.0, current.top - current.height / 2.0);
+        let new_center = PointF::new(left + width / 2.0, top - height / 2.0);
+        let mut m = Matrix::new();
+        m.rotate_at(angle, old_center);
+        let mut turned = [new_center];
+        m.transform_points(&mut turned);
+        let (dx, dy) = (turned[0].x - new_center.x, turned[0].y - new_center.y);
+        for p in &mut new_points {
+            p.x += dx;
+            p.y += dy;
+        }
+    }
+    new_points
+}
+
 impl Controller {
     /// Dragging a handle of a rectangle or ellipse keeps its proportions.
     pub fn keep_proportions(&self) -> bool {
@@ -148,6 +181,29 @@ impl Controller {
             g.keep_proportions |= keep;
             g
         }))
+    }
+
+    /// Crops an image (not in the C#): `image` is the cropped picture, and `crop` the part of the old picture taken
+    /// away on each side (left, top, right, bottom), as fractions of its width and height. The picture and the box
+    /// change in one command that can be undone.
+    pub fn crop_image(
+        &mut self,
+        special_id: Id<Special>,
+        image: EmbeddedImage,
+        crop: [f32; 4],
+    ) -> ControllerResult<()> {
+        let special = self.event_db().get_special(special_id)?;
+        if special.kind != SpecialKind::Image {
+            return Ok(());
+        }
+        let Some(current) = geometry_of(special_id, &special) else { return Ok(()) };
+        let locations = cropped_locations(&current, &special.locations, crop);
+        let image = Arc::new(image);
+        self.command(CROP_COOKIE, command_name_text::CROP_IMAGE(), |db| {
+            change_event::change_special_locations(db, special_id, &locations)?;
+            change_event::change_special_image(db, special_id, image)?;
+            Ok(())
+        })
     }
 
     /// Gives an item a new position, size and angle, in one command that can be undone. Nothing is done when
@@ -208,6 +264,29 @@ mod tests {
         assert!(g.can_change_width && !g.can_change_height);
         let moved = relocated(&g, &special.locations, 0.0, 3.0, 20.0, 8.0);
         assert_eq!(moved, vec![PointF::new(0.0, 3.0), PointF::new(20.0, 3.0)]);
+    }
+
+    #[test]
+    fn a_cropped_image_keeps_what_remains_in_place() {
+        let points = [PointF::new(10.0, 20.0), PointF::new(30.0, 10.0)];
+        let mut sp = Special::new(SpecialKind::Image, &points);
+        sp.orientation = 0.0;
+        let g = geometry_of(Id::new(1), &sp).unwrap();
+        let p = cropped_locations(&g, &points, [0.25, 0.5, 0.0, 0.0]);
+        assert_eq!(p, vec![PointF::new(15.0, 15.0), PointF::new(30.0, 10.0)]);
+    }
+
+    #[test]
+    fn a_turned_cropped_image_keeps_what_remains_in_place() {
+        // Turned by 180 degrees around (20, 15): cropping the left half of the picture keeps the right half, which
+        // is drawn on the left of the map.
+        let points = [PointF::new(10.0, 20.0), PointF::new(30.0, 10.0)];
+        let mut sp = Special::new(SpecialKind::Image, &points);
+        sp.orientation = 180.0;
+        let g = geometry_of(Id::new(1), &sp).unwrap();
+        let p = cropped_locations(&g, &points, [0.5, 0.0, 0.0, 0.0]);
+        let perto = |a: PointF, x: f32, y: f32| (a.x - x).abs() < 1e-4 && (a.y - y).abs() < 1e-4;
+        assert!(perto(p[0], 10.0, 20.0) && perto(p[1], 20.0, 10.0), "{p:?}");
     }
 
     #[test]

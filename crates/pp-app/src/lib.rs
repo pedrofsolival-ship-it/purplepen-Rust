@@ -49,6 +49,7 @@ pub mod nucleo;
 pub mod paineis;
 pub mod painel_mapa;
 pub mod painel_rotas;
+pub mod recorte_imagem;
 pub mod recuperacao;
 pub mod relatorio_erro;
 pub mod seletor_ficheiros;
