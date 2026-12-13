@@ -79,7 +79,9 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
     let editavel = indice == tamanhos.len();
     // The size list gives way on narrow screens so the whole grid stays in the window.
     let largura_combo = (ui.ctx().content_rect().width() - 400.0).clamp(140.0, 260.0);
-    egui::Grid::new((sal, "grelha")).num_columns(6).spacing([8.0, 6.0]).show(ui, |ui| {
+    // The size list and the margin are rows of their own, outside the grid: in a column of the grid they would widen
+    // the column of the width (or of the labels) to their own width, and the whole control with it.
+    ui.horizontal(|ui| {
         ui.label(t("PaperSizeControl_labelPaper_Text", "Size:"));
         let texto = if editavel {
             DEFINIDO_PELO_UTILIZADOR().to_string()
@@ -117,10 +119,9 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
                 manual = true;
             }
         }
-        ui.label("");
-        ui.label("");
-        ui.label("");
-        ui.end_row();
+    });
+    ui.add_space(6.0);
+    egui::Grid::new((sal, "grelha")).num_columns(6).spacing([8.0, 6.0]).show(ui, |ui| {
         ui.label(t("PaperSizeControl_labelWidth_Text", "Width:"));
         mudou |= numero(ui, &format!("{sal}-largura"), papel.largura, metrico, editavel);
         ui.label(unidade);
@@ -128,16 +129,15 @@ pub fn desenhar(ui: &mut Ui, sal: &str, metrico: bool, papel: &mut Papel<'_>) ->
         mudou |= numero(ui, &format!("{sal}-altura"), papel.altura, metrico, editavel);
         ui.label(unidade);
         ui.end_row();
-        if papel.margens.is_none() {
+    });
+    if papel.margens.is_none() {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
             ui.label(t("PaperSizeControl_labelMargin_Text", "Margin (all sides):"));
-            ui.label("");
-            ui.label("");
-            ui.label("");
             mudou |= numero(ui, &format!("{sal}-margem"), papel.margem, metrico, true);
             ui.label(unidade);
-            ui.end_row();
-        }
-    });
+        });
+    }
     if let Some([cima, baixo, esquerda, direita]) = papel.margens.as_mut() {
         ui.add_space(6.0);
         crate::papel::grupo(ui, t("PaperSizeControl_groupBoxMargins_Text", "Margins"), |ui| {

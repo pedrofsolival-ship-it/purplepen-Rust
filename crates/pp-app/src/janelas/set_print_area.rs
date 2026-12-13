@@ -128,7 +128,10 @@ pub fn desenhar(
     let antes = Campos::do_vm(vm);
     let mut campos = antes;
     let mut premido = None;
-    ui.set_min_width(400.0);
+    // Narrow, so that it hides as little of the map as it can.
+    ui.set_min_width(300.0);
+    // (the row of the buttons is laid out from the right and would otherwise widen the window to the screen)
+    ui.set_max_width(380.0);
     // After Done or Cancel nothing more is asked: a change sent after `Confirm` would act outside the mode.
     ui.add_enabled_ui(fim.is_none(), |ui| {
         grupo(ui, crate::t("SetPrintAreaDialog_groupBoxPaperSize_Text", "Paper Size"), |ui| {

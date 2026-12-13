@@ -533,7 +533,7 @@ impl AnfitriaoDialogos {
                         }));
                         egui::Window::new(titulo_nao_modal(nome))
                             .id(Id::unique(("pp-dono", d.id)))
-                            .collapsible(false)
+                            .collapsible(nome == "SetPrintAreaDialogViewModel")
                             .resizable(false)
                             .show(ctx, |ui| {
                                 ui.disable();
@@ -553,15 +553,21 @@ impl AnfitriaoDialogos {
                 }))
             });
             let limite_nao_modal = ctx.content_rect().shrink(MARGEM_DIALOGO);
-            egui::Window::new(titulo_nao_modal(nome))
+            // The windows that work on the map while they are open (the print area is dragged on the map) start in
+            // the lower right corner, away from the middle of the map, and can be folded to their title bar.
+            let sobre_mapa = nome == "SetPrintAreaDialogViewModel";
+            let mut janela = egui::Window::new(titulo_nao_modal(nome))
                 .id(Id::unique(("pp-dono", d.id)))
-                .collapsible(false)
+                .collapsible(sobre_mapa)
                 .resizable(false)
                 // On small screens the window keeps inside the screen and scrolls instead of being cut.
                 .max_height(limite_nao_modal.height())
                 .constrain_to(limite_nao_modal)
-                .scroll([false, true])
-                .show(ctx, |ui| fim = desenhar_vista(ui, nome, &mut *vm as &mut dyn Any, estado, servico));
+                .scroll([false, true]);
+            if sobre_mapa {
+                janela = janela.pivot(egui::Align2::RIGHT_BOTTOM).default_pos(limite_nao_modal.right_bottom());
+            }
+            janela.show(ctx, |ui| fim = desenhar_vista(ui, nome, &mut *vm as &mut dyn Any, estado, servico));
             self.nao_modais_desenhados += 1;
             if let EstadoUi::Janela(j) = estado {
                 self.tarefas.append(&mut j.trabalho);
