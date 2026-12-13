@@ -160,6 +160,8 @@ pub struct MainWindowViewModel {
     pub selected_object_description: Vec<TextPart>,
     /// The position and size of the selected item, for the fields of the selection panel.
     pub selected_item_geometry: Option<pp_core::controller::item_geometry::ItemGeometry>,
+    /// The picture of the selected item, when it is an image (for the crop of the image).
+    pub selected_image: Option<std::sync::Arc<pp_core::event_db::EmbeddedImage>>,
     /// The number of items selected together (0 when one item or none is selected).
     pub selected_item_count: usize,
     /// The zoom of the main map (`MapZoomFactor`).
@@ -243,6 +245,7 @@ impl MainWindowViewModel {
             selected_tab_index: 0,
             selected_object_description: Vec::new(),
             selected_item_geometry: None,
+            selected_image: None,
             selected_item_count: 0,
             map_zoom_factor: 0.0,
             mouse_location_in_map: None,
@@ -414,6 +417,18 @@ impl MainWindowViewModel {
         let Some(shared) = &self.controller else { return Ok(()) };
         let g = geometry;
         lock_controller(shared).set_item_geometry(g.special_id, g.left, g.top, g.width, g.height, g.angle)
+    }
+
+    /// Crops the selected image (one command that can be undone): `image` is the cropped picture and `crop` the part of
+    /// the old picture taken away on each side (left, top, right, bottom), as fractions.
+    pub fn crop_image(
+        &mut self,
+        special_id: pp_core::object_store::Id<pp_core::event_db::Special>,
+        image: pp_core::event_db::EmbeddedImage,
+        crop: [f32; 4],
+    ) -> ControllerResult<()> {
+        let Some(shared) = &self.controller else { return Ok(()) };
+        lock_controller(shared).crop_image(special_id, image, crop)
     }
 
     /// Tells the controller whether the Alt key is held, before mouse events: with it, dragging does not snap
@@ -872,6 +887,12 @@ impl MainWindowViewModel {
             let items = controller.selected_specials().len();
             self.selected_item_count = items;
             self.selected_item_geometry = if items >= 2 { None } else { controller.selected_item_geometry()? };
+            self.selected_image = match self.selected_item_geometry {
+                Some(g) if g.kind == pp_core::event_db::SpecialKind::Image => {
+                    controller.event_db().get_special(g.special_id)?.image_bitmap.clone()
+                }
+                _ => None,
+            };
         }
         Ok(())
     }

@@ -69,6 +69,9 @@ pub enum AcaoPainel {
     Alinhar(&'static str),
     /// The selection panel distributes the items selected together (true: horizontally).
     Distribuir(bool),
+    /// The window of the crop of an image cropped it: the image, its cropped picture, and the part of the old picture
+    /// taken away on each side (left, top, right, bottom), as fractions.
+    RecortarImagem(pp_core::object_store::Id<pp_core::event_db::Special>, pp_core::event_db::EmbeddedImage, [f32; 4]),
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -81,6 +84,7 @@ pub fn painel_selecao(
     ui: &mut Ui,
     partes: &[TextPart],
     geometria: Option<&ItemGeometry>,
+    imagem: Option<&std::sync::Arc<pp_core::event_db::EmbeddedImage>>,
     itens: usize,
     livre: bool,
 ) -> Option<AcaoPainel> {
@@ -149,6 +153,19 @@ pub fn painel_selecao(
                 ui.spacing_mut().item_spacing.y = 4.0;
                 ui.spacing_mut().interact_size.y = 20.0;
                 ui.add_enabled_ui(livre, |ui| acao = campos_geometria(ui, g));
+                if let Some(imagem) = imagem.filter(|_| g.kind == pp_core::event_db::SpecialKind::Image) {
+                    ui.add_space(6.0);
+                    let botao = ui.add_enabled(livre, egui::Button::new(crate::t("ImageCrop_button", "Crop Image...")));
+                    if botao
+                        .on_hover_text(crate::t(
+                            "ImageCrop_tip",
+                            "Keep only a part of the picture: the rest is cut away (Undo brings it back).",
+                        ))
+                        .clicked()
+                    {
+                        crate::recorte_imagem::abrir(ui.ctx(), g.special_id, imagem);
+                    }
+                }
             }
         });
     });

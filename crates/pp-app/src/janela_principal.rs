@@ -235,6 +235,7 @@ impl JanelaPrincipal {
                                 ui,
                                 &inst.selecao,
                                 geometria,
+                                inst.imagem.as_ref(),
                                 itens,
                                 inst.livre,
                             ));
@@ -357,6 +358,12 @@ impl JanelaPrincipal {
                 pedir_inatividade = true;
             }
         }
+        // The window of the crop of an image (opened from the selection panel), over the main window.
+        paineis_acoes.extend(crate::recorte_imagem::desenhar(
+            &ctx,
+            self.inst.geometria.map(|g| g.special_id),
+            self.inst.imagem.as_ref(),
+        ));
         menus::teclas(&ctx, &self.inst, &mut acoes);
         // The Shift key goes with the mouse events: with it, a click adds an item to the selection.
         // Alt goes with them too: with it, a dragged item is not drawn to the guides.
@@ -455,6 +462,7 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::Distribuir(horizontal) => {
             vm.distribute_items(Some(if horizontal { "horizontal" } else { "vertical" }))
         }
+        AcaoPainel::RecortarImagem(item, imagem, corte) => vm.crop_image(item, imagem, corte),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");
