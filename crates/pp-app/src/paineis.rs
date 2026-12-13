@@ -69,6 +69,10 @@ pub enum AcaoPainel {
     Alinhar(&'static str),
     /// The selection panel distributes the items selected together (true: horizontally).
     Distribuir(bool),
+    /// The selection panel shows the selected item only on the course of the active tab (and on all controls).
+    SoNestePercurso,
+    /// The selection panel opens the window of the courses that show the selected item.
+    EscolherPercursos,
     /// The window of the crop of an image cropped it: the image, its cropped picture, and the part of the old picture
     /// taken away on each side (left, top, right, bottom), as fractions.
     RecortarImagem(pp_core::object_store::Id<pp_core::event_db::Special>, pp_core::event_db::EmbeddedImage, [f32; 4]),
@@ -85,6 +89,7 @@ pub fn painel_selecao(
     partes: &[TextPart],
     geometria: Option<&ItemGeometry>,
     imagem: Option<&std::sync::Arc<pp_core::event_db::EmbeddedImage>>,
+    num_percurso: bool,
     itens: usize,
     livre: bool,
 ) -> Option<AcaoPainel> {
@@ -166,8 +171,43 @@ pub fn painel_selecao(
                         crate::recorte_imagem::abrir(ui.ctx(), g.special_id, imagem);
                     }
                 }
+                ui.add_space(10.0);
+                ui.add_enabled_ui(livre, |ui| {
+                    if let Some(a) = botoes_percursos(ui, num_percurso) {
+                        acao = Some(a);
+                    }
+                });
             }
         });
+    });
+    acao
+}
+
+/// The buttons of the courses on which the selected item is shown (not in the C#): only on the course of the active
+/// tab (when a course is open), or chosen in the window of the courses (`ChangeDisplayedCourses`).
+fn botoes_percursos(ui: &mut Ui, num_percurso: bool) -> Option<AcaoPainel> {
+    let preto = ui.visuals().strong_text_color();
+    ui.label(
+        RichText::new(crate::t("ItemCourses_title", "Courses")).font(pp_ui::tema::fonte_negrito(15.0)).color(preto),
+    );
+    let mut acao = None;
+    ui.horizontal_wrapped(|ui| {
+        let so = ui
+            .add_enabled(num_percurso, egui::Button::new(crate::t("ItemCourses_onlyThis", "Only on This Course")))
+            .on_hover_text(crate::t(
+                "ItemCourses_onlyThis_tip",
+                "Hide the item on the other courses. It stays on the All Controls tab, where it can still be selected.",
+            ))
+            .on_disabled_hover_text(crate::t("ItemCourses_onlyThis_disabled", "Open the tab of a course first."));
+        if so.clicked() {
+            acao = Some(AcaoPainel::SoNestePercurso);
+        }
+        let escolher = ui
+            .button(crate::t("ItemCourses_choose", "Choose Courses..."))
+            .on_hover_text(crate::t("ItemCourses_choose_tip", "Choose the courses on which the item is shown."));
+        if escolher.clicked() {
+            acao = Some(AcaoPainel::EscolherPercursos);
+        }
     });
     acao
 }

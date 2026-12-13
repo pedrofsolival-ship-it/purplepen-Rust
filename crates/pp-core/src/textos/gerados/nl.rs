@@ -98,7 +98,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("MiscText", "NoCoursesSelected", "Er zijn geen routes gekozen om af te drukken."),
     ("MiscText", "NoSymbol", "Geen symbool"),
     ("MiscText", "OCAD", "OCAD"),
-    ("MiscText", "OpenImageDialog_Filter", "Afbeelding|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff"),
+    ("MiscText", "OpenImageDialog_Filter", "Afbeelding|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp"),
     ("MiscText", "OpenOrienteeringMapper", "OOM"),
     ("MiscText", "PageTooSmall", "Het paginaformaat is te klein voor elke postomschrijving."),
     (

@@ -236,6 +236,7 @@ impl JanelaPrincipal {
                                 &inst.selecao,
                                 geometria,
                                 inst.imagem.as_ref(),
+                                inst.com_evento && inst.separador > 0,
                                 itens,
                                 inst.livre,
                             ));
@@ -463,6 +464,8 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
             vm.distribute_items(Some(if horizontal { "horizontal" } else { "vertical" }))
         }
         AcaoPainel::RecortarImagem(item, imagem, corte) => vm.crop_image(item, imagem, corte),
+        AcaoPainel::SoNestePercurso => vm.show_selected_only_in_current_course(),
+        AcaoPainel::EscolherPercursos => vm.execute_command("ChangeDisplayedCoursesCommand", None).map(|_| ()),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

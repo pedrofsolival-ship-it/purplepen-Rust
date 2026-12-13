@@ -293,7 +293,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("MiscText", "NoUnusedControls", "Všechny kontroly použité na trati"),
     ("MiscText", "OCAD", "OCAD"),
     ("MiscText", "OpenFileDialog_PurplePenFilter", "Soubory Purple Pen|*.ppen|Všechny soubory|*.*"),
-    ("MiscText", "OpenImageDialog_Filter", "Obrázkový soubor|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff"),
+    ("MiscText", "OpenImageDialog_Filter", "Obrázkový soubor|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp"),
     ("MiscText", "OpenLastEvent", "Otevřít \"{0}\""),
     ("MiscText", "OpenOrienteeringMapper", "OOM"),
     ("MiscText", "PageTooSmall", "Žádné popisy se nevejdou na takto malou stránku."),

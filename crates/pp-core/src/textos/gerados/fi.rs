@@ -308,7 +308,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("MiscText", "NoUnusedControls", "Kaikki rastit ovat käytössä radalla."),
     ("MiscText", "OCAD", "OCAD"),
     ("MiscText", "OpenFileDialog_PurplePenFilter", "Purple Pen tiedostot|*.ppen|Kaikki tiedostot|*.*"),
-    ("MiscText", "OpenImageDialog_Filter", "Kuvatiedosto|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff"),
+    ("MiscText", "OpenImageDialog_Filter", "Kuvatiedosto|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp"),
     ("MiscText", "OpenLastEvent", "Avaa \"{0}\""),
     ("MiscText", "OpenOrienteeringMapper", "OOM"),
     ("MiscText", "PageTooSmall", "Paperikoko on liian pieni rastinmääritteiden tulostamiseen."),

@@ -246,7 +246,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("MiscText", "NoSymbol", "Brak symbolu"),
     ("MiscText", "NoUnusedControls", "Wszystkie PK są użyte na trasie."),
     ("MiscText", "OpenFileDialog_PurplePenFilter", "Pliki Purple Pen|*.ppen|Wszystkie|*.*"),
-    ("MiscText", "OpenImageDialog_Filter", "Obraz|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff"),
+    ("MiscText", "OpenImageDialog_Filter", "Obraz|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp"),
     ("MiscText", "OpenLastEvent", "Otwórz \"{0}\""),
     ("MiscText", "PageTooSmall", "Rozmiar strony jest zbyt mały aby wydrukować jakiekolwiek opisy PK."),
     ("MiscText", "PartN", "Część {0}"),

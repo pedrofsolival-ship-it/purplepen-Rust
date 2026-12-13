@@ -1178,6 +1178,23 @@ impl Controller {
         Ok(())
     }
 
+    /// Shows the selected special only on the course of the active tab, and on the all controls view, so that it can
+    /// still be found and selected there (not in the C#: the quick form of `ChangeDisplayedCourses`). Nothing is done
+    /// on the all controls view, or when the special is already shown only there.
+    pub fn show_special_only_in_current_course(&mut self) -> ControllerResult<()> {
+        let selection = self.selection()?;
+        let course_id = selection.active_course_designator.course_id();
+        if selection.selection_kind != SelectionKind::Special || course_id.is_none() {
+            return Ok(());
+        }
+        let displayed = [CourseDesignator::all_controls(), CourseDesignator::new(course_id)];
+        let current = query_event::get_special_displayed_courses(self.event_db(), selection.selected_special, true)?;
+        if current.len() == displayed.len() && displayed.iter().all(|d| current.contains(d)) {
+            return Ok(());
+        }
+        self.change_displayed_courses(&displayed)
+    }
+
     /// The selected object is an optional crossing point special or a mandatory crossing point control.
     fn selected_crossing(&mut self) -> ControllerResult<Option<SelectionInfo>> {
         let selection = self.selection()?;

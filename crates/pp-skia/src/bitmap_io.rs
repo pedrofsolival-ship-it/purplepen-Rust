@@ -873,4 +873,21 @@ mod tests {
         assert_eq!(px, [0, 0, 255, 255]);
         assert!(crop_image_file(&png, 10, 10, 2, 2).is_none());
     }
+
+    /// A WebP picture (as added to the event) is read and can be cropped, staying a WebP.
+    #[test]
+    fn webp_is_read_and_cropped() {
+        let (w, h) = (4, 2);
+        let rgba = [0u8, 128, 255, 255].repeat((w * h) as usize);
+        let info = sk::ImageInfo::new((w, h), sk::ColorType::RGBA8888, sk::AlphaType::Unpremul, None);
+        let image = sk::images::raster_from_data(&info, sk::Data::new_copy(&rgba), info.min_row_bytes()).unwrap();
+        let mut webp = Vec::new();
+        write_pixels_to_stream(&image, GraphicsBitmapFormat::WebP, 96.0, 96.0, &mut webp, 92).unwrap();
+        let back = read_bitmap_from_stream(&webp).unwrap();
+        assert_eq!(back.format, GraphicsBitmapFormat::WebP);
+        assert_eq!((back.bitmap.width(), back.bitmap.height()), (4, 2));
+        let cropped = read_bitmap_from_stream(&crop_image_file(&webp, 1, 0, 2, 2).unwrap()).unwrap();
+        assert_eq!(cropped.format, GraphicsBitmapFormat::WebP);
+        assert_eq!((cropped.bitmap.width(), cropped.bitmap.height()), (2, 2));
+    }
 }

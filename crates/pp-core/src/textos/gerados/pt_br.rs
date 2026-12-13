@@ -328,7 +328,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("MiscText", "NoUnusedControls", "Todos os controles são usados em um percurso."),
     ("MiscText", "OCAD", "OCAD"),
     ("MiscText", "OpenFileDialog_PurplePenFilter", "Arquivos Purple Pen |*.ppen|All files|*.*"),
-    ("MiscText", "OpenImageDialog_Filter", "Arquivo de imagem |*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff"),
+    ("MiscText", "OpenImageDialog_Filter", "Arquivo de imagem |*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp"),
     ("MiscText", "OpenLastEvent", "Abrir \"{0}\""),
     ("MiscText", "OpenOrienteeringMapper", "OOMapper"),
     ("MiscText", "PageTooSmall", "O tamanho da página é muito pequeno para que quaisquer sinalética seja impressa."),
