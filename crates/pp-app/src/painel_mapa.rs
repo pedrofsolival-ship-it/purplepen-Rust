@@ -1,7 +1,7 @@
 //! The map panel of the left column («Map», next to «Descriptions», «Ordering» and «Routes»): the crop of the map.
 //! Each course (each age class, for example) can have its own crop and page size; a course without one uses the
 //! crop of the event, and a part of a course can have its own as well. While the panel is shown, the map outside
-//! the crop is faded on the screen; it prints and exports white.
+//! the crop is white on the screen, on paper and in exports; it is faded only while the crop is drawn or adjusted.
 
 use crate::paineis::AcaoPainel;
 use egui::{RichText, Ui};
@@ -30,7 +30,7 @@ pub fn painel_mapa(ui: &mut Ui, inst: &crate::nucleo::Instantaneo) -> Vec<AcaoPa
     egui::ScrollArea::vertical().id_salt("painel-mapa").auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::new().inner_margin(egui::Margin::same(6)).show(ui, |ui| {
             ui.add_enabled_ui(inst.livre && inst.com_evento, |ui| {
-                ui.label(RichText::new(crate::t("MapPanel_title", "Map crop")).strong().size(15.0));
+                ui.label(RichText::new(crate::t("MapPanel_panelTitle", "Page and map crop")).strong().size(15.0));
                 conteudo(ui, &inst.recorte, &mut acoes);
             });
         });
@@ -62,7 +62,7 @@ fn conteudo(ui: &mut Ui, resumo: &MapCropSummary, acoes: &mut Vec<AcaoPainel>) {
     }
 
     if !resumo.all_controls {
-        texto(ui, crate::t("MapPanel_level", "Crop for:"));
+        texto(ui, crate::t("MapPanel_levelFor", "Page and crop for:"));
         let mut opcoes = vec![(PrintAreaKind::OneCourse, crate::t("MapPanel_levelCourse", "This course"))];
         if resumo.has_parts {
             opcoes.push((PrintAreaKind::OnePart, crate::t("MapPanel_levelPart", "This part")));
@@ -81,6 +81,25 @@ fn conteudo(ui: &mut Ui, resumo: &MapCropSummary, acoes: &mut Vec<AcaoPainel>) {
         });
     }
     guardar_nivel(ui, nivel);
+
+    // The paper of the level: A4, A3, A5…, portrait or landscape (the «Set print area» window).
+    ui.add_space(6.0);
+    ui.label(RichText::new(crate::t("MapPanel_pageTitle", "Page")).strong());
+    let pagina = ui
+        .add_enabled(
+            resumo.editing.is_none(),
+            egui::Button::new(crate::t("MapPanel_pageSize", "Page size and orientation…")),
+        )
+        .on_hover_text(crate::t(
+            "MapPanel_pageSizeTip",
+            "Choose the paper (A4, A3, A5…), portrait or landscape, and the print area of this level.",
+        ));
+    pagina.surrender_focus();
+    if pagina.clicked() {
+        acoes.push(AcaoPainel::TamanhoPagina(nivel));
+    }
+    ui.add_space(6.0);
+    ui.label(RichText::new(crate::t("MapPanel_title", "Map crop")).strong());
 
     // The state of the level.
     let proprio = recorte_do_nivel(resumo, nivel);
@@ -193,7 +212,7 @@ fn conteudo(ui: &mut Ui, resumo: &MapCropSummary, acoes: &mut Vec<AcaoPainel>) {
         ui,
         RichText::new(crate::t(
             "MapPanel_note",
-            "Outside the crop the map prints and exports white; here it is shown faded. The courses never move.",
+            "Outside the crop the map is white on screen, on paper and in exports; it is shown faded only while the crop is drawn or adjusted. The courses never move.",
         ))
         .weak()
         .size(11.0),

@@ -494,7 +494,7 @@ impl CourseObj {
 
     /// The box of a turnable object before the rotation: the rectangle of a rectangle, ellipse or image, the
     /// bounding rectangle of a text.
-    fn unturned_box(&self) -> Option<RectangleF> {
+    pub(crate) fn unturned_box(&self) -> Option<RectangleF> {
         match &self.shape {
             Shape::Rect(r) => Some(r.rect),
             Shape::Text(t) => t.rect_bounding(),
@@ -890,6 +890,23 @@ impl CourseObj {
     /// selection of items by a rectangle, their alignment).
     pub fn item_bounds(&self) -> RectangleF {
         self.turned_bounds(self.unturned_highlight_bounds())
+    }
+
+    /// The box that the guides align (not in the C#): the box of a rectangle, ellipse, image or text without the
+    /// width of its outline, turned; the bounds of the item for the other shapes.
+    pub fn snap_bounds(&self) -> RectangleF {
+        match self.unturned_box() {
+            Some(b) => {
+                let b = RectangleF::from_ltrb(
+                    b.left().min(b.right()),
+                    b.top().min(b.bottom()),
+                    b.left().max(b.right()),
+                    b.top().max(b.bottom()),
+                );
+                self.turned_bounds(b)
+            }
+            None => self.item_bounds(),
+        }
     }
 
     /// The bounds of a rectangle of the unturned frame once turned.

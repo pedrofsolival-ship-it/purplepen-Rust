@@ -59,6 +59,8 @@ pub enum AcaoPainel {
     CopiarRecorte(PrintAreaKind, Id<Course>),
     /// The map panel fits the print area of a level to its crop.
     AjustarPaginaRecorte(PrintAreaKind),
+    /// The map panel opens the window of the paper size and print area of a level.
+    TamanhoPagina(PrintAreaKind),
     /// The selection panel gave an item a new position, size or angle.
     GeometriaItem(pp_core::controller::item_geometry::ItemGeometry),
     /// The «Keep proportions» box of the selection panel, also used by the handles on the map.

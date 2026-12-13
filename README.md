@@ -105,6 +105,19 @@ No mapa, retângulos, elipses, textos e imagens selecionados mostram oito pegas 
 
 Com «Manter proporções» ligado no painel, as pegas dos retângulos e das elipses mantêm as proporções; as imagens mantêm-nas sempre. A rotação é gravada no ficheiro .ppen; o Purple Pen original ignora-a e mostra o item direito. Ao criar ficheiros OCAD 11 ou posteriores, as imagens rodadas ficam direitas, porque o formato dos objetos de paginação não guarda o ângulo; nos ficheiros OCAD até à versão 10, as imagens entram como fundos e mantêm a rotação.
 
+## Mover com guias inteligentes
+
+Ao arrastar, redimensionar ou rodar um item do Purple Pen, o próprio item (cores, imagem, texto) acompanha o rato e o lugar antigo fica vazio até largar o botão; antes via-se apenas um contorno.
+
+| Durante o arrasto | Comportamento |
+|---|---|
+| Guias | A margem ou o centro do item prende-se à margem ou ao centro de outro item, e às margens e ao centro da área de impressão, quando passa a menos de 6 pixels do ecrã; linhas tracejadas cor-de-rosa mostram o que ficou alinhado |
+| Alt | Enquanto estiver premido, o item segue o rato sem se prender às guias |
+| Pegas de tamanho | O canto ou o lado arrastado também se prende às guias (itens não rodados) |
+| Etiqueta junto ao cursor | Ao redimensionar, mostra a largura e a altura em milímetros («L: 57,4 mm  A: 38,3 mm»); ao rodar, o ângulo |
+
+As guias usam as caixas dos itens sem a espessura do contorno. Vários itens selecionados movem-se da mesma forma, alinhados pela caixa que os envolve. Cada movimento anula-se com um só Ctrl+Z. O mapa nunca é alterado.
+
 ## Selecionar vários itens
 
 Vários itens do Purple Pen (linhas, retângulos, elipses, textos, imagens e os outros itens especiais) podem ficar selecionados ao mesmo tempo:
@@ -129,9 +142,18 @@ As caixas são as que os itens mostram no mapa, já rodadas. Cada alinhamento ou
 
 Os itens selecionados juntos não mostram pegas. Um clique sem Shift, a tecla Escape ou outra seleção terminam a seleção de vários itens. Arrastar com o botão esquerdo numa zona vazia, sem Shift, continua a deslocar o mapa. O mapa nunca é alterado.
 
+## Tamanho da página
+
+O tamanho do papel (A2, A3, A4, A5, A6, Letter, Legal ou definido pelo utilizador), a orientação (retrato ou paisagem) e a margem escolhem-se na janela **«Definir Área de Impressão»**, que se abre de duas maneiras:
+
+- no painel **«Mapa»** da coluna esquerda, botão **«Tamanho e orientação da página…»**, para o nível escolhido (este percurso, esta parte ou todo o evento);
+- no menu **Ficheiro > Definir Área de Impressão > Este Percurso** ou **A Todos os Percursos**.
+
+As medidas aparecem em milímetros e os eventos novos começam em A4 sempre que o programa está em português, ou noutra língua de um país que usa o sistema métrico; em inglês dos Estados Unidos aparecem em polegadas e em Letter. Um evento criado antes guarda o tamanho com que foi criado até se escolher outro.
+
 ## Recorte do mapa
 
-O quarto botão da coluna esquerda, **«Mapa»**, abre o recorte do mapa: a parte do mapa que aparece, é impressa e é exportada. Serve para tirar a moldura do cartógrafo (legenda, título, autor) ou para dar a cada escalão o seu mapa, por exemplo um mapa maior para a Elite e um mais pequeno para a T10.
+O quarto botão da coluna esquerda, **«Mapa»**, abre o tamanho da página e o recorte do mapa: a parte do mapa que aparece, é impressa e é exportada. Serve para tirar a moldura do cartógrafo (legenda, título, autor) ou para dar a cada escalão o seu mapa, por exemplo um mapa maior para a Elite e um mais pequeno para a T10.
 
 - **Níveis:** cada percurso pode ter o seu recorte («Este percurso»); um percurso sem recorte próprio usa o do evento («Todo o evento»), que também vale para a Matriz de Pontos de Controlo. Nos percursos com várias partes, cada parte pode ter o seu («Esta parte»).
 - **Retângulo:** arraste as alças no mapa, ou arraste dentro do recorte para o mover.
@@ -140,7 +162,7 @@ O quarto botão da coluna esquerda, **«Mapa»**, abre o recorte do mapa: a part
 - **Ajustar a página ao recorte** põe a área de impressão desse nível igual ao retângulo à volta do recorte.
 - **Copiar o recorte de outro percurso** dá ao percurso ativo o recorte de outro, para o ajustar a partir daí.
 
-Fora do recorte, o mapa sai em branco na impressão, no PDF e na exportação de imagem. No ecrã aparece esbatido enquanto o painel «Mapa» está aberto, para se ver onde fica o contorno. O recorte nunca altera o ficheiro do mapa nem move os percursos, e todas as alterações podem ser anuladas (Ctrl+Z).
+Fora do recorte, o mapa sai em branco na impressão, no PDF e na exportação de imagem. No ecrã também fica em branco; só aparece esbatido enquanto o recorte está a ser desenhado ou ajustado (até carregar em «Aplicar» ou «Cancelar»), para se ver onde fica o contorno. O recorte nunca altera o ficheiro do mapa nem move os percursos, e todas as alterações podem ser anuladas (Ctrl+Z).
 
 No ficheiro `.ppen`, cada recorte é um elemento `map-crop` (com os atributos `enabled` e `shape`, um atributo `part` nas partes e um elemento `point` por canto), no elemento `event` (recorte do evento) ou no elemento `course`. O Purple Pen original ignora estes elementos ao ler o ficheiro e perde-os se gravar o evento.
 

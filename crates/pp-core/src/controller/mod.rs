@@ -72,6 +72,7 @@ pub mod map_crop;
 pub mod modes;
 pub mod multi_select;
 pub mod route_choices;
+pub mod smart_guides;
 
 pub use modes::DefaultMode;
 
@@ -82,7 +83,7 @@ use crate::course_view::CourseViewKind;
 use crate::description_formatter::DescriptionLine;
 use crate::event_db::{
     ControlPointKind, Course, CourseDesignator, Event, EventDB, EventStores, ItemScaling, MapType, PartOptions,
-    PrintArea, PurpleColorBlend, VariationInfo,
+    PrintArea, PurpleColorBlend, Special, VariationInfo,
 };
 use crate::export_driver::ExportController;
 use crate::geometry::{PointF, RectangleF};
@@ -638,6 +639,17 @@ pub trait CommandMode: Send {
         false
     }
 
+    /// The items hidden from the course while the mode shows them elsewhere (dragged, resized or turned), so
+    /// that only their preview shows (not in the C#).
+    fn hidden_specials(&self) -> Vec<Id<Special>> {
+        Vec::new()
+    }
+
+    /// A short text shown next to the pointer while dragging, such as the size of a resized item (not in the C#).
+    fn drag_badge(&mut self, controller: &mut Controller) -> Option<String> {
+        None
+    }
+
     /// Saves the route option being drawn (`AddLegRouteMode.Finish`).
     fn finish_leg_route(&mut self, controller: &mut Controller) {}
 
@@ -830,6 +842,10 @@ pub struct Controller {
     keep_proportions: bool,
     /// The Shift key is held (told by the user interface before the mouse events).
     shift_held: bool,
+    /// The Alt key is held: no snapping to the guides while dragging.
+    alt_held: bool,
+    /// The course shown with the dragged items hidden, and what it was made from.
+    display_layout: Option<smart_guides::DisplayLayout>,
     /// The items selected with the first selected item.
     multi_selection: Option<multi_select::MultiSelection>,
 }
@@ -862,6 +878,8 @@ impl Controller {
             clipboard: None,
             keep_proportions: false,
             shift_held: false,
+            alt_held: false,
+            display_layout: None,
             multi_selection: None,
         };
         // Reset state.

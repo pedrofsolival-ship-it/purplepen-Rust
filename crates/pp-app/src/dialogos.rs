@@ -777,7 +777,7 @@ fn progresso(ui: &mut Ui, p: &mut OperationInProgressDialogViewModel) -> Option<
 /// The title of the window of an owned dialog: the view model name for the ones that have no title of their own.
 fn titulo_nao_modal(nome: &'static str) -> &'static str {
     match nome {
-        "SetPrintAreaDialogViewModel" => "Set Print Area",
+        "SetPrintAreaDialogViewModel" => crate::t("SetPrintAreaDialog_Text", "Set Print Area"),
         "PdfConversionInProgressDialogViewModel" => "Reading PDF",
         "OperationInProgressDialogViewModel" => "Operation In Progress",
         other => other,
