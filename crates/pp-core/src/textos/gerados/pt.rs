@@ -1255,7 +1255,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "ImageCrop_button", "Recortar imagem…"),
     ("UIText", "ImageCrop_cannotRead", "Não é possível ler a imagem deste objeto."),
     ("UIText", "ImageCrop_failed", "Não foi possível recortar a imagem."),
-    ("UIText", "ImageCrop_hint", "Arraste os lados ou os cantos da moldura para escolher a parte da imagem a manter, ou arraste dentro da moldura para a deslocar."),
+    (
+        "UIText",
+        "ImageCrop_hint",
+        "Arraste os lados ou os cantos da moldura para escolher a parte da imagem a manter, ou arraste dentro da moldura para a deslocar.",
+    ),
     ("UIText", "ImageCrop_left", "À esquerda"),
     ("UIText", "ImageCrop_removed", "Cortar em cada lado:"),
     ("UIText", "ImageCrop_reset", "Repor"),

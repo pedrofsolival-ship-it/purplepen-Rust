@@ -1167,7 +1167,11 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "ImageCrop_button", "Crop Image..."),
     ("UIText", "ImageCrop_cannotRead", "The picture of this image cannot be read."),
     ("UIText", "ImageCrop_failed", "The picture could not be cropped."),
-    ("UIText", "ImageCrop_hint", "Drag the edges or the corners of the frame to choose the part of the picture to keep, or drag inside the frame to move it."),
+    (
+        "UIText",
+        "ImageCrop_hint",
+        "Drag the edges or the corners of the frame to choose the part of the picture to keep, or drag inside the frame to move it.",
+    ),
     ("UIText", "ImageCrop_left", "Left"),
     ("UIText", "ImageCrop_removed", "Taken away on each side:"),
     ("UIText", "ImageCrop_reset", "Reset"),
