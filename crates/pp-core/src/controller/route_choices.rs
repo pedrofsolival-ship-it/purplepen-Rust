@@ -16,7 +16,51 @@ use crate::route_overlay_line::RouteOverlayLine;
 /// A route choice line: the start and end controls of its leg and its index among the routes of the leg.
 pub type RouteRef = (Id<ControlPoint>, Id<ControlPoint>, usize);
 
+/// Which route choice lines are shown over the course.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RouteShowMode {
+    /// The route choice lines of every leg.
+    #[default]
+    All,
+    /// The lines of the leg of the selected route.
+    Selected,
+    /// The lines of the leg of the selected route and of the legs before and after it that have routes.
+    SelectedAndNeighbors,
+}
+
+/// The legs shown in a mode, given the index in `legs` of the leg of the selected route (`None`: nothing is
+/// selected, so every leg is shown).
+pub fn legs_to_show(mode: RouteShowMode, count: usize, selected_leg: Option<usize>) -> std::ops::Range<usize> {
+    match (mode, selected_leg) {
+        (RouteShowMode::All, _) | (_, None) => 0..count,
+        (RouteShowMode::Selected, Some(i)) => i..i + 1,
+        (RouteShowMode::SelectedAndNeighbors, Some(i)) => i.saturating_sub(1)..(i + 2).min(count),
+    }
+}
+
 impl Controller {
+    /// What is shown of the route choice lines.
+    pub fn route_show_mode(&self) -> RouteShowMode {
+        self.route_show_mode
+    }
+
+    /// Chooses what is shown of the route choice lines, and shows them.
+    pub fn set_route_show_mode(&mut self, mode: RouteShowMode) {
+        self.route_show_mode = mode;
+        self.show_route_choices = true;
+        self.force_change_update(false);
+    }
+
+    /// The route choice lines of the legs that are shown (see [`RouteShowMode`]).
+    pub fn visible_route_choices(&mut self) -> ControllerResult<Vec<LegRouteChoices>> {
+        let mut legs = self.active_route_choices()?;
+        let selected = self.selected_route();
+        let at = selected.and_then(|(c1, c2, _)| legs.iter().position(|l| l.control_id1 == c1 && l.control_id2 == c2));
+        let range = legs_to_show(self.route_show_mode, legs.len(), at);
+        legs.truncate(range.end);
+        Ok(legs.split_off(range.start))
+    }
+
     /// The route choice lines are shown over the course.
     pub fn show_route_choices(&self) -> bool {
         self.show_route_choices
@@ -95,7 +139,7 @@ impl Controller {
         if !self.show_route_choices {
             return Ok(None);
         }
-        let legs = self.active_route_choices()?;
+        let legs = self.visible_route_choices()?;
         Ok(Some(RouteOverlayLine::from_legs(&legs, self.selected_route())))
     }
 
@@ -195,5 +239,21 @@ impl Controller {
         self.command(9107, command_name_text::CHANGE_ROUTE_CHOICE_LENGTH(), |db| {
             change_event::change_course_route_choice_length(db, course_id, value)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests_modo {
+    use super::*;
+
+    /// The legs shown in each mode; with no selected route every leg is shown.
+    #[test]
+    fn legs_shown_in_each_mode() {
+        assert_eq!(legs_to_show(RouteShowMode::All, 5, Some(2)), 0..5);
+        assert_eq!(legs_to_show(RouteShowMode::Selected, 5, Some(2)), 2..3);
+        assert_eq!(legs_to_show(RouteShowMode::SelectedAndNeighbors, 5, Some(2)), 1..4);
+        assert_eq!(legs_to_show(RouteShowMode::SelectedAndNeighbors, 5, Some(0)), 0..2);
+        assert_eq!(legs_to_show(RouteShowMode::SelectedAndNeighbors, 5, Some(4)), 3..5);
+        assert_eq!(legs_to_show(RouteShowMode::Selected, 5, None), 0..5);
     }
 }

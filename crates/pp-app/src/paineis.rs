@@ -395,6 +395,41 @@ const FERRAMENTAS_ROTA: [FerramentaRota; 3] = [
     },
 ];
 
+/// The choice of the route choice lines that are shown: all, those of the selected leg, or those of the selected leg and
+/// of the legs before and after it.
+fn modo_das_rotas(ui: &mut Ui, inst: &crate::nucleo::Instantaneo, saida: &mut SaidaFaixa) {
+    const MODOS: [(&str, &str, &str, &str); 3] = [
+        ("ShowAllRouteChoicesCommand", "RouteShowAllChecked", "RouteChoiceBar_modeAll", "All routes"),
+        ("ShowSelectedRouteChoicesCommand", "RouteShowSelectedChecked", "RouteChoiceBar_modeSelected", "Selected leg"),
+        (
+            "ShowNeighborRouteChoicesCommand",
+            "RouteShowNeighborsChecked",
+            "RouteChoiceBar_modeNeighbors",
+            "Selected leg, before and after",
+        ),
+    ];
+    let atual = MODOS
+        .iter()
+        .find(|m| crate::menus::ligacao(m.1, inst, false).unwrap_or(false))
+        .map(|m| crate::t(m.2, m.3))
+        .unwrap_or_default();
+    egui::ComboBox::from_id_salt("pp-modo-rotas")
+        .selected_text(atual)
+        .show_ui(ui, |ui| {
+            for (comando, ligado, chave, texto) in MODOS {
+                let marcado = crate::menus::ligacao(ligado, inst, false).unwrap_or(false);
+                if ui.selectable_label(marcado, crate::t(chave, texto)).clicked() && !marcado {
+                    saida.comandos.push(comando);
+                }
+            }
+        })
+        .response
+        .on_hover_text(crate::t(
+            "RouteChoiceBar_modeTip",
+            "Which route choices are shown. With none selected, all are shown.",
+        ));
+}
+
 /// What the course bar gives back: the action of the part banner, the commands of the route choice tools, and the
 /// rectangle of the bar when it is shown.
 #[derive(Default)]
@@ -454,6 +489,9 @@ pub fn faixa_partes(
                         if r.clicked() {
                             saida.comandos.push(comando);
                         }
+                    }
+                    if inst.mostrar_rotas {
+                        modo_das_rotas(ui, inst, &mut saida);
                     }
                     if b.banner_visible {
                         ui.separator();

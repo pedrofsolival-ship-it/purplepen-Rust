@@ -212,7 +212,7 @@ impl CommandMode for SelectRouteChoiceMode {
         }
 
         // A route choice line: select it; dragging it inserts a vertex.
-        let legs = match controller.active_route_choices() {
+        let legs = match controller.visible_route_choices() {
             Ok(legs) => legs,
             Err(e) => {
                 report(controller, Err::<(), _>(e));
