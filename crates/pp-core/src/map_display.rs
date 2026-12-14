@@ -31,8 +31,8 @@ use crate::route_overlay_line::RouteOverlayLine;
 use crate::swop_color_converter::SwopColorConverter;
 use pp_graphics::fill_mode::AreaFillMode;
 use pp_graphics::graphics_target::{
-    BitmapGraphicsTargetProvider, BitmapScaling, BlendMode, ColorConverter, GraphicsBitmap, GraphicsBitmapLoader,
-    GraphicsError, GraphicsKey, GraphicsPathPart, GraphicsPathPartKind, GraphicsResult, GraphicsTarget, TextMetrics,
+    BitmapGraphicsTargetProvider, BitmapScaling, ColorConverter, GraphicsBitmap, GraphicsBitmapLoader, GraphicsError,
+    GraphicsKey, GraphicsPathPart, GraphicsPathPartKind, GraphicsResult, GraphicsTarget, TextMetrics,
 };
 use pp_graphics::line_cap::LineCapMode;
 use pp_graphics::line_join::LineJoinMode;
@@ -968,7 +968,7 @@ impl MapDisplay {
     }
 
     /// Draws the route choice lines: the blue ones first, then the red and the green ones, then the selected one on
-    /// top.
+    /// top; each layer covers the ones below it without mixing colors.
     fn draw_route_overlay(&self, g: &mut dyn GraphicsTarget) -> GraphicsResult<()> {
         let Some(route_overlay) = self.route_overlay.as_ref().filter(|_| !self.printing) else { return Ok(()) };
         let layer = |line: &RouteOverlayLine| -> u8 {
@@ -990,20 +990,19 @@ impl MapDisplay {
                 }
                 let rgb = route_rgb(line.color);
                 let width = if line.selected { SELECTED_ROUTE_WIDTH } else { ROUTE_WIDTH };
-                // First the map under the line is inverted (white paper becomes black, dark lines become light),
-                // then the color of the route is laid over it with `Screen`: on paper the line has the color of
-                // the route, and the map below shows through in the opposite colors.
-                let passes = [
-                    (BlendMode::Difference, [1.0, 1.0, 1.0, ROUTE_ALPHA]),
-                    (BlendMode::Screen, [rgb[0], rgb[1], rgb[2], ROUTE_ALPHA]),
-                ];
-                for (mode, color) in passes {
-                    g.push_blending(mode)?;
-                    let pen = GraphicsKey::new();
-                    g.create_screen_pen(pen, color, width, LineCapMode::Round, LineJoinMode::Round, 5.0)?;
-                    g.draw_polyline(pen, &line.path)?;
-                    g.pop_blending()?;
-                }
+                // The color of the route is drawn as it is, not blended with the map or with the lines below it: where
+                // routes cross, the one of the higher layer (blue, red, green, the selected route) covers the others
+                // and no new color appears.
+                let pen = GraphicsKey::new();
+                g.create_screen_pen(
+                    pen,
+                    [rgb[0], rgb[1], rgb[2], ROUTE_ALPHA],
+                    width,
+                    LineCapMode::Round,
+                    LineJoinMode::Round,
+                    5.0,
+                )?;
+                g.draw_polyline(pen, &line.path)?;
             }
         }
         g.pop_anti_aliasing()

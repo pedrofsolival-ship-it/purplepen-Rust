@@ -8,7 +8,7 @@
 ; Assinatura digital: fora do âmbito (sem certificado).
 
 #define MyAppName "Purple Pen (Rust)"
-#define MyAppVersion "0.4.5"
+#define MyAppVersion "0.4.6"
 #define MyAppPublisher "Purple Pen Software"
 #define MyAppURL "http://purple-pen.org"
 #define MyAppExeName "purple-pen.exe"
