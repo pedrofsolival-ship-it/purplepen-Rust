@@ -1,7 +1,6 @@
 //! A file chooser drawn with egui (batch 5.5a), for `FileOpenSingleViewModel` and `FileSaveViewModel`.
 //!
-//! C# uses the storage provider of the platform (the system dialogs). A native dialog would need a new crate (rule 2
-//! of the batch), so this chooser lists the folder, filtered by the patterns of the dialog ("name|*.ppen;*.xml|..."),
+//! The program asks the dialog of the system (`rfd`); this chooser, drawn with egui, stays for the tests. It lists the folder, filtered by the patterns of the dialog ("name|*.ppen;*.xml|..."),
 //! with a field for the name and the folder. The overwrite prompt of a save is a second click on OK.
 
 use egui::{RichText, ScrollArea, Ui};
@@ -22,6 +21,8 @@ pub struct SeletorFicheiros {
     a_confirmar: Option<PathBuf>,
     entradas: Option<Vec<(String, bool)>>,
     pasta_texto: String,
+    /// The chooser of the system is used (the one drawn with egui is only for the tests).
+    nativo: bool,
 }
 
 /// "Purple Pen Files|*.ppen|All files|*.*" gives the names and patterns.
@@ -76,6 +77,7 @@ impl SeletorFicheiros {
             confirmar_substituir: false,
             a_confirmar: None,
             entradas: None,
+            nativo: !cfg!(test),
         }
     }
 
@@ -134,8 +136,52 @@ impl SeletorFicheiros {
         self.a_confirmar = None;
     }
 
+    /// Opens the file dialog of the system and waits for it: `Some(true)` with a file chosen, `Some(false)` when it is
+    /// cancelled. The filters are those of the dialog; a filter with `*.*` shows every file.
+    fn dialogo_do_sistema(&mut self) -> Option<bool> {
+        let mut dialogo = rfd::FileDialog::new();
+        for (nome, padroes) in &self.filtros {
+            let mut extensoes: Vec<&str> =
+                padroes.iter().filter_map(|p| p.strip_prefix("*.")).filter(|e| *e != "*").collect();
+            // Other names of the same picture files (JPEG, TIFF): the program reads them by their content.
+            if extensoes.contains(&"jpg") {
+                extensoes.extend(["jfif", "jpe", "jif"]);
+            }
+            if padroes.iter().any(|p| p == "*.*" || p == "*") {
+                continue;
+            }
+            dialogo = dialogo.add_filter(nome.as_str(), &extensoes);
+        }
+        if self.pasta.is_dir() {
+            dialogo = dialogo.set_directory(&self.pasta);
+        }
+        if self.gravar {
+            if !self.nome.trim().is_empty() {
+                dialogo = dialogo.set_file_name(self.nome.trim());
+            }
+            let Some(mut caminho) = dialogo.save_file() else { return Some(false) };
+            if caminho.extension().is_none() && !self.extensao.is_empty() {
+                caminho.set_extension(&self.extensao);
+            }
+            self.escolher(&caminho);
+        } else {
+            let Some(caminho) = dialogo.pick_file() else { return Some(false) };
+            self.escolher(&caminho);
+        }
+        Some(true)
+    }
+
+    /// The folder and the name of a path chosen in the dialog of the system.
+    fn escolher(&mut self, caminho: &Path) {
+        self.pasta = caminho.parent().map(Path::to_path_buf).unwrap_or_default();
+        self.nome = caminho.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    }
+
     /// Draws the chooser; `Some(true)` for OK with a name, `Some(false)` for Cancel.
     pub fn desenhar(&mut self, ui: &mut Ui) -> Option<bool> {
+        if self.nativo {
+            return self.dialogo_do_sistema();
+        }
         if self.entradas.is_none() {
             self.ler_pasta();
         }

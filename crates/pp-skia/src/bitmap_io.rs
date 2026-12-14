@@ -889,5 +889,8 @@ mod tests {
         let cropped = read_bitmap_from_stream(&crop_image_file(&webp, 1, 0, 2, 2).unwrap()).unwrap();
         assert_eq!(cropped.format, GraphicsBitmapFormat::WebP);
         assert_eq!((cropped.bitmap.width(), cropped.bitmap.height()), (2, 2));
+        // The window of the crop shows the picture through `decode_bitmap`, which must read WebP too.
+        let shown = crate::bitmap::decode_bitmap(&webp).expect("decode_bitmap reads WebP");
+        assert_eq!((shown.width(), shown.height()), (4, 2));
     }
 }
