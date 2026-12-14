@@ -12,6 +12,7 @@ use crate::object_store::Id;
 use crate::query_event;
 use crate::route_choice::{self, LegRouteChoices, RouteSummary};
 use crate::route_overlay_line::RouteOverlayLine;
+use crate::selection_info::SelectionKind;
 
 /// A route choice line: the start and end controls of its leg and its index among the routes of the leg.
 pub type RouteRef = (Id<ControlPoint>, Id<ControlPoint>, usize);
@@ -51,11 +52,25 @@ impl Controller {
         self.force_change_update(false);
     }
 
+    /// The start and end controls of the leg selected on the map (the purple line between two controls), if any.
+    fn selected_leg_controls(&mut self) -> ControllerResult<Option<(Id<ControlPoint>, Id<ControlPoint>)>> {
+        let selection = self.selection()?;
+        if selection.selection_kind != SelectionKind::Leg {
+            return Ok(None);
+        }
+        let c1 = self.event_db().get_course_control(selection.selected_course_control)?.control;
+        let c2 = self.event_db().get_course_control(selection.selected_course_control2)?.control;
+        Ok(Some((c1, c2)))
+    }
+
     /// The route choice lines of the legs that are shown (see [`RouteShowMode`]).
     pub fn visible_route_choices(&mut self) -> ControllerResult<Vec<LegRouteChoices>> {
         let mut legs = self.active_route_choices()?;
-        let selected = self.selected_route();
-        let at = selected.and_then(|(c1, c2, _)| legs.iter().position(|l| l.control_id1 == c1 && l.control_id2 == c2));
+        let reference = match self.selected_route() {
+            Some((c1, c2, _)) => Some((c1, c2)),
+            None => self.selected_leg_controls()?,
+        };
+        let at = reference.and_then(|(c1, c2)| legs.iter().position(|l| l.control_id1 == c1 && l.control_id2 == c2));
         let range = legs_to_show(self.route_show_mode, legs.len(), at);
         legs.truncate(range.end);
         Ok(legs.split_off(range.start))
