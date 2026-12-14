@@ -828,7 +828,9 @@ impl MapDisplay {
     pub fn color_converter(&self) -> Arc<dyn ColorConverter> {
         match self.color_model {
             ColorModel::CMYK => SwopColorConverter::instance(),
-            ColorModel::RGB => Arc::new(DefaultColorConverter),
+            // The same SWOP conversion as for the screen, so that RGB images look like the map on the screen (the OCAD
+            // formula of `DefaultColorConverter` gives lighter, neon-like colors).
+            ColorModel::RGB => SwopColorConverter::instance(),
         }
     }
 
@@ -1075,4 +1077,20 @@ pub fn get_min_resolution(transform: &Matrix) -> f32 {
     // A singular transform draws nothing; the C# Invert would throw.
     let _ = m.invert();
     transform_distance(1.0, &m)
+}
+
+#[cfg(test)]
+mod tests_cor {
+    use super::*;
+
+    /// The OCAD formula turns a full cyan into the neon (0, 255, 255); the SWOP profile, used for the screen and now
+    /// also for the RGB model, gives the darker cyan of the printed ink.
+    #[test]
+    fn swop_cyan_is_darker_than_the_ocad_formula() {
+        let cyan = CmykColor::from_cmyk(1.0, 0.0, 0.0, 0.0);
+        let ocad = DefaultColorConverter.to_color(cyan);
+        let swop = SwopColorConverter::instance().to_color(cyan);
+        assert_eq!((ocad.r, ocad.g, ocad.b), (0, 255, 255));
+        assert!(swop.g < 230 && swop.b < 255, "{swop:?}");
+    }
 }
