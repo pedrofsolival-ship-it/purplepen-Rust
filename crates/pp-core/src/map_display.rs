@@ -134,17 +134,20 @@ impl std::error::Error for MapDisplayError {}
 pub type MapDisplayChanged = Arc<dyn Fn() + Send + Sync>;
 
 /// Color of the best route choice line of a leg: green.
-const BEST_ROUTE_COLOR: [f32; 3] = [0.05, 0.60, 0.05];
+const BEST_ROUTE_COLOR: [f32; 3] = [0.00, 0.50, 0.08];
 /// Color of the shortest route choice line when another route was marked as the best one: red.
-const SHORTEST_ROUTE_COLOR: [f32; 3] = [0.65, 0.05, 0.05];
+const SHORTEST_ROUTE_COLOR: [f32; 3] = [0.78, 0.04, 0.04];
 /// Color of the other route choice lines: blue.
-const OTHER_ROUTE_COLOR: [f32; 3] = [0.00, 0.38, 0.65];
+const OTHER_ROUTE_COLOR: [f32; 3] = [0.02, 0.30, 0.78];
 /// Line width of a route choice line, in map mm.
 const ROUTE_WIDTH: f32 = 0.5;
 /// Line width of the selected route choice line, in map mm.
 const SELECTED_ROUTE_WIDTH: f32 = 0.8;
-/// Opacity of the route choice lines.
-const ROUTE_ALPHA: f32 = 1.0;
+/// Opacity of the core of a route choice line: the routes below and the map show through it.
+const ROUTE_ALPHA: f32 = 0.72;
+/// Opacity and width (times the width of the line) of the glow around a route choice line.
+const ROUTE_GLOW_ALPHA: f32 = 0.30;
+const ROUTE_GLOW_WIDTH: f32 = 2.6;
 
 /// The red, green and blue (0 to 1) of a route choice line of a color, as drawn on the map; for the route choice
 /// panel and the numbers of the routes.
@@ -825,7 +828,9 @@ impl MapDisplay {
     pub fn color_converter(&self) -> Arc<dyn ColorConverter> {
         match self.color_model {
             ColorModel::CMYK => SwopColorConverter::instance(),
-            ColorModel::RGB => Arc::new(DefaultColorConverter),
+            // The same SWOP conversion as for the screen, so that RGB images look like the map on the screen (the OCAD
+            // formula of `DefaultColorConverter` gives lighter, neon-like colors).
+            ColorModel::RGB => SwopColorConverter::instance(),
         }
     }
 
@@ -968,7 +973,7 @@ impl MapDisplay {
     }
 
     /// Draws the route choice lines: the blue ones first, then the red and the green ones, then the selected one on
-    /// top; each layer covers the ones below it without mixing colors.
+    /// top; translucent, with a glow, so that crossing routes all stay visible.
     fn draw_route_overlay(&self, g: &mut dyn GraphicsTarget) -> GraphicsResult<()> {
         let Some(route_overlay) = self.route_overlay.as_ref().filter(|_| !self.printing) else { return Ok(()) };
         let layer = |line: &RouteOverlayLine| -> u8 {
@@ -990,19 +995,15 @@ impl MapDisplay {
                 }
                 let rgb = route_rgb(line.color);
                 let width = if line.selected { SELECTED_ROUTE_WIDTH } else { ROUTE_WIDTH };
-                // The color of the route is drawn as it is, not blended with the map or with the lines below it: where
-                // routes cross, the one of the higher layer (blue, red, green, the selected route) covers the others
-                // and no new color appears.
-                let pen = GraphicsKey::new();
-                g.create_screen_pen(
-                    pen,
-                    [rgb[0], rgb[1], rgb[2], ROUTE_ALPHA],
-                    width,
-                    LineCapMode::Round,
-                    LineJoinMode::Round,
-                    5.0,
-                )?;
-                g.draw_polyline(pen, &line.path)?;
+                // As in Condes, the lines are translucent and dark, so a route under another one still shows and
+                // none disappears: a wide, faint glow of the route color lightened towards white, then the darker
+                // core of the line over it. The layers still decide which one is on top where they cross.
+                let glow = [rgb[0] * 0.5 + 0.5, rgb[1] * 0.5 + 0.5, rgb[2] * 0.5 + 0.5, ROUTE_GLOW_ALPHA];
+                for (color, w) in [(glow, width * ROUTE_GLOW_WIDTH), ([rgb[0], rgb[1], rgb[2], ROUTE_ALPHA], width)] {
+                    let pen = GraphicsKey::new();
+                    g.create_screen_pen(pen, color, w, LineCapMode::Round, LineJoinMode::Round, 5.0)?;
+                    g.draw_polyline(pen, &line.path)?;
+                }
             }
         }
         g.pop_anti_aliasing()
@@ -1076,4 +1077,20 @@ pub fn get_min_resolution(transform: &Matrix) -> f32 {
     // A singular transform draws nothing; the C# Invert would throw.
     let _ = m.invert();
     transform_distance(1.0, &m)
+}
+
+#[cfg(test)]
+mod tests_cor {
+    use super::*;
+
+    /// The OCAD formula turns a full cyan into the neon (0, 255, 255); the SWOP profile, used for the screen and now
+    /// also for the RGB model, gives the darker cyan of the printed ink.
+    #[test]
+    fn swop_cyan_is_darker_than_the_ocad_formula() {
+        let cyan = CmykColor::from_cmyk(1.0, 0.0, 0.0, 0.0);
+        let ocad = DefaultColorConverter.to_color(cyan);
+        let swop = SwopColorConverter::instance().to_color(cyan);
+        assert_eq!((ocad.r, ocad.g, ocad.b), (0, 255, 255));
+        assert!(swop.g < 230 && swop.b < 255, "{swop:?}");
+    }
 }

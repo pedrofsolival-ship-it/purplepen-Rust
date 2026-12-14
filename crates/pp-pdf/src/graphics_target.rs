@@ -31,7 +31,7 @@ use crate::importer::{Value, write_value};
 use crate::writer::{DocumentState, ExtGStateKey, graphics_error, lock};
 use pdf_writer::types::{LineCapStyle, LineJoinStyle};
 use pdf_writer::{Content, Filter, Finish, Name, Rect, Ref, Str};
-use pp_graphics::cmyk_color::{CmykColor, to_color};
+use pp_graphics::cmyk_color::CmykColor;
 use pp_graphics::fill_mode::AreaFillMode;
 use pp_graphics::geometry::{PointF, RectangleF, SizeF};
 use pp_graphics::graphics_target::{
@@ -233,7 +233,9 @@ impl PdfGraphicsTarget {
         if self.cmyk_mode() {
             (DeviceColor::Cmyk([color.cyan, color.magenta, color.yellow, color.black]), color.alpha)
         } else {
-            let c = to_color(&color);
+            // As on the screen (and not with the OCAD formula of `to_color`, which gives lighter, neon-like colors):
+            // the CMYK colors of the map are converted to RGB with the SWOP profile.
+            let c = pp_core::swop_color_converter::SwopColorConverter::instance().cmyk_to_rgb_color(color);
             let rgb = [f32::from(c.r) / 255.0, f32::from(c.g) / 255.0, f32::from(c.b) / 255.0];
             (DeviceColor::Rgb(rgb), f32::from(c.a) / 255.0)
         }
