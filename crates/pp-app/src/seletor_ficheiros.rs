@@ -138,8 +138,11 @@ impl SeletorFicheiros {
 
     /// Opens the file dialog of the system and waits for it: `Some(true)` with a file chosen, `Some(false)` when it is
     /// cancelled. The filters are those of the dialog; a filter with `*.*` shows every file.
-    fn dialogo_do_sistema(&mut self) -> Option<bool> {
+    fn dialogo_do_sistema(&mut self, pai: Option<&eframe::Frame>) -> Option<bool> {
         let mut dialogo = rfd::FileDialog::new();
+        if let Some(pai) = pai {
+            dialogo = dialogo.set_parent(pai);
+        }
         for (nome, padroes) in &self.filtros {
             let mut extensoes: Vec<&str> =
                 padroes.iter().filter_map(|p| p.strip_prefix("*.")).filter(|e| *e != "*").collect();
@@ -178,9 +181,9 @@ impl SeletorFicheiros {
     }
 
     /// Draws the chooser; `Some(true)` for OK with a name, `Some(false)` for Cancel.
-    pub fn desenhar(&mut self, ui: &mut Ui) -> Option<bool> {
+    pub fn desenhar(&mut self, ui: &mut Ui, pai: Option<&eframe::Frame>) -> Option<bool> {
         if self.nativo {
-            return self.dialogo_do_sistema();
+            return self.dialogo_do_sistema(pai);
         }
         if self.entradas.is_none() {
             self.ler_pasta();

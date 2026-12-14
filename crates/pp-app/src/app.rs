@@ -172,6 +172,11 @@ impl PurplePenApp {
 
     /// Draws one frame.
     pub fn frame(&mut self, ui: &mut Ui) {
+        self.frame_com_pai(ui, None);
+    }
+
+    /// Draws one frame; `pai` is the window of the program, the parent of the file dialogs of the system.
+    pub fn frame_com_pai(&mut self, ui: &mut Ui, pai: Option<&eframe::Frame>) {
         let ctx = ui.ctx().clone();
         ui.painter().rect_filled(ui.max_rect(), 0.0, ui.visuals().panel_fill);
         if servicos::Idioma::global().tomar_mudanca() {
@@ -258,7 +263,7 @@ impl PurplePenApp {
                 }
             }
         }
-        self.anfitriao.desenhar(&ctx, &self.dialogos);
+        self.anfitriao.desenhar(&ctx, &self.dialogos, pai);
         // The tasks of the owned dialogs go to the worker, in order, before the idle update of a closed one.
         let tarefas = std::mem::take(&mut self.anfitriao.tarefas);
         if !tarefas.is_empty() {

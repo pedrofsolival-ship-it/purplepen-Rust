@@ -401,7 +401,7 @@ const CANCELAR: &str = "Cancel";
 
 impl AnfitriaoDialogos {
     /// Draws the dialogs of the service; true when a modal dialog is open (the main window is then disabled).
-    pub fn desenhar(&mut self, ctx: &Context, servico: &Arc<ServicoDialogos>) -> bool {
+    pub fn desenhar(&mut self, ctx: &Context, servico: &Arc<ServicoDialogos>, pai: Option<&eframe::Frame>) -> bool {
         self.desenhar_nao_modais(ctx, servico);
         let mut pedidos = bloquear(&servico.pedidos);
         let Some(pedido) = pedidos.last_mut() else {
@@ -426,7 +426,7 @@ impl AnfitriaoDialogos {
         let modal = egui::Modal::new(id_modal).show(ctx, |ui| {
             let Some((rolar_x, rolar_y)) = rolar else {
                 // It fits: drawn as it is.
-                fim = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico);
+                fim = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico, pai);
                 return;
             };
             let reserva = if anterior.is_some() { janelas::ALTURA_RODAPE } else { 0.0 };
@@ -447,7 +447,7 @@ impl AnfitriaoDialogos {
             let area = rolagem.show(ui, |ui| {
                 ui.set_max_width(largura);
                 janelas::definir_rodape_fixo(ui.ctx(), anterior);
-                let r = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico);
+                let r = desenhar_vista(ui, nome, pedido.vm.as_mut(), estado, servico, pai);
                 janelas::definir_rodape_fixo(ui.ctx(), None);
                 r
             });
@@ -537,7 +537,7 @@ impl AnfitriaoDialogos {
                             .resizable(false)
                             .show(ctx, |ui| {
                                 ui.disable();
-                                let _ = desenhar_vista(ui, nome, copia.as_mut(), &mut estado, servico);
+                                let _ = desenhar_vista(ui, nome, copia.as_mut(), &mut estado, servico, None);
                             });
                         self.nao_modais_desenhados += 1;
                     }
@@ -567,7 +567,7 @@ impl AnfitriaoDialogos {
             if sobre_mapa {
                 janela = janela.pivot(egui::Align2::RIGHT_BOTTOM).default_pos(limite_nao_modal.right_bottom());
             }
-            janela.show(ctx, |ui| fim = desenhar_vista(ui, nome, &mut *vm as &mut dyn Any, estado, servico));
+            janela.show(ctx, |ui| fim = desenhar_vista(ui, nome, &mut *vm as &mut dyn Any, estado, servico, None));
             self.nao_modais_desenhados += 1;
             if let EstadoUi::Janela(j) = estado {
                 self.tarefas.append(&mut j.trabalho);
@@ -651,6 +651,7 @@ fn desenhar_vista(
     vm: &mut dyn Any,
     estado: &mut EstadoUi,
     servico: &Arc<ServicoDialogos>,
+    pai: Option<&eframe::Frame>,
 ) -> Option<bool> {
     if let Some(m) = vm.downcast_mut::<MessageBoxDialogViewModel>() {
         return caixa_mensagem(ui, m);
@@ -660,7 +661,7 @@ fn desenhar_vista(
     }
     match estado {
         EstadoUi::Ficheiro(seletor) => {
-            let fim = seletor.desenhar(ui)?;
+            let fim = seletor.desenhar(ui, pai)?;
             let escolhido = fim.then(|| seletor.escolhido()).flatten();
             if let Some(f) = vm.downcast_mut::<FileOpenSingleViewModel>() {
                 f.selected_file = escolhido.clone();
