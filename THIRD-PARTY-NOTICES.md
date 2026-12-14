@@ -26,6 +26,7 @@ Este ficheiro reúne os componentes de terceiros do porte para Rust do Purple Pe
 | Tabelas de dados do Purple Pen (`symbols.xml`, `swopsamples.dat`, imagens do OCAD Toolbox, `AuthorityCodeToProj4.ds`) | `crates/pp-core/data/`, `crates/pp-map/data/` | Como o Purple Pen | Copiadas das fontes C# |
 | PDFium chromium/8100 | não incluído (instalador: sim) | BSD (PDFium); MIT (pdfium-binaries) | `licenses/`; ver pendência 2 |
 | Binários pré-compilados do Skia (via `skia-safe`) | descarregados pelo `cargo` na compilação | BSD de 3 cláusulas (Skia) | Não vêm no repositório |
+| `rfd` 0.17.2 (diálogos de ficheiros do sistema) | `Cargo.lock` | MIT | Acrescentado em 2026-12-14 a pedido do utilizador; traz `pollster` |
 | Crates Rust (crates.io) | `Cargo.lock` | ver tabelas abaixo | 430 pacotes de registo |
 
 ## Crates Rust

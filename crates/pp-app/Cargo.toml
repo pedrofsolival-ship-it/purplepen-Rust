@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 eframe.workspace = true
 egui.workspace = true
+rfd.workspace = true
 pp-core.workspace = true
 pp-graphics.workspace = true
 pp-app-core = { path = "../pp-app-core" }

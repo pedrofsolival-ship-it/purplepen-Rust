@@ -60,7 +60,7 @@ pub mod servicos;
 pub struct Programa(pub app::PurplePenApp);
 
 impl eframe::App for Programa {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.0.frame(ui);
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.0.frame_com_pai(ui, Some(frame));
     }
 }

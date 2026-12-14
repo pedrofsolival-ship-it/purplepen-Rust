@@ -108,7 +108,10 @@ pub fn to_raster(image: sk::Image) -> GraphicsResult<sk::Image> {
 /// unpremultiplied, no color space (no color management); `None` when Skia cannot decode it (`SkiaSharp 3`
 /// throws an `ArgumentException` for an unknown format, which `Skia_FileLoader` turns into `null`).
 pub fn decode_bitmap(data: &[u8]) -> Option<sk::Image> {
-    let mut codec = sk::Codec::from_data_with_decoders(sk::Data::new_copy(data), &bitmap_io::decoders())?;
+    let Some(mut codec) = sk::Codec::from_data_with_decoders(sk::Data::new_copy(data), &bitmap_io::decoders()) else {
+        // The formats this Skia build cannot decode (WebP, TIFF) go through the fallback of `bitmap_io`.
+        return bitmap_io::read_bitmap_from_stream(data).ok().map(|b| b.bitmap);
+    };
     let codec_info = codec.info();
     let alpha_type = match codec_info.alpha_type() {
         sk::AlphaType::Unpremul => sk::AlphaType::Premul,
