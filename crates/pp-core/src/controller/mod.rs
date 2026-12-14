@@ -834,6 +834,8 @@ pub struct Controller {
     in_change_map_file_check: bool,
     /// The route choice lines are shown over the course.
     show_route_choices: bool,
+    /// Which route choice lines are shown while they are shown.
+    route_show_mode: route_choices::RouteShowMode,
     /// The selected route choice line (start control, end control, route index).
     selected_route: Option<route_choices::RouteRef>,
     /// The copied item, for Paste and Duplicate (not in the C#).
@@ -874,6 +876,7 @@ impl Controller {
             change_num,
             in_change_map_file_check: false,
             show_route_choices: false,
+            route_show_mode: route_choices::RouteShowMode::All,
             selected_route: None,
             clipboard: None,
             keep_proportions: false,

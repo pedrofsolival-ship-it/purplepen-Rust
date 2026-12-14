@@ -37,6 +37,7 @@ fn with_event_db<R>(shared: &SharedController, f: impl FnOnce(&pp_core::event_db
 }
 use pp_core::change_event::MapExchangeType;
 use pp_core::controller::commands::{CourseProperties, LineProperties, TextProperties};
+use pp_core::controller::route_choices::RouteShowMode;
 use pp_core::controller::{CommandStatus, Controller, ControllerError, ControllerResult, PrintAreaKind};
 use pp_core::core_map_util::MapFileValidator;
 use pp_core::course_pdf::CoursePdfSettings;
@@ -95,6 +96,8 @@ pub struct MenuState {
     pub can_change_selected_route: bool,
     /// The route choice lines are shown over the course.
     pub show_route_choices_checked: bool,
+    /// What is shown of the route choice lines: all, the selected leg, or the selected leg and its neighbors.
+    pub route_show_mode: u8,
     /// The route choice lines are being selected and edited.
     pub select_route_choice_checked: bool,
     /// The selected route choice line is marked as the best route of its leg.
@@ -227,6 +230,7 @@ impl MenuState {
             can_add_route_choice: false,
             can_change_selected_route: false,
             show_route_choices_checked: false,
+            route_show_mode: 0,
             select_route_choice_checked: false,
             best_route_choice_checked: false,
             can_change_route_choice_length: false,
@@ -470,6 +474,9 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("DeleteRouteChoiceCommand", "delete_route_choice", can "CanChangeSelectedRoute" => |vm| vm.menu.can_change_selected_route),
     cmd!("SetBestRouteChoiceCommand", "set_best_route_choice", can "CanChangeSelectedRoute" => |vm| vm.menu.can_change_selected_route),
     cmd!("ToggleShowRouteChoicesCommand", "toggle_show_route_choices"),
+    cmd!("ShowAllRouteChoicesCommand", "show_all_route_choices"),
+    cmd!("ShowSelectedRouteChoicesCommand", "show_selected_route_choices"),
+    cmd!("ShowNeighborRouteChoicesCommand", "show_neighbor_route_choices"),
     cmd!("ToggleRouteChoiceLengthCommand", "toggle_route_choice_length", can "CanChangeRouteChoiceLength" => |vm| vm.menu.can_change_route_choice_length),
     cmd!("RemoveGapCommand", "remove_gap", can "CanRemoveGap" => |vm| vm.menu.can_remove_gap),
     cmd!("RemoveUnusedControlsCommand", "remove_unused_controls"),
@@ -680,6 +687,9 @@ impl MainWindowViewModel {
             "delete_route_choice" => self.delete_route_choice()?,
             "set_best_route_choice" => self.set_best_route_choice()?,
             "toggle_show_route_choices" => self.toggle_show_route_choices()?,
+            "show_all_route_choices" => self.set_route_show_mode(RouteShowMode::All)?,
+            "show_selected_route_choices" => self.set_route_show_mode(RouteShowMode::Selected)?,
+            "show_neighbor_route_choices" => self.set_route_show_mode(RouteShowMode::SelectedAndNeighbors)?,
             "toggle_route_choice_length" => self.toggle_route_choice_length()?,
             "remove_gap" => self.remove_gap()?,
             "remove_unused_controls" => self.remove_unused_controls()?,
@@ -764,6 +774,7 @@ impl MainWindowViewModel {
         m.can_add_route_choice = status_enabled(c.can_add_leg_route())?;
         m.can_change_selected_route = status_enabled(Ok(c.can_change_selected_route()))?;
         m.show_route_choices_checked = c.show_route_choices();
+        m.route_show_mode = c.route_show_mode() as u8;
         m.select_route_choice_checked = c.is_selecting_route_choice();
         m.best_route_choice_checked = c.selected_route_is_marked_best();
         m.can_change_route_choice_length = status_enabled(c.can_change_route_choice_length())?;
@@ -1663,6 +1674,15 @@ impl MainWindowViewModel {
                 c.default_command_mode();
             }
             c.set_show_route_choices(value);
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    /// Chooses which route choice lines are shown, and shows them.
+    pub fn set_route_show_mode(&mut self, mode: RouteShowMode) -> ControllerResult<()> {
+        self.ctl(|c| {
+            c.set_route_show_mode(mode);
             Ok(())
         })?;
         Ok(())

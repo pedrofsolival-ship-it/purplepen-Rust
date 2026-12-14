@@ -134,11 +134,11 @@ impl std::error::Error for MapDisplayError {}
 pub type MapDisplayChanged = Arc<dyn Fn() + Send + Sync>;
 
 /// Color of the best route choice line of a leg: green.
-const BEST_ROUTE_COLOR: [f32; 3] = [0.10, 1.00, 0.10];
+const BEST_ROUTE_COLOR: [f32; 3] = [0.05, 0.60, 0.05];
 /// Color of the shortest route choice line when another route was marked as the best one: red.
-const SHORTEST_ROUTE_COLOR: [f32; 3] = [1.00, 0.10, 0.10];
+const SHORTEST_ROUTE_COLOR: [f32; 3] = [0.65, 0.05, 0.05];
 /// Color of the other route choice lines: blue.
-const OTHER_ROUTE_COLOR: [f32; 3] = [0.00, 0.65, 1.00];
+const OTHER_ROUTE_COLOR: [f32; 3] = [0.00, 0.38, 0.65];
 /// Line width of a route choice line, in map mm.
 const ROUTE_WIDTH: f32 = 0.5;
 /// Line width of the selected route choice line, in map mm.
