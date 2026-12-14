@@ -232,7 +232,9 @@ jobs:
 
   publicar:
     needs: [versao, windows, linux, macos]
-    if: github.event_name != 'pull_request'
+    # O macOS não bloqueia a publicação: o GitHub tem por vezes falta de máquinas macOS e o .dmg pode ser anexado
+    # depois, repetindo a tarefa macos (a tarefa publicar volta a correr e acrescenta-o à release).
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.versao.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -254,8 +256,13 @@ jobs:
             "artefactos/purplepen-rs-setup-$VERSAO.exe"
             "artefactos/purple-pen-rs_${VERSAO}_amd64.deb"
             "artefactos/PurplePen-rs-$VERSAO-x86_64.AppImage"
-            "artefactos/PurplePen-rs-$VERSAO-mac-arm64.dmg"
           )
+          dmg="artefactos/PurplePen-rs-$VERSAO-mac-arm64.dmg"
+          if [ -f "$dmg" ]; then
+            ficheiros+=("$dmg")
+          else
+            echo "::warning::Sem o pacote do macOS (${dmg}): a release sai sem ele e o .dmg pode ser anexado depois."
+          fi
           ls -la "${ficheiros[@]}"
           sha256sum "${ficheiros[@]}"
           titulo="Purple Pen (Rust) $VERSAO"
