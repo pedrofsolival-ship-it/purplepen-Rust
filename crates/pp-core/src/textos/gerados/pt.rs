@@ -1298,6 +1298,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ),
     ("UIText", "ItemCourses_title", "Percursos"),
     ("UIText", "ItemDistribute_horizontal", "Na horizontal"),
+    ("UIText", "ItemDistribute_menu", "Distribuir"),
     ("UIText", "ItemDistribute_title", "Distribuir (três itens ou mais)"),
     ("UIText", "ItemDistribute_vertical", "Na vertical"),
     ("UIText", "ItemGeometry_angle", "Ângulo"),
