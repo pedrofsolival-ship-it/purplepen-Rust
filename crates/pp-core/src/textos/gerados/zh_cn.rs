@@ -234,7 +234,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("MiscText", "NoUnusedControls", "所有检查点都在一个线路中使用。"),
     ("MiscText", "OCAD", "OCAD"),
     ("MiscText", "OpenFileDialog_PurplePenFilter", "紫笔文件|*.ppen|所有文件|*.*"),
-    ("MiscText", "OpenImageDialog_Filter", "图像文件|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff"),
+    ("MiscText", "OpenImageDialog_Filter", "图像文件|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp"),
     ("MiscText", "OpenLastEvent", "打开“{0}”"),
     ("MiscText", "OpenOrienteeringMapper", "OOM"),
     ("MiscText", "PageTooSmall", "页面太小，无法打印任何说明。"),

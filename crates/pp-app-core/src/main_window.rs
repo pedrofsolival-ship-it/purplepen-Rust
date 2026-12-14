@@ -431,6 +431,12 @@ impl MainWindowViewModel {
         lock_controller(shared).crop_image(special_id, image, crop)
     }
 
+    /// Shows the selected item only on the course of the active tab (and on the all controls view).
+    pub fn show_selected_only_in_current_course(&mut self) -> ControllerResult<()> {
+        let Some(shared) = &self.controller else { return Ok(()) };
+        lock_controller(shared).show_special_only_in_current_course()
+    }
+
     /// Tells the controller whether the Alt key is held, before mouse events: with it, dragging does not snap
     /// to the guides.
     pub fn set_alt_held(&mut self, held: bool) {

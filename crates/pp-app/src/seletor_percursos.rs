@@ -301,7 +301,13 @@ impl SeletorPercursos {
             {
                 self.todos();
             }
-            if pp_ui::controlos::botao(&mut colunas[1], "None", pp_ui::controlos::EstiloBotao::Normal).clicked() {
+            if pp_ui::controlos::botao(
+                &mut colunas[1],
+                crate::t("CourseSelector_selectNone_Text", "None"),
+                pp_ui::controlos::EstiloBotao::Normal,
+            )
+            .clicked()
+            {
                 self.nenhum();
             }
         });

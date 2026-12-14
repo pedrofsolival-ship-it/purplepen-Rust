@@ -270,7 +270,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("MiscText", "NoUnusedControls", "すべてのコントロールがコースで使用されています。"),
     ("MiscText", "OCAD", "OCAD"),
     ("MiscText", "OpenFileDialog_PurplePenFilter", "Purple Pen ファイル|*.ppen|すべてのファイル|*.*"),
-    ("MiscText", "OpenImageDialog_Filter", "画像ファイル|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff"),
+    ("MiscText", "OpenImageDialog_Filter", "画像ファイル|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp"),
     ("MiscText", "OpenLastEvent", "\"{0}\" を開く"),
     ("MiscText", "OpenOrienteeringMapper", "OOM"),
     ("MiscText", "PageTooSmall", "ディスクリプションを印刷する用紙のサイズが小さすぎます。"),

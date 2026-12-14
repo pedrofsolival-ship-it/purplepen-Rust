@@ -229,16 +229,8 @@ impl JanelaPrincipal {
                         .resizable(true)
                         .frame(egui::Frame::new())
                         .show(ui, |ui| {
-                            let geometria = inst.geometria.as_ref();
                             let itens = inst.itens_selecionados;
-                            paineis_acoes.extend(paineis::painel_selecao(
-                                ui,
-                                &inst.selecao,
-                                geometria,
-                                inst.imagem.as_ref(),
-                                itens,
-                                inst.livre,
-                            ));
+                            paineis::painel_selecao(ui, &inst.selecao, itens);
                         });
                     egui::Panel::bottom("pp-vistas")
                         .frame(egui::Frame::new().fill(cor("SubtleBarBackground")).inner_margin(2.0))
@@ -306,7 +298,13 @@ impl JanelaPrincipal {
 
             // The banner and the map.
             egui::CentralPanel::no_frame().show(ui, |ui| {
-                let faixa = paineis::faixa_partes(ui, &self.faixa, inst, &mut self.icones);
+                let item = paineis::FerramentasItem {
+                    geometria: inst.geometria.as_ref(),
+                    imagem: inst.imagem.as_ref(),
+                    itens: inst.itens_selecionados,
+                    num_percurso: inst.com_evento && inst.separador > 0,
+                };
+                let faixa = paineis::faixa_partes(ui, &self.faixa, inst, &mut self.icones, &item);
                 if let Some(a) = faixa.acao {
                     paineis_acoes.push(a);
                 }
@@ -321,6 +319,12 @@ impl JanelaPrincipal {
                 }
                 let r = self.mapa.show_with(ui, guarda.as_deref_mut(), Some(adiar));
                 self.rects.insert("mapa".to_string(), r.rect);
+                // The position and size of the selected item, over the lower left corner of the map.
+                if let Some(g) = inst.geometria.as_ref()
+                    && let Some(a) = paineis::caixa_geometria(ui, r.rect, g, inst.livre)
+                {
+                    paineis_acoes.push(a);
+                }
                 if r.hovered() && ui.input(|i| i.pointer.is_moving() || i.pointer.any_down()) {
                     pedir_inatividade = true;
                 }
@@ -463,6 +467,8 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
             vm.distribute_items(Some(if horizontal { "horizontal" } else { "vertical" }))
         }
         AcaoPainel::RecortarImagem(item, imagem, corte) => vm.crop_image(item, imagem, corte),
+        AcaoPainel::SoNestePercurso => vm.show_selected_only_in_current_course(),
+        AcaoPainel::EscolherPercursos => vm.execute_command("ChangeDisplayedCoursesCommand", None).map(|_| ()),
     };
     if let Err(e) = r {
         eprintln!("Purple Pen: {e}");

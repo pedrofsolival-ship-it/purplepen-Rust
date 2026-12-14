@@ -69,6 +69,10 @@ pub enum AcaoPainel {
     Alinhar(&'static str),
     /// The selection panel distributes the items selected together (true: horizontally).
     Distribuir(bool),
+    /// The selection panel shows the selected item only on the course of the active tab (and on all controls).
+    SoNestePercurso,
+    /// The selection panel opens the window of the courses that show the selected item.
+    EscolherPercursos,
     /// The window of the crop of an image cropped it: the image, its cropped picture, and the part of the old picture
     /// taken away on each side (left, top, right, bottom), as fractions.
     RecortarImagem(pp_core::object_store::Id<pp_core::event_db::Special>, pp_core::event_db::EmbeddedImage, [f32; 4]),
@@ -78,18 +82,11 @@ pub enum AcaoPainel {
 // Selection panel
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The selection panel (`SelectionPanel.CreateTextBlocks`): a title, bold headers, indented lines, on white. When an
-/// item of the event is selected, the fields of its position and size follow (not in the C#).
-pub fn painel_selecao(
-    ui: &mut Ui,
-    partes: &[TextPart],
-    geometria: Option<&ItemGeometry>,
-    imagem: Option<&std::sync::Arc<pp_core::event_db::EmbeddedImage>>,
-    itens: usize,
-    livre: bool,
-) -> Option<AcaoPainel> {
+/// The selection panel (`SelectionPanel.CreateTextBlocks`): a title, bold headers, indented lines, on white; with the
+/// count of the items selected together (not in the C#). The tools of a selected item are in the course bar above the
+/// map, and its position and size in a box over the lower left corner of the map.
+pub fn painel_selecao(ui: &mut Ui, partes: &[TextPart], itens: usize) {
     const BASE: f32 = 15.0;
-    let mut acao = None;
     let fundo = pp_ui::tema::token_cor(ui.visuals().dark_mode, "PanelBackground");
     egui::Frame::new().fill(fundo).inner_margin(3.0).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
@@ -144,72 +141,119 @@ pub fn painel_selecao(
                     ))
                     .wrap(),
                 );
-                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-                ui.spacing_mut().interact_size.y = 20.0;
-                ui.add_enabled_ui(livre, |ui| acao = botoes_alinhar(ui, itens));
-            }
-            if let Some(g) = geometria {
-                ui.add_space(10.0);
-                ui.spacing_mut().item_spacing.y = 4.0;
-                ui.spacing_mut().interact_size.y = 20.0;
-                ui.add_enabled_ui(livre, |ui| acao = campos_geometria(ui, g));
-                if let Some(imagem) = imagem.filter(|_| g.kind == pp_core::event_db::SpecialKind::Image) {
-                    ui.add_space(6.0);
-                    let botao = ui.add_enabled(livre, egui::Button::new(crate::t("ImageCrop_button", "Crop Image...")));
-                    if botao
-                        .on_hover_text(crate::t(
-                            "ImageCrop_tip",
-                            "Keep only a part of the picture: the rest is cut away (Undo brings it back).",
-                        ))
-                        .clicked()
-                    {
-                        crate::recorte_imagem::abrir(ui.ctx(), g.special_id, imagem);
-                    }
-                }
             }
         });
     });
+}
+
+/// What the course bar needs to show the tools of the selected items (not in the C#).
+pub struct FerramentasItem<'a> {
+    /// The position and size of the one item selected.
+    pub geometria: Option<&'a ItemGeometry>,
+    /// Its picture, when it is an image.
+    pub imagem: Option<&'a std::sync::Arc<pp_core::event_db::EmbeddedImage>>,
+    /// The number of items selected together (0 for one or none).
+    pub itens: usize,
+    /// The tab of a course is open (not all controls).
+    pub num_percurso: bool,
+}
+
+impl FerramentasItem<'_> {
+    /// An item (or several) is selected: the bar shows their tools instead of the route choice tools.
+    pub fn ativas(&self) -> bool {
+        self.geometria.is_some() || self.itens >= 2
+    }
+}
+
+/// The tools of the selected items in the course bar (not in the C#): crop of an image, the courses that show the
+/// item, align and distribute for several items.
+fn ferramentas_item(ui: &mut Ui, f: &FerramentasItem<'_>) -> Option<AcaoPainel> {
+    let mut acao = None;
+    if let Some(g) = f.geometria {
+        if let Some(imagem) = f.imagem.filter(|_| g.kind == pp_core::event_db::SpecialKind::Image) {
+            let r = ui.button(crate::t("ImageCrop_button", "Crop Image...")).on_hover_text(crate::t(
+                "ImageCrop_tip",
+                "Keep only a part of the picture: the rest is cut away (Undo brings it back).",
+            ));
+            if r.clicked() {
+                crate::recorte_imagem::abrir(ui.ctx(), g.special_id, imagem);
+            }
+            ui.separator();
+        }
+        let so = ui
+            .add_enabled(f.num_percurso, egui::Button::new(crate::t("ItemCourses_onlyThis", "Only on This Course")))
+            .on_hover_text(crate::t(
+                "ItemCourses_onlyThis_tip",
+                "Hide the item on the other courses. It stays on the All Controls tab, where it can still be selected.",
+            ))
+            .on_disabled_hover_text(crate::t("ItemCourses_onlyThis_disabled", "Open the tab of a course first."));
+        if so.clicked() {
+            acao = Some(AcaoPainel::SoNestePercurso);
+        }
+        let escolher = ui
+            .button(crate::t("ItemCourses_choose", "Choose Courses..."))
+            .on_hover_text(crate::t("ItemCourses_choose_tip", "Choose the courses on which the item is shown."));
+        if escolher.clicked() {
+            acao = Some(AcaoPainel::EscolherPercursos);
+        }
+    }
+    if f.itens >= 2 {
+        ui.menu_button(crate::t("ItemAlign_title", "Align"), |ui| {
+            for (parametro, chave, ingles) in [
+                ("left", "ItemAlign_left", "Left"),
+                ("center", "ItemAlign_center", "Center"),
+                ("right", "ItemAlign_right", "Right"),
+                ("top", "ItemAlign_top", "Top"),
+                ("middle", "ItemAlign_middle", "Middle"),
+                ("bottom", "ItemAlign_bottom", "Bottom"),
+            ] {
+                if ui.button(crate::t(chave, ingles)).clicked() {
+                    acao = Some(AcaoPainel::Alinhar(parametro));
+                    ui.close();
+                }
+            }
+        });
+        ui.add_enabled_ui(f.itens >= 3, |ui| {
+            ui.menu_button(crate::t("ItemDistribute_menu", "Distribute"), |ui| {
+                if ui.button(crate::t("ItemDistribute_horizontal", "Horizontally")).clicked() {
+                    acao = Some(AcaoPainel::Distribuir(true));
+                    ui.close();
+                }
+                if ui.button(crate::t("ItemDistribute_vertical", "Vertically")).clicked() {
+                    acao = Some(AcaoPainel::Distribuir(false));
+                    ui.close();
+                }
+            })
+            .response
+            .on_disabled_hover_text(crate::t("ItemDistribute_title", "Distribute (three items or more)"));
+        });
+    }
     acao
 }
 
-/// The buttons to align and distribute the items selected together (not in the C#).
-fn botoes_alinhar(ui: &mut Ui, itens: usize) -> Option<AcaoPainel> {
+/// The position and size of the selected item in a box over the lower left corner of the map, see-through so that the
+/// map shows under it (not in the C#).
+pub fn caixa_geometria(ui: &Ui, mapa: Rect, g: &ItemGeometry, livre: bool) -> Option<AcaoPainel> {
     let mut acao = None;
-    ui.add_space(6.0);
-    ui.label(RichText::new(crate::t("ItemAlign_title", "Align")).strong());
-    let linhas: [[(&'static str, &'static str, &'static str); 3]; 2] = [
-        [
-            ("left", "ItemAlign_left", "Left"),
-            ("center", "ItemAlign_center", "Center"),
-            ("right", "ItemAlign_right", "Right"),
-        ],
-        [
-            ("top", "ItemAlign_top", "Top"),
-            ("middle", "ItemAlign_middle", "Middle"),
-            ("bottom", "ItemAlign_bottom", "Bottom"),
-        ],
-    ];
-    for linha in linhas {
-        ui.horizontal_wrapped(|ui| {
-            for (parametro, chave, ingles) in linha {
-                if ui.button(crate::t(chave, ingles)).clicked() {
-                    acao = Some(AcaoPainel::Alinhar(parametro));
-                }
-            }
+    let escuro = ui.visuals().dark_mode;
+    let fundo = pp_ui::tema::token_cor(escuro, "PanelBackground").gamma_multiply(0.72);
+    egui::Area::new(egui::Id::unique("pp-caixa-geometria"))
+        .order(egui::Order::Middle)
+        .pivot(egui::Align2::LEFT_BOTTOM)
+        .fixed_pos(mapa.left_bottom() + egui::vec2(8.0, -8.0))
+        .constrain_to(mapa)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(fundo)
+                .stroke(egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color.gamma_multiply(0.6)))
+                .corner_radius(6.0)
+                .inner_margin(egui::Margin::symmetric(8, 6))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+                    ui.spacing_mut().interact_size.y = 20.0;
+                    ui.add_enabled_ui(livre, |ui| acao = campos_geometria(ui, g));
+                });
         });
-    }
-    ui.add_space(4.0);
-    ui.label(RichText::new(crate::t("ItemDistribute_title", "Distribute (three items or more)")).strong());
-    ui.add_enabled_ui(itens >= 3, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::t("ItemDistribute_horizontal", "Horizontally")).clicked() {
-                acao = Some(AcaoPainel::Distribuir(true));
-            }
-            if ui.button(crate::t("ItemDistribute_vertical", "Vertically")).clicked() {
-                acao = Some(AcaoPainel::Distribuir(false));
-            }
-        });
-    });
     acao
 }
 
@@ -240,34 +284,23 @@ fn campos_geometria(ui: &mut Ui, g: &ItemGeometry) -> Option<AcaoPainel> {
         _ => RascunhoGeometria { base: *g, valores: valores_de(g), proporcoes: g.keep_proportions, editando: false },
     };
 
-    let preto = ui.visuals().strong_text_color();
-    let titulo = RichText::new(crate::t("ItemGeometry_title", "Position and size"))
-        .font(pp_ui::tema::fonte_negrito(15.0))
-        .color(preto);
     let dica = crate::t(
         "ItemGeometry_tip",
         "Top left corner of the item, in millimeters on the map. Type a value and press Enter, or drag over the number.",
     );
-    ui.label(titulo).on_hover_text(dica);
 
-    // One field a line, so that they fit in a narrow column.
+    // Two fields a line: X and Y, width and height, then the angle and «Keep proportions».
     let mut enviar = false;
     let mut editando = false;
     let com_tamanho = g.can_change_width || g.can_change_height;
-    let campos: [(usize, &str, &'static str, bool); 4] = [
-        (0, "ItemGeometry_x", "X", true),
-        (1, "ItemGeometry_y", "Y", true),
-        (2, "ItemGeometry_width", "Width", g.can_change_width),
-        (3, "ItemGeometry_height", "Height", g.can_change_height),
-    ];
-    egui::Grid::new("pp-geometria-grelha").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-        for (i, chave_texto, ingles, ativo) in campos {
-            if i >= 2 && !com_tamanho {
-                break;
-            }
+    let mut acao = None;
+    let mut campo =
+        |ui: &mut Ui, i: usize, chave_texto: &str, ingles: &'static str, ativo: bool, r: &mut RascunhoGeometria| {
             ui.label(crate::t(chave_texto, ingles)).on_hover_text(dica);
-            let campo = egui::DragValue::new(&mut r.valores[i]).speed(0.1).fixed_decimals(2).suffix(" mm");
-            let resp = ui.add_enabled_ui(ativo, |ui| ui.add_sized([110.0, 20.0], campo)).inner;
+            let (velocidade, decimais, sufixo) = if i == 4 { (1.0, 1, "°") } else { (0.1, 2, " mm") };
+            let valor =
+                egui::DragValue::new(&mut r.valores[i]).speed(velocidade).fixed_decimals(decimais).suffix(sufixo);
+            let resp = ui.add_enabled_ui(ativo, |ui| ui.add_sized([92.0, 20.0], valor)).inner;
             if resp.changed() && r.proporcoes && g.can_change_width && g.can_change_height {
                 if i == 2 {
                     r.valores[3] = r.valores[2] * g.height / g.width;
@@ -277,19 +310,22 @@ fn campos_geometria(ui: &mut Ui, g: &ItemGeometry) -> Option<AcaoPainel> {
             }
             editando |= resp.has_focus() || resp.dragged();
             enviar |= resp.drag_stopped() || resp.lost_focus();
+        };
+    egui::Grid::new("pp-geometria-grelha").num_columns(4).spacing([6.0, 4.0]).show(ui, |ui| {
+        campo(ui, 0, "ItemGeometry_x", "X", true, &mut r);
+        campo(ui, 1, "ItemGeometry_y", "Y", true, &mut r);
+        ui.end_row();
+        if com_tamanho {
+            campo(ui, 2, "ItemGeometry_width", "Width", g.can_change_width, &mut r);
+            campo(ui, 3, "ItemGeometry_height", "Height", g.can_change_height, &mut r);
             ui.end_row();
         }
         if g.angle.is_some() {
-            ui.label(crate::t("ItemGeometry_angle", "Angle"));
-            let campo = egui::DragValue::new(&mut r.valores[4]).speed(1.0).fixed_decimals(1).suffix("°");
-            let resp = ui.add_sized([110.0, 20.0], campo);
-            editando |= resp.has_focus() || resp.dragged();
-            enviar |= resp.drag_stopped() || resp.lost_focus();
+            campo(ui, 4, "ItemGeometry_angle", "Angle", true, &mut r);
             ui.end_row();
         }
     });
     // The box is shared with the handles on the map; images always keep their proportions.
-    let mut acao = None;
     if g.can_change_width && g.can_change_height {
         let imagem = g.kind == pp_core::event_db::SpecialKind::Image;
         let mut manter = g.keep_proportions;
@@ -378,12 +414,14 @@ pub fn faixa_partes(
     b: &CoursePartBannerViewModel,
     inst: &crate::nucleo::Instantaneo,
     icones: &mut crate::menus::Icones,
+    item: &FerramentasItem<'_>,
 ) -> SaidaFaixa {
     let livre = inst.livre;
     // Tab 0 is the all controls view, which has no legs.
     let com_percurso = inst.com_evento && inst.separador > 0;
     let mut saida = SaidaFaixa::default();
-    if !b.banner_visible && !com_percurso {
+    let com_item = item.ativas();
+    if !b.banner_visible && !com_percurso && !com_item {
         return saida;
     }
     let mut acao = None;
@@ -393,7 +431,15 @@ pub fn faixa_partes(
             // text on one line.
             ui.horizontal_wrapped(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                if com_percurso {
+                if com_item {
+                    // A selected item: its tools take the place of the route choice tools.
+                    if let Some(a) = ferramentas_item(ui, item) {
+                        acao = Some(a);
+                    }
+                    if b.banner_visible {
+                        ui.separator();
+                    }
+                } else if com_percurso {
                     for f in &FERRAMENTAS_ROTA {
                         let comando = f.comando;
                         let ativa = inst.pode(comando);

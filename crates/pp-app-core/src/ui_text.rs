@@ -166,7 +166,7 @@ pub fn OPEN_IMAGE_DIALOG_FILTER() -> &'static str {
     pp_core::textos::com_recuo(
         "MiscText",
         "OpenImageDialog_Filter",
-        "Image file|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff",
+        "Image file|*.jpg;*.jpeg;*.gif;*.png;*.bmp;*.tif;*.tiff;*.webp",
     )
 }
 /// `MiscText.ChangeMapFile_FileFilter`.
