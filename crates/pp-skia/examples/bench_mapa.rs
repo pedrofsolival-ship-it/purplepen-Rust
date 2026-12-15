@@ -55,5 +55,24 @@ fn main() {
     }
     println!("leitura_ms={}", load.iter().map(|v| format!("{v:.3}")).collect::<Vec<_>>().join(","));
     println!("desenho_ms={}", draw.iter().map(|v| format!("{v:.3}")).collect::<Vec<_>>().join(","));
-    let _ = RectangleF::default();
+    // Janela de 1200 x 800 px: 3 níveis de zoom x 20 posições (como o deslocamento e o zoom do ecrã).
+    let (vw, vh) = (1200i32, 800i32);
+    for (zi, k) in [1.0f32, 0.5, 0.25].iter().enumerate() {
+        let px = b.width / vw as f32 * k;
+        let (w, h) = (px * vw as f32, px * vh as f32);
+        let mut times = Vec::new();
+        for pass in 0..2 {
+            for i in 0..20 {
+                let f = i as f32 / 19.0;
+                let rect = RectangleF { x: b.x + (b.width - w).max(0.0) * f, y: b.y + (b.height - h).max(0.0) * f, width: w, height: h };
+                let t = Instant::now();
+                let mut tg = SkiaBitmapGraphicsTarget::new(vw, vh, false, Some(CmykColor::from_cmyk(0.0, 0.0, 0.0, 0.0)), rect, true, None, 1.0).unwrap();
+                let opts = RenderOptions { min_resolution: px, use_pattern_bitmaps: false, render_templates: RenderTemplateOption::MapOnly, blend_overprinted_colors: true, ..Default::default() };
+                map.draw(&mut tg, rect, &opts, None).unwrap();
+                let _ = tg.finish_bitmap().unwrap();
+                if pass == 1 { times.push(t.elapsed().as_secs_f64() * 1000.0); }
+            }
+        }
+        println!("janela{zi}_ms={}", times.iter().map(|v| format!("{v:.3}")).collect::<Vec<_>>().join(","));
+    }
 }
