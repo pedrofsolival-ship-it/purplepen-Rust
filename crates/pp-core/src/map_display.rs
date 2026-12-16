@@ -134,20 +134,20 @@ impl std::error::Error for MapDisplayError {}
 pub type MapDisplayChanged = Arc<dyn Fn() + Send + Sync>;
 
 /// Color of the best route choice line of a leg: green.
-const BEST_ROUTE_COLOR: [f32; 3] = [0.00, 0.50, 0.08];
+const BEST_ROUTE_COLOR: [f32; 3] = [0.00, 0.36, 0.06];
 /// Color of the shortest route choice line when another route was marked as the best one: red.
-const SHORTEST_ROUTE_COLOR: [f32; 3] = [0.78, 0.04, 0.04];
+const SHORTEST_ROUTE_COLOR: [f32; 3] = [0.62, 0.03, 0.03];
 /// Color of the other route choice lines: blue.
-const OTHER_ROUTE_COLOR: [f32; 3] = [0.02, 0.30, 0.78];
+const OTHER_ROUTE_COLOR: [f32; 3] = [0.02, 0.20, 0.60];
 /// Line width of a route choice line, in map mm.
-const ROUTE_WIDTH: f32 = 0.5;
+const ROUTE_WIDTH: f32 = 0.35;
 /// Line width of the selected route choice line, in map mm.
-const SELECTED_ROUTE_WIDTH: f32 = 0.8;
+const SELECTED_ROUTE_WIDTH: f32 = 0.55;
 /// Opacity of the core of a route choice line: the routes below and the map show through it.
-const ROUTE_ALPHA: f32 = 0.72;
+const ROUTE_ALPHA: f32 = 0.88;
 /// Opacity and width (times the width of the line) of the glow around a route choice line.
-const ROUTE_GLOW_ALPHA: f32 = 0.30;
-const ROUTE_GLOW_WIDTH: f32 = 2.6;
+const ROUTE_GLOW_ALPHA: f32 = 0.22;
+const ROUTE_GLOW_WIDTH: f32 = 2.0;
 
 /// The red, green and blue (0 to 1) of a route choice line of a color, as drawn on the map; for the route choice
 /// panel and the numbers of the routes.
