@@ -113,7 +113,9 @@ impl Default for Local {
 }
 
 /// Draws the part `regiao` of the sheet of a page (hundredths of an inch, y downward) on a bitmap of `w` by `h` pixels
-/// (`RecordedPageDrawing.DrawPageContents`: white paper, anti-aliased, the default color conversion).
+/// (`RecordedPageDrawing.DrawPageContents`: white paper, anti-aliased). The colors are converted with the SWOP profile, as
+/// the map viewer does (in C# the caller gives it for the CMYK model); the simple OCAD formula (the default of the Skia
+/// back end) gives lighter, neon-like colors that differ from the map on the screen.
 pub fn desenhar_pagina(pagina: &RecordedPrintPage, regiao: Rect, w: i32, h: i32) -> Option<egui::ColorImage> {
     let area = RectangleF::new(regiao.min.x, regiao.min.y, regiao.width(), regiao.height());
     let mut alvo = SkiaBitmapGraphicsTarget::new(
@@ -123,7 +125,7 @@ pub fn desenhar_pagina(pagina: &RecordedPrintPage, regiao: Rect, w: i32, h: i32)
         Some(CmykColor::from_cmyk(0.0, 0.0, 0.0, 0.0)),
         area,
         false,
-        None,
+        Some(pp_core::swop_color_converter::SwopColorConverter::instance()),
         1.0,
     )
     .ok()?;
