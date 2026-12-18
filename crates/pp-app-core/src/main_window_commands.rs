@@ -100,6 +100,8 @@ pub struct MenuState {
     pub route_show_mode: u8,
     /// The route choice lines are being selected and edited.
     pub select_route_choice_checked: bool,
+    /// A route choice line is being drawn on a leg.
+    pub add_route_choice_checked: bool,
     /// The selected route choice line is marked as the best route of its leg.
     pub best_route_choice_checked: bool,
     /// The active course can be measured along the route choices.
@@ -232,6 +234,7 @@ impl MenuState {
             show_route_choices_checked: false,
             route_show_mode: 0,
             select_route_choice_checked: false,
+            add_route_choice_checked: false,
             best_route_choice_checked: false,
             can_change_route_choice_length: false,
             route_choice_length_checked: false,
@@ -776,6 +779,7 @@ impl MainWindowViewModel {
         m.show_route_choices_checked = c.show_route_choices();
         m.route_show_mode = c.route_show_mode() as u8;
         m.select_route_choice_checked = c.is_selecting_route_choice();
+        m.add_route_choice_checked = c.is_drawing_leg_route();
         m.best_route_choice_checked = c.selected_route_is_marked_best();
         m.can_change_route_choice_length = status_enabled(c.can_change_route_choice_length())?;
         m.route_choice_length_checked = c.route_choice_length()?;
