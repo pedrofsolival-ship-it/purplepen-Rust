@@ -119,6 +119,36 @@ impl Configuracao {
     }
 }
 
+/// The log of the errors of the start, in the folder of the settings file.
+pub const REGISTO_ARRANQUE: &str = "PurplePen-startup.log";
+
+/// Appends an error of the start to [`REGISTO_ARRANQUE`] in `pasta` (created if missing); the path of the log, or
+/// `None` when it cannot be written. The release build for Windows has no console, so this is what is left of the
+/// message of `eprintln!`.
+pub fn registar_erro_arranque(pasta: &Path, erro: &str) -> Option<PathBuf> {
+    use std::io::Write;
+    let segundos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    std::fs::create_dir_all(pasta).ok()?;
+    let caminho = pasta.join(REGISTO_ARRANQUE);
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&caminho).ok()?;
+    writeln!(f, "{segundos} (seconds since 1970)\n{erro}\n").ok()?;
+    Some(caminho)
+}
+
+/// Tells the user that the start failed, as the program has no console in the release build: the error is written to
+/// the log in the folder of the settings and shown in a native message box (`rfd`, already used by the file dialogs).
+/// The dialog service of the program ([`ServicoDialogos`]) is drawn inside the window, which does not exist yet at
+/// this point, so it cannot be used here.
+pub fn comunicar_erro_arranque(cfg: &Configuracao, erro: &str) {
+    eprintln!("Purple Pen: {erro}");
+    let pasta = cfg.ficheiro_definicoes.parent().map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
+    let mut texto = erro.to_string();
+    if let Some(registo) = registar_erro_arranque(&pasta, erro) {
+        texto.push_str(&format!("\n\nLog: {}", registo.display()));
+    }
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Purple Pen").set_description(texto).show();
+}
+
 /// The drawing services of Skia (`RegisterServices`).
 pub fn servicos_mapa() -> MapServices {
     MapServices {
@@ -414,5 +444,31 @@ pub fn abrir_ficheiro(caminho: &std::path::Path) {
     let r = std::process::Command::new("xdg-open").arg(caminho).spawn();
     if let Err(e) = r {
         eprintln!("Purple Pen: cannot open {}: {e}", caminho.display());
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn pasta_temporaria(nome: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("pp-app-servicos-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        p
+    }
+
+    /// The failure of the start is written to a log file in the settings folder, which is created if missing, and
+    /// the next failures are appended.
+    #[test]
+    fn o_erro_de_arranque_fica_registado_na_pasta_de_definicoes() {
+        let pasta = pasta_temporaria("registo");
+        let Some(caminho) = registar_erro_arranque(&pasta, "cannot load the fonts") else {
+            panic!("the log is not written");
+        };
+        assert_eq!(caminho.parent(), Some(pasta.as_path()));
+        registar_erro_arranque(&pasta, "second error");
+        let texto = std::fs::read_to_string(&caminho).unwrap_or_default();
+        assert!(texto.contains("cannot load the fonts") && texto.contains("second error"), "{texto}");
+        let _ = std::fs::remove_dir_all(&pasta);
     }
 }

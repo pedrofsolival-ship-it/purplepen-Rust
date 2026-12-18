@@ -21,7 +21,8 @@ fn main() -> eframe::Result {
     metricas::iniciar();
     let cfg = Configuracao::do_ambiente();
     if let Err(e) = cfg.iniciar() {
-        eprintln!("Purple Pen: {e}");
+        // No console in the release build for Windows: log and message box (see the function).
+        pp_app::servicos::comunicar_erro_arranque(&cfg, &e);
     }
     // `InitUILanguage` (batch 6.1): the language of the settings, or else the one of the system.
     pp_app::servicos::iniciar_idioma();
