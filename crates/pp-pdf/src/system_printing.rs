@@ -451,7 +451,7 @@ mod cups {
         let sizes = crate::raster::page_sizes_of_file(job.pdf_path).unwrap_or_default();
         let jobs = lp_jobs(&sizes);
         if jobs.is_empty() {
-            return run_lp(job, job.title, &[]);
+            return run_lp(OsStr::new("lp"), job, job.title, &[]);
         }
         for (n, options) in jobs.iter().enumerate() {
             if n > 0 && progress.update("Printing", fraction(n, jobs.len())) {
@@ -463,20 +463,23 @@ mod cups {
             } else {
                 job.title.to_string()
             };
-            run_lp(job, &title, options)?;
+            run_lp(OsStr::new("lp"), job, &title, options)?;
         }
         Ok(())
     }
 
-    /// `lp -d <printer> -t <title> <options> <file>`.
-    fn run_lp(job: &PrintJob<'_>, title: &str, options: &[String]) -> PrintResult<()> {
-        let result = Command::new("lp")
+    /// `lp -d <printer> -t <title> <options> <file>`, with the program of `lp` given (a stand-in in the tests).
+    pub(super) fn run_lp(lp: &OsStr, job: &PrintJob<'_>, title: &str, options: &[String]) -> PrintResult<()> {
+        // An absolute path starts with a separator, so that a relative name that begins with "-" is not read by `lp`
+        // as an option. (`--` is not used: it could not be confirmed that every `lp` accepts it.)
+        let file = std::path::absolute(job.pdf_path).map_err(|e| PrintingError::Failed(e.to_string()))?;
+        let result = Command::new(lp)
             .arg("-d")
             .arg(job.printer)
             .arg("-t")
             .arg(title)
             .args(options)
-            .arg(job.pdf_path)
+            .arg(&file)
             .stdin(Stdio::null())
             .output()
             .map_err(not_available)?;
@@ -1088,12 +1091,17 @@ mod cups_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    /// A new folder of its own for each test.
-    fn folder(name: &str) -> PathBuf {
+    /// Writing a script while another thread starts a process fails with "text file busy" (the child that is
+    /// forked holds the open file for a moment), so these tests run one at a time.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    /// A new folder of its own for each test, and the lock that keeps the tests in turn.
+    fn folder(name: &str) -> (MutexGuard<'static, ()>, PathBuf) {
+        let turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let p = std::env::temp_dir().join(format!("pp-cups-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
-        p
+        (turn, p)
     }
 
     /// An executable shell script in the folder.
@@ -1106,7 +1114,7 @@ mod cups_tests {
 
     #[test]
     fn a_failing_lpstat_is_an_error_with_its_message() {
-        let dir = folder("lpstat-falha");
+        let (_turn, dir) = folder("lpstat-falha");
         let lpstat = script(
             &dir,
             "lpstat",
@@ -1122,7 +1130,7 @@ mod cups_tests {
 
     #[test]
     fn an_lpstat_that_lists_nothing_is_an_empty_list() {
-        let dir = folder("lpstat-vazio");
+        let (_turn, dir) = folder("lpstat-vazio");
         let lpstat = script(
             &dir,
             "lpstat",
@@ -1130,5 +1138,20 @@ mod cups_tests {
         );
         let printers = cups::installed_printers_with(lpstat.as_os_str()).unwrap();
         assert!(printers.names.is_empty() && printers.default.is_none());
+    }
+
+    #[test]
+    fn lp_gets_an_absolute_path_that_cannot_be_read_as_an_option() {
+        let (_turn, dir) = folder("lp-argumentos");
+        let log = dir.join("argumentos.txt");
+        let lp = script(&dir, "lp", &format!("for a in \"$@\"; do echo \"$a\"; done > '{}'", log.display()));
+        let pdf = PathBuf::from("-relativo.pdf");
+        let job = PrintJob { printer: "impressora", pdf_path: &pdf, title: "ensaio", output_file: None };
+        cups::run_lp(lp.as_os_str(), &job, "ensaio", &["-P".to_string(), "1-1".to_string()]).unwrap();
+        let args: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(str::to_string).collect();
+        assert_eq!(&args[..6], ["-d", "impressora", "-t", "ensaio", "-P", "1-1"]);
+        let file = args.last().unwrap();
+        assert_eq!(args.len(), 7, "{args:?}");
+        assert!(Path::new(file).is_absolute() && file.ends_with("-relativo.pdf"), "{file}");
     }
 }
