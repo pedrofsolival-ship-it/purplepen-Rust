@@ -210,7 +210,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-O teste de rasterização com o PDFium é saltado, com um aviso, se a biblioteca não estiver em `vendor/pdfium/`; com a variável `PP_EXIGIR_PDFIUM` definida (no CI), falha. Os testes de impressão por CUPS (Linux e macOS) só imprimem com `PP_IMPRESSORA_CUPS` definida com o nome de uma impressora virtual, por exemplo a do pacote `printer-driver-cups-pdf`.
+Os testes de rasterização com o PDFium falham, com uma mensagem que indica `bash pacotes/obter-pdfium.sh <plataforma>` (ou `PP_PDFIUM_DLL`), se a biblioteca não estiver em `vendor/pdfium/`; no CI define-se `PP_EXIGIR_PDFIUM`. Os testes de impressão por CUPS (Linux e macOS) só imprimem com `PP_IMPRESSORA_CUPS` definida com o nome de uma impressora virtual, por exemplo a do pacote `printer-driver-cups-pdf`.
 
 O CI ([`plataformas.yml`](.github/workflows/plataformas.yml)) corre os testes com o Rust estável. O `rustfmt` e o `clippy` correm com o Rust 1.99.1, a versão do projeto, porque os avisos do `clippy` mudam de versão para versão.
 
