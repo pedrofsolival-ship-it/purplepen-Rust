@@ -28,25 +28,14 @@ fn main() -> eframe::Result {
     pp_app::servicos::iniciar_idioma();
     // The printing of the system (batch 5.6): the default printer of Windows, changed with "Change Printer...".
     pp_app::servicos::definir_impressao(Some(pp_app::servicos::impressao_do_sistema()));
-    // `PROTO_IMPRESSORAS` (batch 6.0, only with the feature `galeria`): the list of the printers as this process, without
-    // a console in the release build, gets it ("Change Printer..."), written to the given file.
-    if let Some(ficheiro) = pp_app::gancho("PROTO_IMPRESSORAS").filter(|f| !f.is_empty()) {
-        std::thread::spawn(move || {
-            let texto = match pp_pdf::system_printing::installed_printers() {
-                Ok(p) => format!("OMISSAO {:?}\n{}\n", p.default, p.names.join("\n")),
-                Err(e) => format!("ERRO {e}\n"),
-            };
-            let _ = std::fs::write(ficheiro, texto);
-        });
-    }
+    ganchos::iniciar_impressoras();
     // The copies of the work kept by earlier failures and never restored (`PurgeStaleSnapshots`).
     let raiz = pp_app::recuperacao::pasta_raiz();
     pp_app::recuperacao::purgar_antigas(&raiz, pp_app::recuperacao::IDADE_MAXIMA);
-    // `CommandLineOptions`; `PROTO_FICHEIRO`: the event of the measurements (`measure.ps1` starts the program without
-    // arguments).
+    // `CommandLineOptions`; the event of the measurements (`PROTO_FICHEIRO`) when there is no argument.
     let mut opcoes = pp_app::recuperacao::Opcoes::ler(std::env::args().skip(1));
     if opcoes.ficheiro.is_none() {
-        opcoes.ficheiro = pp_app::gancho("PROTO_FICHEIRO").filter(|f| !f.is_empty());
+        opcoes.ficheiro = ganchos::ficheiro();
     }
     let (tamanho, titulo, redimensionavel) = if opcoes.ficheiro.is_some() {
         (janela_principal::TAMANHO, "Purple Pen", true)
@@ -68,9 +57,52 @@ fn main() -> eframe::Result {
         "Purple Pen",
         options,
         Box::new(move |cc| {
-            let escuro = pp_app::gancho("PROTO_THEME").is_some_and(|t| t == "dark");
+            let escuro = ganchos::tema_escuro();
             pp_ui::aplicar(&cc.egui_ctx, if escuro { pp_ui::Modo::Escuro } else { pp_ui::Modo::Claro });
             Ok(Box::new(Programa(PurplePenApp::com_opcoes(&cc.egui_ctx, cfg, opcoes))))
         }),
     )
+}
+
+/// The `PROTO_*` test hooks of the captures and of the measurements; they act only with the feature `galeria`
+/// ([`pp_app::gancho`]).
+mod ganchos {
+    /// `PROTO_IMPRESSORAS` (batch 6.0): the list of the printers as this process, without a console in the release
+    /// build, gets it ("Change Printer..."), written to the given file by a thread of its own. Whether it started.
+    pub fn iniciar_impressoras() -> bool {
+        let Some(ficheiro) = pp_app::gancho("PROTO_IMPRESSORAS").filter(|f| !f.is_empty()) else {
+            return false;
+        };
+        std::thread::spawn(move || {
+            let texto = match pp_pdf::system_printing::installed_printers() {
+                Ok(p) => format!("OMISSAO {:?}\n{}\n", p.default, p.names.join("\n")),
+                Err(e) => format!("ERRO {e}\n"),
+            };
+            let _ = std::fs::write(ficheiro, texto);
+        });
+        true
+    }
+
+    /// `PROTO_FICHEIRO`: the event of the measurements (`measure.ps1` starts the program without arguments).
+    pub fn ficheiro() -> Option<String> {
+        pp_app::gancho("PROTO_FICHEIRO").filter(|f| !f.is_empty())
+    }
+
+    /// `PROTO_THEME=dark`: starts with the dark theme.
+    pub fn tema_escuro() -> bool {
+        pp_app::gancho("PROTO_THEME").is_some_and(|t| t == "dark")
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    /// Without the feature `galeria` no hook acts, whatever the environment says (`pp_app::gancho`).
+    #[cfg(not(feature = "galeria"))]
+    #[test]
+    fn sem_a_funcionalidade_galeria_os_ganchos_de_ensaio_nao_atuam() {
+        use super::ganchos;
+        assert_eq!(ganchos::ficheiro(), None);
+        assert!(!ganchos::tema_escuro());
+        assert!(!ganchos::iniciar_impressoras());
+    }
 }
