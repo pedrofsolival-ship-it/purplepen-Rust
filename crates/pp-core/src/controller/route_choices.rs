@@ -17,6 +17,12 @@ use crate::selection_info::SelectionKind;
 /// A route choice line: the start and end controls of its leg and its index among the routes of the leg.
 pub type RouteRef = (Id<ControlPoint>, Id<ControlPoint>, usize);
 
+/// The index of a route as the `i32` of the change functions. An index too large for `i32` saturates: it stays out
+/// of range, so that removing it does nothing, as for any other index beyond the routes of the leg.
+fn route_index_as_i32(index: usize) -> i32 {
+    i32::try_from(index).unwrap_or(i32::MAX)
+}
+
 /// Which route choice lines are shown over the course.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RouteShowMode {
@@ -177,7 +183,7 @@ impl Controller {
             return Ok(false);
         };
         self.selected_route = None;
-        self.remove_leg_route(c1, c2, index as i32)?;
+        self.remove_leg_route(c1, c2, route_index_as_i32(index))?;
         Ok(true)
     }
 
@@ -198,9 +204,7 @@ impl Controller {
             return Ok(());
         };
         let new_value = if self.selected_route_is_marked_best() { None } else { Some(index) };
-        self.command(9105, command_name_text::SET_BEST_LEG_ROUTE(), |db| {
-            change_event::set_preferred_leg_route(db, c1, c2, new_value)
-        })
+        self.set_best_route(c1, c2, new_value)
     }
 
     /// Replaces the intermediate vertices of a route choice line, as one undo command.
@@ -260,6 +264,17 @@ impl Controller {
 #[cfg(test)]
 mod tests_modo {
     use super::*;
+
+    /// An index that fits is kept; one beyond `i32::MAX` saturates, so that it stays out of range (and the
+    /// removal does nothing) instead of wrapping to a negative or to a valid index.
+    #[test]
+    fn route_index_converts_without_wrapping() {
+        assert_eq!(route_index_as_i32(0), 0);
+        assert_eq!(route_index_as_i32(7), 7);
+        assert_eq!(route_index_as_i32(i32::MAX as usize), i32::MAX);
+        assert_eq!(route_index_as_i32(i32::MAX as usize + 1), i32::MAX);
+        assert_eq!(route_index_as_i32(usize::MAX), i32::MAX);
+    }
 
     /// The legs shown in each mode; with no selected route every leg is shown.
     #[test]

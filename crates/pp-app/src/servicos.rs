@@ -2,7 +2,7 @@
 //! finds its fonts, its settings file and its sample event, and the services it gives to the main window.
 //!
 //! - Fonts: `PP_FONTES`, else the folder `fonts` beside the executable, else the fonts of the C# sources
-//!   (`assets/fonts` of the repository), as the tests do.
+//!   (`assets/fonts` of the repository, only in development builds), as the tests do.
 //! - Settings: `PP_DEFINICOES`, else `%APPDATA%/PurplePen-rs/PurplePenSettings.json`: a file of its own, so that
 //!   the Rust program never writes the settings of the installed C# program.
 //! - Program folder (the `Samples` folder of the sample event): `PP_PASTA_PROGRAMA`, else the folder of the
@@ -83,20 +83,45 @@ fn pasta_de_dados_instalada(_exe: &Path, _nome: &str) -> Option<PathBuf> {
     None
 }
 
+/// The fonts of the repository, as a last resort of the development builds (`cargo run`). The release build does not
+/// carry the absolute path of the machine that built it.
+#[cfg(debug_assertions)]
+fn pasta_fontes_do_repositorio() -> Option<PathBuf> {
+    Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts"))
+}
+
+/// The release build has no folder of the repository to fall back on.
+#[cfg(not(debug_assertions))]
+fn pasta_fontes_do_repositorio() -> Option<PathBuf> {
+    None
+}
+
+/// The folder of the fonts: `pp_fontes` (the value of `PP_FONTES`) as given, else `fonts` beside the executable `exe`,
+/// else the folder of an installed package, else `repositorio` (only offered by development builds); `None` when
+/// there is none.
+fn escolher_pasta_fontes(
+    pp_fontes: Option<std::ffi::OsString>,
+    exe: &Path,
+    repositorio: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(p) = pp_fontes {
+        return Some(PathBuf::from(p));
+    }
+    let junto = exe.join("fonts");
+    if junto.is_dir() {
+        return Some(junto);
+    }
+    pasta_de_dados_instalada(exe, "fonts").or_else(|| repositorio.map(Path::to_path_buf))
+}
+
 impl Configuracao {
     /// The configuration from the environment (see the module).
     pub fn do_ambiente() -> Configuracao {
         let exe = pasta_executavel();
-        let pasta_fontes = std::env::var_os("PP_FONTES").map(PathBuf::from).unwrap_or_else(|| {
-            let junto = exe.join("fonts");
-            if junto.is_dir() {
-                junto
-            } else if let Some(instalada) = pasta_de_dados_instalada(&exe, "fonts") {
-                instalada
-            } else {
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts")
-            }
-        });
+        // Without any folder the path beside the executable is kept, and `iniciar` reports that it is missing.
+        let pasta_fontes =
+            escolher_pasta_fontes(std::env::var_os("PP_FONTES"), &exe, pasta_fontes_do_repositorio().as_deref())
+                .unwrap_or_else(|| exe.join("fonts"));
         let ficheiro_definicoes = std::env::var_os("PP_DEFINICOES")
             .map(PathBuf::from)
             .unwrap_or_else(|| pasta_de_definicoes().join("PurplePen-rs").join("PurplePenSettings.json"));
@@ -114,9 +139,45 @@ impl Configuracao {
     /// Reads the settings and loads the fonts (`UserSettings.Initialize`, `FontDesc.InitializeFonts`).
     pub fn iniciar(&self) -> Result<(), String> {
         UserSettings::initialize(&self.ficheiro_definicoes);
+        if !self.pasta_fontes.is_dir() {
+            return Err(format!(
+                "the folder of the fonts was not found: {}. Reinstall the program, or set PP_FONTES to the folder with the fonts.",
+                self.pasta_fontes.display()
+            ));
+        }
         initialize_fonts(&SkiaFontLoader, &self.pasta_fontes)
             .map_err(|e| format!("cannot load the fonts of {}: {e}", self.pasta_fontes.display()))
     }
+}
+
+/// The log of the errors of the start, in the folder of the settings file.
+pub const REGISTO_ARRANQUE: &str = "PurplePen-startup.log";
+
+/// Appends an error of the start to [`REGISTO_ARRANQUE`] in `pasta` (created if missing); the path of the log, or
+/// `None` when it cannot be written. The release build for Windows has no console, so this is what is left of the
+/// message of `eprintln!`.
+pub fn registar_erro_arranque(pasta: &Path, erro: &str) -> Option<PathBuf> {
+    use std::io::Write;
+    let segundos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    std::fs::create_dir_all(pasta).ok()?;
+    let caminho = pasta.join(REGISTO_ARRANQUE);
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&caminho).ok()?;
+    writeln!(f, "{segundos} (seconds since 1970)\n{erro}\n").ok()?;
+    Some(caminho)
+}
+
+/// Tells the user that the start failed, as the program has no console in the release build: the error is written to
+/// the log in the folder of the settings and shown in a native message box (`rfd`, already used by the file dialogs).
+/// The dialog service of the program ([`ServicoDialogos`]) is drawn inside the window, which does not exist yet at
+/// this point, so it cannot be used here.
+pub fn comunicar_erro_arranque(cfg: &Configuracao, erro: &str) {
+    eprintln!("Purple Pen: {erro}");
+    let pasta = cfg.ficheiro_definicoes.parent().map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
+    let mut texto = erro.to_string();
+    if let Some(registo) = registar_erro_arranque(&pasta, erro) {
+        texto.push_str(&format!("\n\nLog: {}", registo.display()));
+    }
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Purple Pen").set_description(texto).show();
 }
 
 /// The drawing services of Skia (`RegisterServices`).
@@ -414,5 +475,96 @@ pub fn abrir_ficheiro(caminho: &std::path::Path) {
     let r = std::process::Command::new("xdg-open").arg(caminho).spawn();
     if let Err(e) = r {
         eprintln!("Purple Pen: cannot open {}: {e}", caminho.display());
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn pasta_temporaria(nome: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("pp-app-servicos-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        p
+    }
+
+    /// The failure of the start is written to a log file in the settings folder, which is created if missing, and
+    /// the next failures are appended.
+    #[test]
+    fn o_erro_de_arranque_fica_registado_na_pasta_de_definicoes() {
+        let pasta = pasta_temporaria("registo");
+        let Some(caminho) = registar_erro_arranque(&pasta, "cannot load the fonts") else {
+            panic!("the log is not written");
+        };
+        assert_eq!(caminho.parent(), Some(pasta.as_path()));
+        registar_erro_arranque(&pasta, "second error");
+        let texto = std::fs::read_to_string(&caminho).unwrap_or_default();
+        assert!(texto.contains("cannot load the fonts") && texto.contains("second error"), "{texto}");
+        let _ = std::fs::remove_dir_all(&pasta);
+    }
+
+    fn criar(p: &Path) -> PathBuf {
+        let _ = std::fs::create_dir_all(p);
+        p.to_path_buf()
+    }
+
+    /// `PP_FONTES` wins, even when the folder does not exist (the user asked for it).
+    #[test]
+    fn pp_fontes_tem_prioridade() {
+        let raiz = pasta_temporaria("fontes-pp");
+        let exe = criar(&raiz.join("bin"));
+        criar(&exe.join("fonts"));
+        let pedida = raiz.join("outra");
+        let r = escolher_pasta_fontes(Some(pedida.clone().into_os_string()), &exe, None);
+        assert_eq!(r, Some(pedida));
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// The folder `fonts` beside the executable comes before the folder of the repository.
+    #[test]
+    fn pasta_junto_ao_executavel_antes_do_repositorio() {
+        let raiz = pasta_temporaria("fontes-junto");
+        let exe = criar(&raiz.join("bin"));
+        let junto = criar(&exe.join("fonts"));
+        let repo = criar(&raiz.join("repo"));
+        assert_eq!(escolher_pasta_fontes(None, &exe, Some(&repo)), Some(junto));
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// The folder of the package (`../share/purple-pen/fonts`) is used when nothing is beside the executable.
+    #[cfg(not(windows))]
+    #[test]
+    fn pasta_do_pacote_instalado() {
+        let raiz = pasta_temporaria("fontes-pacote");
+        let exe = criar(&raiz.join("bin"));
+        criar(&raiz.join("share").join("purple-pen").join("fonts"));
+        let Some(r) = escolher_pasta_fontes(None, &exe, None) else { panic!("no folder found") };
+        assert!(r.is_dir() && r.ends_with("fonts"), "{r:?}");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// The folder of the repository is the last resort, and only when the caller offers it (development builds).
+    #[test]
+    fn pasta_do_repositorio_so_como_ultimo_recurso() {
+        let raiz = pasta_temporaria("fontes-repo");
+        let exe = criar(&raiz.join("bin"));
+        let repo = criar(&raiz.join("repo"));
+        assert_eq!(escolher_pasta_fontes(None, &exe, Some(&repo)), Some(repo.clone()));
+        assert_eq!(escolher_pasta_fontes(None, &exe, None), None, "a release build has no such fallback");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// Without a folder of fonts the start fails with a message that says what is missing.
+    #[test]
+    fn sem_pasta_de_fontes_o_arranque_diz_o_que_falta() {
+        let raiz = pasta_temporaria("fontes-falta");
+        let cfg = Configuracao {
+            pasta_fontes: raiz.join("fonts"),
+            ficheiro_definicoes: raiz.join("definicoes.json"),
+            pasta_programa: raiz.clone(),
+        };
+        let Err(e) = cfg.iniciar() else { panic!("the start should fail") };
+        assert!(e.contains("PP_FONTES") && e.contains(&raiz.join("fonts").display().to_string()), "{e}");
+        let _ = std::fs::remove_dir_all(&raiz);
     }
 }

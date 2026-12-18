@@ -482,21 +482,42 @@ mod tests {
         pdf
     }
 
-    /// PDFium is there: always on Windows (the workspace copy) and when `PP_EXIGIR_PDFIUM` is set (the CI of Linux
-    /// and macOS); elsewhere a test that needs it is skipped, with a note, when the library is missing.
-    fn pdfium_present(test: &str) -> bool {
-        if cfg!(windows) || std::env::var_os("PP_EXIGIR_PDFIUM").is_some() || pdfium_library_path().is_file() {
-            return true;
+    /// Whether a test that needs PDFium can go on: always on Windows (the workspace copy), when `PP_EXIGIR_PDFIUM` is
+    /// set (the CI; a missing library then fails at the binding, with its own message) and when the library file is
+    /// there. Otherwise the message that says how to get it.
+    fn pdfium_availability(windows: bool, required: bool, library: &Path) -> Result<(), String> {
+        if windows || required || library.is_file() {
+            return Ok(());
         }
-        eprintln!("{test}: skipped, no PDFium library at {}", pdfium_library_path().display());
-        false
+        Err(format!(
+            "no PDFium library at {}: get it with `bash pacotes/obter-pdfium.sh linux-x64` (or the one of your platform), \
+             or set PP_PDFIUM_DLL to a library you have",
+            library.display()
+        ))
+    }
+
+    /// Fails with a clear message when PDFium is missing, instead of passing without testing anything.
+    fn require_pdfium(test: &str) {
+        let required = std::env::var_os("PP_EXIGIR_PDFIUM").is_some();
+        if let Err(message) = pdfium_availability(cfg!(windows), required, &pdfium_library_path()) {
+            panic!("{test} needs PDFium, {message}");
+        }
+    }
+
+    #[test]
+    fn a_missing_pdfium_is_not_a_silent_pass() {
+        let missing = Path::new("/nao/existe/libpdfium.so");
+        let message = pdfium_availability(false, false, missing).expect_err("a missing library is an error");
+        assert!(message.contains("obter-pdfium.sh") && message.contains("/nao/existe/libpdfium.so"), "{message}");
+        assert!(pdfium_availability(false, true, missing).is_ok(), "the CI binds it and fails there");
+        assert!(pdfium_availability(true, false, missing).is_ok(), "Windows has the workspace copy");
+        let here = std::env::current_exe().expect("this executable");
+        assert!(pdfium_availability(false, false, &here).is_ok(), "a library that exists");
     }
 
     #[test]
     fn a_page_is_rasterized_by_pdfium() {
-        if !pdfium_present("a_page_is_rasterized_by_pdfium") {
-            return;
-        }
+        require_pdfium("a_page_is_rasterized_by_pdfium");
         let pdf = half_black_pdf();
         let sizes = page_sizes(&pdf).expect("page sizes");
         assert_eq!((sizes.len(), sizes[0].width, sizes[0].height), (1, 72.0, 36.0));
@@ -536,9 +557,7 @@ mod tests {
     /// anti-aliased edges that cross the limits between bands.
     #[test]
     fn the_bands_have_the_pixels_of_the_whole_page() {
-        if !pdfium_present("the_bands_have_the_pixels_of_the_whole_page") {
-            return;
-        }
+        require_pdfium("the_bands_have_the_pixels_of_the_whole_page");
         // A diagonal, a circle (Bezier curves), a thin line and a grey fill, over the whole height.
         let content = "0 0 0 RG 3 w 5 5 m 290 395 l S \
             1 0 0 rg 150 200 m 150 255 105 300 50 300 c 105 300 150 345 150 400 c f \
