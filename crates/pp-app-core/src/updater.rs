@@ -171,15 +171,6 @@ pub fn parse_release_json(text: &str) -> Result<ReleaseInfo, UpdateError> {
     Ok(ReleaseInfo { tag_name, name, body, html_url, assets })
 }
 
-/// The installer among the assets: the first file named `purplepen-rs-setup-*.exe` (case-insensitive) that has a
-/// SHA-256.
-pub fn choose_installer(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
-    assets.iter().find(|a| {
-        let name = a.name.to_ascii_lowercase();
-        name.starts_with("purplepen-rs-setup-") && name.ends_with(".exe") && a.sha256.is_some()
-    })
-}
-
 /// The HTTP client: rustls with the ring provider and the WebPki root certificates, the user agent
 /// `PurplePen-rs/<version>`, 15 s to connect, redirects followed (the default). `timeout_global` is the total time
 /// allowed for a call (None: unlimited). Error statuses are returned as errors (the default of ureq 3).
@@ -361,6 +352,7 @@ pub fn launch_installer(installer: &Path) -> Result<(), UpdateError> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::installation::{Installation, choose_asset};
 
     const SAMPLE: &str = r#"{
       "url": "https://api.github.com/repos/o/r/releases/1",
@@ -426,10 +418,13 @@ mod tests {
     #[test]
     fn installer_choice() {
         let release = parse_release_json(SAMPLE).unwrap();
-        assert_eq!(choose_installer(&release.assets).map(|a| a.name.as_str()), Some("PurplePen-rs-Setup-0.2.0.exe"));
+        assert_eq!(
+            choose_asset(&Installation::Windows, &release.assets).map(|a| a.name.as_str()),
+            Some("PurplePen-rs-Setup-0.2.0.exe")
+        );
         let mut assets = release.assets;
         assets[1].sha256 = None;
-        assert!(choose_installer(&assets).is_none());
+        assert!(choose_asset(&Installation::Windows, &assets).is_none());
     }
 
     #[test]
@@ -489,7 +484,7 @@ mod tests {
     fn real_latest_release() {
         let release = fetch_latest_release().unwrap();
         assert!(release.tag_name.starts_with('v'));
-        let installer = choose_installer(&release.assets).unwrap();
+        let installer = choose_asset(&Installation::Windows, &release.assets).unwrap();
         assert_eq!(installer.sha256.as_deref().map(str::len), Some(64));
     }
 
@@ -498,7 +493,7 @@ mod tests {
     #[ignore = "network: downloads the installer of the latest release"]
     fn real_download() {
         let release = fetch_latest_release().unwrap();
-        let installer = choose_installer(&release.assets).unwrap();
+        let installer = choose_asset(&Installation::Windows, &release.assets).unwrap();
         let dir = std::env::temp_dir().join(format!("pp-updater-test-{}", std::process::id()));
         let mut calls = 0;
         let path = download(installer, &dir, |_| {
