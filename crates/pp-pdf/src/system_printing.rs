@@ -45,6 +45,8 @@ use pp_core::printing_abstractions::{
     DocumentPrinting, DrawPage, PrintResult, PrintingError, PrintingPaperSize, PrintingTarget,
 };
 use pp_core::progress::{NoProgress, ProgressSink, fraction};
+#[cfg(not(windows))]
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -395,11 +397,26 @@ mod cups {
 
     /// The printers (`lpstat -e`) and the default one (`lpstat -d`).
     pub(super) fn installed_printers() -> PrintResult<InstalledPrinters> {
-        let listed = Command::new("lpstat")
+        installed_printers_with(OsStr::new("lpstat"))
+    }
+
+    /// Like [`installed_printers`], with the program of `lpstat` given (a stand-in in the tests).
+    pub(super) fn installed_printers_with(lpstat: &OsStr) -> PrintResult<InstalledPrinters> {
+        let listed = Command::new(lpstat)
             .arg("-e")
             .stdin(Stdio::null())
             .output()
             .map_err(|e| PrintingError::Failed(format!("The printers of the system could not be listed: {e}")))?;
+        if !listed.status.success() {
+            // CUPS not running, for one: an empty list would hide it. (A success with no printers is a valid empty list.)
+            let errors = String::from_utf8_lossy(&listed.stderr);
+            let errors = errors.split_whitespace().collect::<Vec<_>>().join(" ");
+            return Err(PrintingError::Failed(format!(
+                "The printers of the system could not be listed ({}): {}",
+                listed.status,
+                if errors.is_empty() { "lpstat gave no message." } else { errors.as_str() }
+            )));
+        }
         let mut printers = InstalledPrinters::default();
         for line in String::from_utf8_lossy(&listed.stdout).lines() {
             let name = line.trim();
@@ -407,7 +424,7 @@ mod cups {
                 printers.names.push(name.to_string());
             }
         }
-        if let Ok(default) = Command::new("lpstat").arg("-d").stdin(Stdio::null()).output() {
+        if let Ok(default) = Command::new(lpstat).arg("-d").stdin(Stdio::null()).output() {
             let text = String::from_utf8_lossy(&default.stdout).into_owned();
             // "system default destination: NAME": the text after the last colon.
             if let Some(name) = text.lines().next().and_then(|l| l.rsplit_once(':')).map(|(_, n)| n.trim()) {
@@ -1061,5 +1078,57 @@ mod tests {
         let mut script = ScriptProcess::start(&mut powershell_command(SCRIPT_OF_TEST)).unwrap();
         let result = drive_job(&mut script, &job, &[], 1, &page, &mut NoProgress, limit);
         assert_eq!(Err(silent_script(limit)), result, "with an output file");
+    }
+}
+
+/// The CUPS side with stand-in scripts of `lpstat` and `lp` (no CUPS needed).
+#[cfg(all(test, not(windows)))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod cups_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A new folder of its own for each test.
+    fn folder(name: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("pp-cups-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    /// An executable shell script in the folder.
+    fn script(folder: &Path, name: &str, body: &str) -> PathBuf {
+        let path = folder.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_failing_lpstat_is_an_error_with_its_message() {
+        let dir = folder("lpstat-falha");
+        let lpstat = script(
+            &dir,
+            "lpstat",
+            "echo '  lpstat: Unable to connect to server   (scheduler not running)' >&2\nexit 1",
+        );
+        match cups::installed_printers_with(lpstat.as_os_str()) {
+            Err(PrintingError::Failed(text)) => {
+                assert!(text.contains("lpstat: Unable to connect to server (scheduler not running)"), "{text}");
+            }
+            other => panic!("expected an error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_lpstat_that_lists_nothing_is_an_empty_list() {
+        let dir = folder("lpstat-vazio");
+        let lpstat = script(
+            &dir,
+            "lpstat",
+            "case \"$1\" in -e) exit 0;; *) echo 'no system default destination'; exit 0;; esac",
+        );
+        let printers = cups::installed_printers_with(lpstat.as_os_str()).unwrap();
+        assert!(printers.names.is_empty() && printers.default.is_none());
     }
 }
