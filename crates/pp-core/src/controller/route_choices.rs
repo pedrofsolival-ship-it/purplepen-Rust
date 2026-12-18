@@ -204,9 +204,7 @@ impl Controller {
             return Ok(());
         };
         let new_value = if self.selected_route_is_marked_best() { None } else { Some(index) };
-        self.command(9105, command_name_text::SET_BEST_LEG_ROUTE(), |db| {
-            change_event::set_preferred_leg_route(db, c1, c2, new_value)
-        })
+        self.set_best_route(c1, c2, new_value)
     }
 
     /// Replaces the intermediate vertices of a route choice line, as one undo command.

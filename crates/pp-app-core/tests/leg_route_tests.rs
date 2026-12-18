@@ -228,3 +228,53 @@ fn best_route_mark_is_undone() {
     db.redo().unwrap();
     assert_eq!(marked(&db), vec![false, true]);
 }
+
+/// `toggle_selected_route_best` marks the selected route as the best one and, called again, removes the mark; each
+/// call is one undo command, and with no selected route it does nothing.
+#[test]
+fn toggle_selected_route_best_marks_and_unmarks_with_undo() {
+    let folder = common::new_temp_folder("toggle-best-route");
+    let demo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/briefing-escolha-rota-ecras/demo/Escolha de rota.ppen");
+    std::fs::copy(&demo, folder.join("evento.ppen")).unwrap();
+    let services = common::services_with(std::sync::Arc::new(common::RecordingDialogs::default()));
+    let vm = pp_app_core::main_window::MainWindowViewModel::new(services, common::CULTURE).unwrap();
+    let shared = vm.controller().unwrap().clone();
+    let mut c = shared.lock().unwrap();
+    assert!(c.load_initial_file(&folder.join("evento.ppen").to_string_lossy(), false));
+
+    // A leg of the event with routes (the first one has a single route).
+    let leg = c
+        .event_db()
+        .all_legs()
+        .into_iter()
+        .find(|l| query_event::get_leg_routes(c.event_db(), l.control_id1, l.control_id2).unwrap().len() == 1)
+        .unwrap();
+    let (c1, c2) = (leg.control_id1, leg.control_id2);
+    let preferred = |c: &pp_core::controller::Controller| {
+        query_event::get_leg_routes(c.event_db(), c1, c2).unwrap().iter().map(|r| r.preferred).collect::<Vec<_>>()
+    };
+    let before = preferred(&c);
+    assert_eq!(before, vec![false]);
+
+    // No selected route: nothing happens.
+    c.toggle_selected_route_best().unwrap();
+    assert_eq!(preferred(&c), before);
+
+    c.set_selected_route(Some((c1, c2, 0)));
+    assert!(!c.selected_route_is_marked_best());
+    c.toggle_selected_route_best().unwrap();
+    assert_eq!(preferred(&c), vec![true]);
+    assert!(c.selected_route_is_marked_best());
+    assert_eq!(c.get_undo_status().undo_name, Some(pp_core::command_name_text::SET_BEST_LEG_ROUTE().to_string()));
+
+    c.toggle_selected_route_best().unwrap();
+    assert_eq!(preferred(&c), before);
+    assert!(!c.selected_route_is_marked_best());
+
+    // Each toggle was one command: two undos return to the marked state and then to the start.
+    c.undo().unwrap();
+    assert_eq!(preferred(&c), vec![true]);
+    c.undo().unwrap();
+    assert_eq!(preferred(&c), before);
+}
