@@ -590,7 +590,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     (
         "StatusBarText",
         "AddingLegRoute",
-        "Click to add a point to the route; double-click the mouse wheel to save it. Esc cancels.",
+        "Click to add a point to the route; Enter, a click on the end control or a double-click saves it. Backspace removes the last point; Esc cancels.",
     ),
     (
         "StatusBarText",
@@ -1390,6 +1390,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "MainFrame_eventMenu_Text", "Eve_nt"),
     ("UIText", "MainFrame_exitMenu_Text", "E_xit"),
     ("UIText", "MainFrame_fileMenu_Text", "_File"),
+    ("UIText", "MainFrame_finishRouteChoiceMenu_Text", "_Finish Route Choice (Enter)"),
     ("UIText", "MainFrame_firstAidLocationToolStripMenuItem_Text", "First Aid Location"),
     ("UIText", "MainFrame_fontMetricsToolStripMenuItem_Text", "Font Metrics"),
     ("UIText", "MainFrame_forbiddenRouteMarkingToolStripMenuItem_Text", "Forbidden Route Marking"),
@@ -1459,6 +1460,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "MainFrame_registrationMarkToolStripMenuItem_Text", "Registration Mark"),
     ("UIText", "MainFrame_removeBendMenu_Text", "Remove B_end"),
     ("UIText", "MainFrame_removeGapMenu_Text", "Remove Ga_p"),
+    ("UIText", "MainFrame_removeRouteChoiceVertexMenu_Text", "Remove _Last Route Vertex (Backspace)"),
     ("UIText", "MainFrame_removeUnusedControlsMenu_Text", "Remove _Unused Controls..."),
     ("UIText", "MainFrame_reportMenu_Text", "_Reports"),
     ("UIText", "MainFrame_reportTesterToolStripMenuItem_Text", "Report Tester"),
@@ -2294,6 +2296,12 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "ReportText_RelayVariation_Title", "Relay Assignments for {0}"),
     ("UIText", "RouteChoiceBar_draw", "Draw Route"),
     ("UIText", "RouteChoiceBar_drawDisabledTip", "Select a leg first: click the line between two controls on the map."),
+    ("UIText", "RouteChoiceBar_finish", "Finish Route"),
+    (
+        "UIText",
+        "RouteChoiceBar_finishTip",
+        "Save the route choice being drawn (Enter). Backspace removes the last vertex; Esc cancels.",
+    ),
     ("UIText", "RouteChoiceBar_select", "Select Route"),
     ("UIText", "RouteChoiceBar_modeAll", "All routes"),
     ("UIText", "RouteChoiceBar_modeSelected", "Selected leg"),

@@ -473,6 +473,8 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("RedoCommand", "redo", can "CanRedo" => |vm| vm.menu.can_redo),
     cmd!("RemoveBendCommand", "remove_bend", can "CanRemoveBend" => |vm| vm.menu.can_remove_bend),
     cmd!("AddRouteChoiceCommand", "add_route_choice", can "CanAddRouteChoice" => |vm| vm.menu.can_add_route_choice),
+    cmd!("FinishRouteChoiceCommand", "finish_route_choice", can "IsDrawingRouteChoice" => |vm| vm.menu.add_route_choice_checked),
+    cmd!("RemoveRouteChoiceVertexCommand", "remove_route_choice_vertex", can "IsDrawingRouteChoice" => |vm| vm.menu.add_route_choice_checked),
     cmd!("SelectRouteChoiceCommand", "select_route_choice"),
     cmd!("DeleteRouteChoiceCommand", "delete_route_choice", can "CanChangeSelectedRoute" => |vm| vm.menu.can_change_selected_route),
     cmd!("SetBestRouteChoiceCommand", "set_best_route_choice", can "CanChangeSelectedRoute" => |vm| vm.menu.can_change_selected_route),
@@ -687,6 +689,8 @@ impl MainWindowViewModel {
             "remove_bend" => self.remove_bend()?,
             "add_route_choice" => self.add_route_choice()?,
             "select_route_choice" => self.select_route_choice()?,
+            "finish_route_choice" => self.finish_route_choice()?,
+            "remove_route_choice_vertex" => self.remove_route_choice_vertex()?,
             "delete_route_choice" => self.delete_route_choice()?,
             "set_best_route_choice" => self.set_best_route_choice()?,
             "toggle_show_route_choices" => self.toggle_show_route_choices()?,
@@ -1649,6 +1653,24 @@ impl MainWindowViewModel {
     /// Draws a route choice line on the selected leg.
     pub fn add_route_choice(&mut self) -> ControllerResult<()> {
         self.ctl(|c| c.begin_add_leg_route())?;
+        Ok(())
+    }
+
+    /// Saves the route choice line being drawn.
+    pub fn finish_route_choice(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| {
+            c.finish_leg_route();
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    /// Removes the last vertex of the route choice line being drawn.
+    pub fn remove_route_choice_vertex(&mut self) -> ControllerResult<()> {
+        self.ctl(|c| {
+            c.remove_last_leg_route_vertex();
+            Ok(())
+        })?;
         Ok(())
     }
 

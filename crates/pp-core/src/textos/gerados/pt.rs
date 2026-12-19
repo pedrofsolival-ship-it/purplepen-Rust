@@ -648,7 +648,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     (
         "StatusBarText",
         "AddingLegRoute",
-        "Clique para acrescentar um ponto à rota; faça duplo clique na roda do rato para a gravar. Esc cancela.",
+        "Clique para acrescentar um ponto à rota; Enter, um clique no controlo de destino ou um duplo clique grava-a. Backspace retira o último ponto; Esc cancela.",
     ),
     (
         "StatusBarText",
@@ -1481,6 +1481,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "MainFrame_eventMenu_Text", "Eve_nto"),
     ("UIText", "MainFrame_exitMenu_Text", "_Saír"),
     ("UIText", "MainFrame_fileMenu_Text", "_Ficheiro"),
+    ("UIText", "MainFrame_finishRouteChoiceMenu_Text", "_Concluir escolha de rota (Enter)"),
     ("UIText", "MainFrame_firstAidLocationToolStripMenuItem_Text", "Localização dos Primeiros Socorros"),
     ("UIText", "MainFrame_fontMetricsToolStripMenuItem_Text", "Métrica da Fonte"),
     ("UIText", "MainFrame_forbiddenRouteMarkingToolStripMenuItem_Text", "Marcação de rota proibida"),
@@ -1550,6 +1551,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "MainFrame_registrationMarkToolStripMenuItem_Text", "Marca de Mira"),
     ("UIText", "MainFrame_removeBendMenu_Text", "_Eliminar Curva"),
     ("UIText", "MainFrame_removeGapMenu_Text", "Remover Es_paço"),
+    ("UIText", "MainFrame_removeRouteChoiceVertexMenu_Text", "Retirar o _último vértice da rota (Backspace)"),
     ("UIText", "MainFrame_removeUnusedControlsMenu_Text", "Remover Controlos não _Utilizados..."),
     ("UIText", "MainFrame_reportMenu_Text", "_Relatórios"),
     ("UIText", "MainFrame_reportTesterToolStripMenuItem_Text", "Relatório de Teste"),
@@ -2464,6 +2466,12 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
         "UIText",
         "RouteChoiceBar_drawDisabledTip",
         "Selecione primeiro uma pernada: clique na linha entre dois controlos no mapa.",
+    ),
+    ("UIText", "RouteChoiceBar_finish", "Concluir rota"),
+    (
+        "UIText",
+        "RouteChoiceBar_finishTip",
+        "Grava a rota que está a desenhar (Enter). Backspace retira o último vértice; Esc cancela.",
     ),
     ("UIText", "RouteChoiceBar_select", "Selecionar rota"),
     ("UIText", "RouteChoiceBar_modeAll", "Todas as rotas"),

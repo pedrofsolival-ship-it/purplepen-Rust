@@ -47,7 +47,7 @@ As linhas de escolha de rota servem para comparar os caminhos possíveis de uma 
 
 | Comando | Atalho | Função |
 |---|---|---|
-| Desenhar escolha de rota | Ctrl+R | Desenha uma rota na pernada selecionada: cada clique acrescenta um ponto; duplo clique na roda do rato (ou no último ponto) grava; Esc cancela |
+| Desenhar escolha de rota | Ctrl+R | Desenha uma rota na pernada selecionada: cada clique acrescenta um ponto; Enter, o botão «Concluir rota», um clique no controlo de destino ou um duplo clique grava (e a rota nova fica selecionada); Backspace retira o último ponto; Esc cancela |
 | Selecionar linha de rota | Ctrl+Shift+R | Clicar numa linha seleciona-a; arrastar um ponto move-o; arrastar outro ponto da linha acrescenta um vértice; clique com o botão direito num ponto apaga-o; Delete apaga a rota |
 | Marcar como melhor rota | | Marca (ou desmarca) a rota selecionada como a melhor da pernada |
 | Apagar escolha de rota | | Apaga a rota selecionada |

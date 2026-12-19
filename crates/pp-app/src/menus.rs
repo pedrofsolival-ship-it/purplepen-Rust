@@ -471,7 +471,7 @@ pub fn teclas(ctx: &Context, inst: &Instantaneo, acoes: &mut Vec<Acao>) {
         )
     });
     for (a, comando) in lista {
-        if ctx.input_mut(|i| i.consume_shortcut(&a)) && inst.pode(comando) {
+        if inst.pode(comando) && ctx.input_mut(|i| i.consume_shortcut(&a)) {
             acoes.push(Acao::Comando(comando, None));
         }
     }

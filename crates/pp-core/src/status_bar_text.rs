@@ -113,7 +113,7 @@ pub fn ADDING_LEG_ROUTE() -> &'static str {
     crate::textos::com_recuo(
         "StatusBarText",
         "AddingLegRoute",
-        "Click to add a point to the route; double-click the mouse wheel to save it. Esc cancels.",
+        "Click to add a point to the route; Enter, a click on the end control or a double-click saves it. Backspace removes the last point; Esc cancels.",
     )
 }
 /// `SelectingRouteChoice`.

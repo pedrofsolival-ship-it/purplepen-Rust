@@ -503,6 +503,21 @@ pub fn faixa_partes(
                             saida.comandos.push(comando);
                         }
                     }
+                    // While a route is being drawn, a button saves it (the same as Enter).
+                    if crate::menus::ligacao("AddRouteChoiceChecked", inst, false).unwrap_or(false) {
+                        let concluir = ui
+                            .add_enabled(
+                                inst.pode("FinishRouteChoiceCommand"),
+                                egui::Button::new(crate::t("RouteChoiceBar_finish", "Finish Route")),
+                            )
+                            .on_hover_text(crate::t(
+                                "RouteChoiceBar_finishTip",
+                                "Save the route choice being drawn (Enter). Backspace removes the last vertex; Esc cancels.",
+                            ));
+                        if concluir.clicked() {
+                            saida.comandos.push("FinishRouteChoiceCommand");
+                        }
+                    }
                     if inst.mostrar_rotas {
                         modo_das_rotas(ui, inst, &mut saida);
                     }
