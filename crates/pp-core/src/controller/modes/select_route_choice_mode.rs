@@ -6,7 +6,8 @@
 //! - a right click on a vertex removes it;
 //! - Delete removes the whole route (through `delete_selection`), and the menu marks it as the best route.
 //!
-//! Esc ends the mode. The selected route is shown with a square on each vertex.
+//! Esc ends the mode, and so does a click that hits no route: that click then acts as in the normal mode. The
+//! selected route is shown with a square on each vertex.
 
 use super::{RouteDrawingHighlight, appearance_and_ratio, report};
 use crate::appearance::normal_course_appearance as nca;
@@ -229,10 +230,11 @@ impl CommandMode for SelectRouteChoiceMode {
                 DragAction::DelayedDrag
             }
             None => {
-                if controller.selected_route().is_some() {
-                    controller.set_selected_route(None);
-                    *display_update_needed = true;
-                }
+                // A press that hits no route leaves the tool (this clears the selected route): a click then selects
+                // what is under it (a control, a leg, ...) as in the normal mode, and a drag pans the map, so that
+                // the course setter never has to switch the tool off to go on working.
+                controller.default_command_mode();
+                *display_update_needed = true;
                 DragAction::DelayedMapPan
             }
         }
