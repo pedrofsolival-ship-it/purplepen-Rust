@@ -74,7 +74,7 @@ pub fn painel_rotas(ui: &mut Ui, inst: &crate::nucleo::Instantaneo) -> Vec<AcaoP
                             .wrap(),
                         );
                     }
-                    Some(resumo) => conteudo(ui, resumo, &mut acoes),
+                    Some(resumo) => conteudo(ui, resumo, inst.rota_selecionada, &mut acoes),
                 }
             });
         });
@@ -82,11 +82,76 @@ pub fn painel_rotas(ui: &mut Ui, inst: &crate::nucleo::Instantaneo) -> Vec<AcaoP
     acoes
 }
 
-/// The final distance and, for each leg, one line per route: a click chooses it (green) and shows it on the map; a
-/// click on the chosen route lets the shortest one be chosen again.
-fn conteudo(ui: &mut Ui, resumo: &RouteSummary, acoes: &mut Vec<AcaoPainel>) {
-    let final_ = crate::t("RoutePanel_final", "Final distance: {0}").replace("{0}", &quilometros(resumo.chosen));
-    ui.add(egui::Label::new(RichText::new(final_).strong().size(15.0)).wrap());
+/// The length of the course as it counts (the official one: along the best routes when the option of the course says
+/// so, else along the leg lines) and, apart, the other way of measuring it.
+fn comprimentos(resumo: &RouteSummary) -> (f32, String) {
+    if resumo.measured_along_routes {
+        (
+            resumo.chosen,
+            crate::t("RoutePanel_alongLines", "Along the leg lines: {0}").replace("{0}", &quilometros(resumo.straight)),
+        )
+    } else {
+        (
+            resumo.straight,
+            crate::t("RoutePanel_alongRoutes", "Along the best routes: {0}")
+                .replace("{0}", &quilometros(resumo.chosen)),
+        )
+    }
+}
+
+/// What the clicks on a route line do: a click on the line only shows the route on the map (it never changes the
+/// event); a click on the mark button marks the route as the best one of its leg, or, if it already is, removes the
+/// mark so that the shortest route is the best again.
+fn acoes_da_linha(
+    leg: &LegRouteChoices,
+    i: usize,
+    clicou_linha: bool,
+    clicou_marca: bool,
+    clicou_apagar: bool,
+) -> Vec<AcaoPainel> {
+    let (c1, c2) = (leg.control_id1, leg.control_id2);
+    let mut acoes = Vec::new();
+    if clicou_apagar {
+        acoes.push(AcaoPainel::ApagarRota(c1, c2, i));
+    }
+    if clicou_marca {
+        let marcada = leg.routes.get(i).is_some_and(|r| r.preferred);
+        acoes.push(AcaoPainel::EscolherRota(c1, c2, if marcada { None } else { Some(i) }));
+    }
+    if clicou_linha {
+        acoes.push(AcaoPainel::SelecionarRota(c1, c2, i));
+    }
+    acoes
+}
+
+/// The mark button of a route: a circle, full when the course setter marked the route as the best one of its leg.
+fn botao_marca(ui: &mut Ui, marcada: bool) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+    let visuals = ui.style().interact(&r);
+    let centro = rect.center();
+    ui.painter().circle_stroke(centro, 6.0, egui::Stroke::new(1.6, visuals.fg_stroke.color));
+    if marcada {
+        ui.painter().circle_filled(centro, 3.5, visuals.fg_stroke.color);
+    }
+    r
+}
+
+/// The length of the course and, for each leg, one line per route: a click on the line shows the route on the map,
+/// and the circle at its start marks it as the best route (a click on a marked circle removes the mark).
+fn conteudo(
+    ui: &mut Ui,
+    resumo: &RouteSummary,
+    selecionada: Option<pp_core::controller::route_choices::RouteRef>,
+    acoes: &mut Vec<AcaoPainel>,
+) {
+    let (oficial, outro) = comprimentos(resumo);
+    let titulo = crate::t("RoutePanel_courseLength", "Course length: {0}").replace("{0}", &quilometros(oficial));
+    ui.add(egui::Label::new(RichText::new(titulo).strong().size(15.0)).wrap());
+    ui.add(egui::Label::new(RichText::new(outro).weak()).wrap());
+    let mut por_rotas = resumo.measured_along_routes;
+    if ui.checkbox(&mut por_rotas, crate::t("RoutePanel_useRoutesLength", "Length along the best routes")).changed() {
+        acoes.push(AcaoPainel::AlternarComprimentoPorRotas);
+    }
     let intervalo = crate::t("RoutePanel_range", "Shortest {0} \u{b7} longest {1}")
         .replace("{0}", &quilometros(resumo.shortest))
         .replace("{1}", &quilometros(resumo.longest));
@@ -123,33 +188,29 @@ fn conteudo(ui: &mut Ui, resumo: &RouteSummary, acoes: &mut Vec<AcaoPainel>) {
             if !nota.is_empty() {
                 texto.push_str(&format!("   ({nota})"));
             }
-            let (r, apagar) = ui
+            let esta_selecionada = selecionada == Some((leg.control_id1, leg.control_id2, i));
+            let (r, marca, apagar) = ui
                 .horizontal(|ui| {
                     // The delete button first, so that it stays visible in a narrow column.
                     let apagar = botao_apagar(ui).on_hover_text(crate::t("RoutePanel_deleteTip", "Delete this route"));
                     apagar.surrender_focus();
+                    let marca = botao_marca(ui, route.preferred).on_hover_text(if route.preferred {
+                        crate::t("RoutePanel_unmarkTip", "Remove the mark (the shortest route is the best again)")
+                    } else {
+                        crate::t("RoutePanel_markTip", "Mark as the best route")
+                    });
+                    marca.surrender_focus();
                     amostra(ui, cor_rota(route.color));
                     let mut rt = RichText::new(texto);
                     if escolhida {
                         rt = rt.strong();
                     }
-                    (ui.selectable_label(escolhida, rt), apagar.clicked())
+                    (ui.selectable_label(esta_selecionada, rt), marca.clicked(), apagar.clicked())
                 })
                 .inner;
-            let r = r.on_hover_text(crate::t(
-                "RoutePanel_rowTip",
-                "Click to choose this route; click the chosen route again to go back to the shortest.",
-            ));
+            let r = r.on_hover_text(crate::t("RoutePanel_rowTip", "Click to show this route on the map."));
             r.surrender_focus();
-            if apagar {
-                acoes.push(AcaoPainel::ApagarRota(leg.control_id1, leg.control_id2, i));
-            }
-            if r.clicked() {
-                // A click on the marked route removes the mark; on any other route, marks it.
-                let nova = if route.preferred { None } else { Some(i) };
-                acoes.push(AcaoPainel::EscolherRota(leg.control_id1, leg.control_id2, nova));
-                acoes.push(AcaoPainel::SelecionarRota(leg.control_id1, leg.control_id2, i));
-            }
+            acoes.extend(acoes_da_linha(leg, i, r.clicked(), marca, apagar));
         }
     }
 }
@@ -161,5 +222,72 @@ mod tests {
     #[test]
     fn diferencas() {
         assert_eq!(metros(412.4), "412 m");
+    }
+
+    /// A leg with three routes: the second is marked as the best one.
+    fn perna_de_exemplo(marcada: Option<usize>) -> LegRouteChoices {
+        use pp_core::geometry::PointF;
+        use pp_core::object_store::Id;
+        use pp_core::route_choice::RouteChoice;
+        let rota = |i: usize, comprimento: f32| RouteChoice {
+            route_index: i,
+            path: vec![PointF::new(0.0, 0.0), PointF::new(1.0, 1.0)],
+            length: comprimento,
+            preferred: marcada == Some(i),
+            color: RouteColor::Other,
+        };
+        LegRouteChoices {
+            control_id1: Id::new(1),
+            control_id2: Id::new(2),
+            routes: vec![rota(0, 300.0), rota(1, 250.0), rota(2, 400.0)],
+            shortest_index: 1,
+            longest_index: 2,
+            best_index: marcada.unwrap_or(1),
+            leg_length: 280.0,
+        }
+    }
+
+    /// Looking at a route never changes the event: a click on the line only selects it.
+    #[test]
+    fn o_clique_na_linha_so_mostra_a_rota() {
+        let leg = perna_de_exemplo(None);
+        for i in 0..3 {
+            let acoes = acoes_da_linha(&leg, i, true, false, false);
+            assert_eq!(acoes.len(), 1);
+            assert!(matches!(acoes[0], AcaoPainel::SelecionarRota(_, _, k) if k == i));
+        }
+        assert!(acoes_da_linha(&leg, 0, false, false, false).is_empty());
+    }
+
+    /// The mark button marks an unmarked route and unmarks the marked one.
+    #[test]
+    fn o_botao_de_marca_marca_e_desmarca() {
+        let sem_marca = perna_de_exemplo(None);
+        let acoes = acoes_da_linha(&sem_marca, 2, false, true, false);
+        assert!(matches!(acoes.as_slice(), [AcaoPainel::EscolherRota(_, _, Some(2))]));
+        let com_marca = perna_de_exemplo(Some(2));
+        let acoes = acoes_da_linha(&com_marca, 2, false, true, false);
+        assert!(matches!(acoes.as_slice(), [AcaoPainel::EscolherRota(_, _, None)]));
+    }
+
+    /// The delete button deletes the route and nothing else.
+    #[test]
+    fn o_botao_de_apagar_so_apaga() {
+        let leg = perna_de_exemplo(None);
+        let acoes = acoes_da_linha(&leg, 1, false, false, true);
+        assert!(matches!(acoes.as_slice(), [AcaoPainel::ApagarRota(_, _, 1)]));
+    }
+
+    /// The length that counts is the one of the option of the course, and the other one is shown apart.
+    #[test]
+    fn o_comprimento_oficial_segue_a_opcao_do_percurso() {
+        let mut resumo = RouteSummary { straight: 7700.0, chosen: 8000.0, ..RouteSummary::default() };
+        let (oficial, outro) = comprimentos(&resumo);
+        assert_eq!(oficial, 7700.0);
+        assert!(outro.contains("8.00"), "{outro}");
+        resumo.measured_along_routes = true;
+        let (oficial, outro) = comprimentos(&resumo);
+        assert_eq!(oficial, 8000.0);
+        assert!(outro.contains("7.70"), "{outro}");
     }
 }

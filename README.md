@@ -47,23 +47,23 @@ As linhas de escolha de rota servem para comparar os caminhos possíveis de uma 
 
 | Comando | Atalho | Função |
 |---|---|---|
-| Desenhar escolha de rota | Ctrl+R | Desenha uma rota na pernada selecionada: cada clique acrescenta um ponto; duplo clique na roda do rato (ou no último ponto) grava; Esc cancela |
+| Desenhar escolha de rota | Ctrl+R | Desenha uma rota na pernada selecionada: cada clique acrescenta um ponto; Enter, o botão «Concluir rota», um clique no controlo de destino ou um duplo clique grava (e a rota nova fica selecionada); Backspace retira o último ponto; Esc cancela |
 | Selecionar linha de rota | Ctrl+Shift+R | Clicar numa linha seleciona-a; arrastar um ponto move-o; arrastar outro ponto da linha acrescenta um vértice; clique com o botão direito num ponto apaga-o; Delete apaga a rota |
 | Marcar como melhor rota | | Marca (ou desmarca) a rota selecionada como a melhor da pernada |
 | Apagar escolha de rota | | Apaga a rota selecionada |
 | Mostrar escolhas de rota | | Mostra ou oculta as rotas do percurso ativo (só no ecrã; nunca são impressas nem exportadas) |
 | Comprimento do percurso pela escolha de rota | | Opção do percurso ativo: mede o percurso pela melhor rota de cada pernada que as tenha |
 
-Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
+Quando uma pernada tem mais do que uma rota, cada rota leva no mapa o seu número («1», «2», ...), o mesmo do painel «Rotas», na cor da rota e com um contorno claro. Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
 
 **Painel «Rotas».** O terceiro botão da coluna esquerda («Descrições», «Ordenação», «Rotas») mostra:
 
-- **Distância final:** o percurso medido pelas rotas escolhidas, e por baixo a distância pelas rotas mais curtas e pelas mais longas.
-- **Uma linha por rota, em cada pernada:** o botão × para a apagar, a cor, o comprimento, a diferença para a mais curta e a indicação «mais curta» ou «mais longa».
+- **Comprimento do percurso:** o comprimento oficial, que segue a opção «Comprimento do percurso pela escolha de rota» (a caixa «Medir pelas melhores rotas» do painel liga e desliga essa opção). Por baixo, o comprimento medido da outra forma e a distância pelas rotas mais curtas e pelas mais longas.
+- **Uma linha por rota, em cada pernada:** o botão × para a apagar, o círculo para a marcar como a melhor (cheio quando está marcada), a cor, o comprimento, a diferença para a mais curta e a indicação «mais curta» ou «mais longa».
 
-Um clique numa rota escolhe-a (fica verde) e mostra-a no mapa. Um clique na rota escolhida volta à mais curta. Para apagar uma rota, use o × da sua linha, ou escolha-a no painel e prima Delete. Todas estas alterações podem ser anuladas (Ctrl+Z ou Editar > Anular).
+Um clique na linha de uma rota só a mostra no mapa (não altera o evento). Um clique no círculo marca-a como a melhor, e outro clique no círculo da rota marcada retira a marca, de modo que a mais curta volta a ser a melhor. Para apagar uma rota, use o × da sua linha, ou selecione-a no painel e prima Delete. As marcações e as remoções podem ser anuladas (Ctrl+Z ou Editar > Anular).
 
-As rotas são desenhadas com cores vivas, apenas no ecrã. Por baixo do traço, o mapa aparece com as cores invertidas, por isso as linhas do mapa continuam visíveis através da rota.
+As rotas são desenhadas só no ecrã, com traço escuro, translúcido e com um brilho suave à volta, por isso as linhas do mapa e as outras rotas continuam visíveis através dela. O botão «Desenhar rota» fica carregado enquanto se desenha, e, quando está desativado, a sua dica diz que é preciso selecionar primeiro uma pernada.
 
 Com uma rota selecionada, a barra de estado mostra o seu comprimento, o da melhor rota e o da linha da pernada. Quando o percurso tem rotas, o painel de seleção do percurso mostra também o comprimento medido da outra forma (pelas linhas das pernadas ou pela escolha de rota).
 

@@ -653,6 +653,11 @@ pub trait CommandMode: Send {
     /// Saves the route option being drawn (`AddLegRouteMode.Finish`).
     fn finish_leg_route(&mut self, controller: &mut Controller) {}
 
+    /// Removes the last vertex placed on the route option being drawn; false when there is none (not in the C#).
+    fn remove_last_route_vertex(&mut self, controller: &mut Controller) -> bool {
+        false
+    }
+
     /// This is the mode that selects and edits route choice lines.
     fn is_select_route_choice_mode(&self) -> bool {
         false
@@ -1360,6 +1365,12 @@ impl Controller {
         if self.is_drawing_leg_route() {
             self.with_mode((), |mode, c| mode.finish_leg_route(c));
         }
+    }
+
+    /// Removes the last vertex placed on the route option being drawn, if one is being drawn and has a vertex; the
+    /// route is then still drawn from the previous vertex (not in the C#).
+    pub fn remove_last_leg_route_vertex(&mut self) -> bool {
+        self.is_drawing_leg_route() && self.with_mode(false, |mode, c| mode.remove_last_route_vertex(c))
     }
 
     /// Runs a mouse event of the current mode and updates the display when it asks to.

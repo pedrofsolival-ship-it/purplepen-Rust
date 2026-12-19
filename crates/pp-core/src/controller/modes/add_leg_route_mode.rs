@@ -17,6 +17,7 @@ use crate::geometry::{self, PointF, RectangleF};
 use crate::highlights::MapViewerHighlight;
 use crate::matrix::Matrix;
 use crate::object_store::Id;
+use crate::query_event;
 use crate::status_bar_text;
 use pp_graphics::graphics_target::{GraphicsKey, GraphicsResult, GraphicsTarget};
 use pp_graphics::line_cap::LineCapMode;
@@ -28,6 +29,8 @@ use std::time::{Duration, Instant};
 const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
 /// ... and within this distance in pixels of the last vertex (`DoubleClickPixels`).
 const DOUBLE_CLICK_PIXELS: f32 = 5.0;
+/// A click this close, in pixels, to the center of the end control of the leg saves the route (not in the C#).
+const END_CLICK_PIXELS: f32 = 8.0;
 
 /// The mode to draw a route option on a leg by successive clicks (`AddLegRouteMode`).
 #[derive(Debug)]
@@ -80,8 +83,35 @@ impl AddLegRouteMode {
     pub fn finish(&mut self, controller: &mut Controller) {
         let intermediate = &self.points[1..];
         let result = controller.add_leg_route(self.control_id1, self.control_id2, intermediate);
+        let saved = result.is_ok();
         report(controller, result);
         controller.default_command_mode();
+        if saved {
+            // The new route is the last one of the leg: it stays selected, so that the course setter sees which one it
+            // is in the route choice panel (not in the C#).
+            let routes = query_event::get_leg_routes(controller.event_db(), self.control_id1, self.control_id2);
+            if let Ok(routes) = routes
+                && !routes.is_empty()
+            {
+                controller.set_selected_route(Some((self.control_id1, self.control_id2, routes.len() - 1)));
+            }
+        }
+    }
+
+    /// A click here saves the route: it is on the center of the end control, and at least one vertex was placed.
+    fn clicked_end_control(&self, location: PointF, pixel_size: f32) -> bool {
+        self.points.len() > 1
+            && geometry::distance(location, self.end_location) <= f64::from(pixel_size * END_CLICK_PIXELS)
+    }
+
+    /// Removes the last vertex placed, if any; the start center is never removed.
+    pub fn remove_last_vertex(&mut self) -> bool {
+        if self.points.len() <= 1 {
+            return false;
+        }
+        self.points.pop();
+        self.update_highlight();
+        true
     }
 
     /// Rebuilds the preview: from the start center through the vertices and the mouse position to the end center
@@ -149,7 +179,10 @@ impl CommandMode for AddLegRouteMode {
                 .is_some_and(|last| geometry::distance(location, *last) <= f64::from(pixel_size * DOUBLE_CLICK_PIXELS));
         self.last_left_down_time = Some(now);
 
-        if double_click {
+        // A click on the end control, after at least one vertex, saves the route (no vertex is added).
+        let on_end_control = self.clicked_end_control(location, pixel_size);
+
+        if double_click || on_end_control {
             // A double click on the last point saves the route (the second press adds no vertex).
             self.finish(controller);
         } else {
@@ -181,6 +214,10 @@ impl CommandMode for AddLegRouteMode {
 
     fn finish_leg_route(&mut self, controller: &mut Controller) {
         self.finish(controller);
+    }
+
+    fn remove_last_route_vertex(&mut self, _controller: &mut Controller) -> bool {
+        self.remove_last_vertex()
     }
 }
 
@@ -280,5 +317,53 @@ impl MapViewerHighlight for RouteDrawingHighlight {
 
     fn is_inverting(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A mode for a leg from (0, 0) to (100, 0), as if just started, with the given vertices already placed.
+    fn mode_with(vertices: &[PointF]) -> AddLegRouteMode {
+        let mut points = vec![PointF::new(0.0, 0.0)];
+        points.extend_from_slice(vertices);
+        let mut mode = AddLegRouteMode {
+            control_id1: Id::new(1),
+            control_id2: Id::new(2),
+            end_location: PointF::new(100.0, 0.0),
+            line_width: 0.35,
+            points,
+            mouse_location: None,
+            highlight: None,
+            last_left_down_time: None,
+        };
+        mode.update_highlight();
+        mode
+    }
+
+    /// Backspace takes the vertices off one at a time, and never the start of the route.
+    #[test]
+    fn the_last_vertex_can_be_removed_one_at_a_time() {
+        let mut mode = mode_with(&[PointF::new(30.0, 10.0), PointF::new(60.0, -10.0)]);
+        assert!(mode.remove_last_vertex());
+        assert_eq!(mode.points, vec![PointF::new(0.0, 0.0), PointF::new(30.0, 10.0)]);
+        assert!(mode.remove_last_vertex());
+        assert_eq!(mode.points, vec![PointF::new(0.0, 0.0)]);
+        assert!(!mode.remove_last_vertex(), "nothing is left to remove");
+        assert_eq!(mode.points.len(), 1);
+    }
+
+    /// A click on the end control saves the route only after a vertex was placed; a click elsewhere does not.
+    #[test]
+    fn a_click_on_the_end_control_finishes_only_with_a_vertex() {
+        let pixel = 0.5; // 0.5 mm per pixel: the hit radius is 4 mm
+        let without = mode_with(&[]);
+        assert!(!without.clicked_end_control(PointF::new(100.0, 0.0), pixel), "no vertex yet");
+        let with = mode_with(&[PointF::new(50.0, 10.0)]);
+        assert!(with.clicked_end_control(PointF::new(100.0, 0.0), pixel));
+        assert!(with.clicked_end_control(PointF::new(103.0, 2.0), pixel), "within the hit radius");
+        assert!(!with.clicked_end_control(PointF::new(110.0, 0.0), pixel), "too far");
+        assert!(!with.clicked_end_control(PointF::new(50.0, 10.0), pixel), "the last vertex is not the end control");
     }
 }

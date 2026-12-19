@@ -445,6 +445,7 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::EscolherRota(c1, c2, i) => vm.set_best_route(c1, c2, i),
         AcaoPainel::SelecionarRota(c1, c2, i) => vm.select_route(c1, c2, i),
         AcaoPainel::ApagarRota(c1, c2, i) => vm.delete_route(c1, c2, i),
+        AcaoPainel::AlternarComprimentoPorRotas => vm.toggle_route_choice_length(),
         AcaoPainel::EditarRecorte(nivel, forma) => vm.begin_edit_map_crop(nivel, forma),
         AcaoPainel::AplicarRecorte => vm.apply_map_crop(),
         AcaoPainel::CancelarRecorte => {

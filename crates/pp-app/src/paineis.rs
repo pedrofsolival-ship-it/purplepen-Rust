@@ -45,6 +45,8 @@ pub enum AcaoPainel {
     SelecionarRota(Id<ControlPoint>, Id<ControlPoint>, usize),
     /// The route choice panel deleted a route.
     ApagarRota(Id<ControlPoint>, Id<ControlPoint>, usize),
+    /// The route choice panel switched the option of the course that measures it along the best routes.
+    AlternarComprimentoPorRotas,
     /// The map panel starts editing the crop of a level with a shape.
     EditarRecorte(PrintAreaKind, MapCropShape),
     /// The map panel applies the crop being edited.
@@ -364,6 +366,8 @@ struct FerramentaRota {
     rotulo: (&'static str, &'static str),
     /// The tooltip: key and English text.
     dica: (&'static str, &'static str),
+    /// What to do first when the tool is disabled: key and English text, if it has one.
+    dica_desativada: Option<(&'static str, &'static str)>,
     /// The icon.
     icone: &'static str,
     /// The binding of its on state, if it has one.
@@ -376,13 +380,18 @@ const FERRAMENTAS_ROTA: [FerramentaRota; 3] = [
         comando: "AddRouteChoiceCommand",
         rotulo: ("RouteChoiceBar_draw", "Draw Route"),
         dica: ("MainFrame_addRouteChoiceToolStripButton_ToolTipText", "Draw Route Choice on the Selected Leg (Ctrl+R)"),
+        dica_desativada: Some((
+            "RouteChoiceBar_drawDisabledTip",
+            "Select a leg first: click the line between two controls on the map.",
+        )),
         icone: "png:routeChoiceDraw.png",
-        ligado: None,
+        ligado: Some("AddRouteChoiceChecked"),
     },
     FerramentaRota {
         comando: "SelectRouteChoiceCommand",
         rotulo: ("RouteChoiceBar_select", "Select Route"),
         dica: ("MainFrame_selectRouteChoiceToolStripButton_ToolTipText", "Select Route Choice Line (Ctrl+Shift+R)"),
+        dica_desativada: None,
         icone: "png:routeChoiceSelect.png",
         ligado: Some("SelectRouteChoiceChecked"),
     },
@@ -390,6 +399,7 @@ const FERRAMENTAS_ROTA: [FerramentaRota; 3] = [
         comando: "ToggleShowRouteChoicesCommand",
         rotulo: ("RouteChoiceBar_show", "Show Routes"),
         dica: ("MainFrame_showRouteChoicesToolStripButton_ToolTipText", "Show or Hide Route Choices"),
+        dica_desativada: None,
         icone: "png:routeChoiceShow.png",
         ligado: Some("ShowRouteChoicesChecked"),
     },
@@ -485,9 +495,27 @@ pub fn faixa_partes(
                             None => egui::Button::new(rotulo),
                         };
                         botao = botao.selected(ligado);
-                        let r = ui.add_enabled(ativa, botao).on_hover_text(crate::t(f.dica.0, f.dica.1));
+                        let mut r = ui.add_enabled(ativa, botao).on_hover_text(crate::t(f.dica.0, f.dica.1));
+                        if !ativa && let Some(motivo) = f.dica_desativada {
+                            r = r.on_disabled_hover_text(crate::t(motivo.0, motivo.1));
+                        }
                         if r.clicked() {
                             saida.comandos.push(comando);
+                        }
+                    }
+                    // While a route is being drawn, a button saves it (the same as Enter).
+                    if crate::menus::ligacao("AddRouteChoiceChecked", inst, false).unwrap_or(false) {
+                        let concluir = ui
+                            .add_enabled(
+                                inst.pode("FinishRouteChoiceCommand"),
+                                egui::Button::new(crate::t("RouteChoiceBar_finish", "Finish Route")),
+                            )
+                            .on_hover_text(crate::t(
+                                "RouteChoiceBar_finishTip",
+                                "Save the route choice being drawn (Enter). Backspace removes the last vertex; Esc cancels.",
+                            ));
+                        if concluir.clicked() {
+                            saida.comandos.push("FinishRouteChoiceCommand");
                         }
                     }
                     if inst.mostrar_rotas {

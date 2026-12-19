@@ -32,7 +32,7 @@ use crate::swop_color_converter::SwopColorConverter;
 use pp_graphics::fill_mode::AreaFillMode;
 use pp_graphics::graphics_target::{
     BitmapGraphicsTargetProvider, BitmapScaling, ColorConverter, GraphicsBitmap, GraphicsBitmapLoader, GraphicsError,
-    GraphicsKey, GraphicsPathPart, GraphicsPathPartKind, GraphicsResult, GraphicsTarget, TextMetrics,
+    GraphicsKey, GraphicsPathPart, GraphicsPathPartKind, GraphicsResult, GraphicsTarget, TextEffects, TextMetrics,
 };
 use pp_graphics::line_cap::LineCapMode;
 use pp_graphics::line_join::LineJoinMode;
@@ -148,6 +148,9 @@ const ROUTE_ALPHA: f32 = 0.88;
 /// Opacity and width (times the width of the line) of the glow around a route choice line.
 const ROUTE_GLOW_ALPHA: f32 = 0.22;
 const ROUTE_GLOW_WIDTH: f32 = 2.0;
+/// Height of the number of a route, in map mm, and the font that draws it (bold, so that it reads at a glance).
+const ROUTE_NUMBER_SIZE: f32 = 3.2;
+const ROUTE_NUMBER_FONT: &str = "Roboto";
 
 /// The red, green and blue (0 to 1) of a route choice line of a color, as drawn on the map; for the route choice
 /// panel and the numbers of the routes.
@@ -1006,7 +1009,57 @@ impl MapDisplay {
                 }
             }
         }
+        // The numbers of the routes, over every line, so that each route is told from the others (the color alone is
+        // not enough, and the route choice panel names them by number).
+        for line in route_overlay {
+            if let (Some(number), Some(at)) = (line.number, line.label_point()) {
+                self.draw_route_number(g, number, at, route_rgb(line.color))?;
+            }
+        }
         g.pop_anti_aliasing()
+    }
+
+    /// Draws the number of a route centered on a point: the color of the route inside a light outline, so that it
+    /// reads over the map and over the lines.
+    fn draw_route_number(
+        &self,
+        g: &mut dyn GraphicsTarget,
+        number: usize,
+        at: PointF,
+        rgb: [f32; 3],
+    ) -> GraphicsResult<()> {
+        let text = number.to_string();
+        let effects = TextEffects::BOLD;
+        let font = GraphicsKey::new();
+        g.create_font(font, ROUTE_NUMBER_FONT, ROUTE_NUMBER_SIZE, effects)?;
+        // Centered with the measured size of the text; without metrics, a digit is about 0.6 of the height wide.
+        let (width, height) =
+            match self.services.text_metrics.get_text_face_metrics(ROUTE_NUMBER_FONT, ROUTE_NUMBER_SIZE, effects) {
+                Ok(metrics) => {
+                    let size = metrics.get_text_size(&text);
+                    (size.width, size.height)
+                }
+                Err(_) => (0.6 * ROUTE_NUMBER_SIZE * text.len() as f32, ROUTE_NUMBER_SIZE),
+            };
+        let upper_left = PointF::new(at.x - width / 2.0, at.y - height / 2.0);
+        let (outline, fill) = (GraphicsKey::new(), GraphicsKey::new());
+        g.create_pen(
+            outline,
+            CmykColor::from_rgba(1.0, 1.0, 1.0, 0.85),
+            ROUTE_NUMBER_SIZE * 0.22,
+            LineCapMode::Round,
+            LineJoinMode::Round,
+            5.0,
+        )?;
+        g.create_solid_brush(fill, CmykColor::from_rgb(rgb[0], rgb[1], rgb[2]))?;
+        // The map is drawn with the y axis pointing up, and the text would come out upside down: it is mirrored back
+        // around its own center line.
+        g.push_transform(&Matrix::from_elements(1.0, 0.0, 0.0, -1.0, 0.0, 2.0 * at.y))?;
+        let drawn = g
+            .draw_text_outline(&text, font, outline, upper_left)
+            .and_then(|()| g.draw_text(&text, font, fill, upper_left));
+        g.pop_transform()?;
+        drawn
     }
 
     /// Draws the course map, anti-aliased unless printing and always blended (`DrawCourseMap`).

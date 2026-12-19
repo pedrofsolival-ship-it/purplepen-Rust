@@ -175,6 +175,7 @@ pub fn ligacao(nome: &str, i: &Instantaneo, ocultos: bool) -> Option<bool> {
         "RouteShowSelectedChecked" => m.route_show_mode == 1,
         "RouteShowNeighborsChecked" => m.route_show_mode == 2,
         "SelectRouteChoiceChecked" => m.select_route_choice_checked,
+        "AddRouteChoiceChecked" => m.add_route_choice_checked,
         "BestRouteChoiceChecked" => m.best_route_choice_checked,
         "RouteChoiceLengthChecked" => m.route_choice_length_checked,
         _ => return None,
@@ -470,7 +471,7 @@ pub fn teclas(ctx: &Context, inst: &Instantaneo, acoes: &mut Vec<Acao>) {
         )
     });
     for (a, comando) in lista {
-        if ctx.input_mut(|i| i.consume_shortcut(&a)) && inst.pode(comando) {
+        if inst.pode(comando) && ctx.input_mut(|i| i.consume_shortcut(&a)) {
             acoes.push(Acao::Comando(comando, None));
         }
     }
