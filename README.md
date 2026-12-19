@@ -54,7 +54,7 @@ As linhas de escolha de rota servem para comparar os caminhos possíveis de uma 
 | Mostrar escolhas de rota | | Mostra ou oculta as rotas do percurso ativo (só no ecrã; nunca são impressas nem exportadas) |
 | Comprimento do percurso pela escolha de rota | | Opção do percurso ativo: mede o percurso pela melhor rota de cada pernada que as tenha |
 
-Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
+Quando uma pernada tem mais do que uma rota, cada rota leva no mapa o seu número («1», «2», ...), o mesmo do painel «Rotas», na cor da rota e com um contorno claro. Cores: a melhor rota é verde e as outras são azuis. Sem marcação, a melhor rota é a mais curta; se o traçador marcar outra rota como a melhor, essa fica verde e a mais curta passa a vermelho.
 
 **Painel «Rotas».** O terceiro botão da coluna esquerda («Descrições», «Ordenação», «Rotas») mostra:
 
