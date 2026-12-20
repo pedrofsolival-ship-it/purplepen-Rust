@@ -106,6 +106,31 @@ impl SelectRouteChoiceMode {
         best.map(|(r, segment, _)| (r, segment))
     }
 
+    /// From the normal mode: if a visible route choice line is under the press (the caller has already ruled out the
+    /// objects of the course, so the leg wins any tie), starts this mode with that route selected and handles the
+    /// press as the mode would. `None` if no route is hit or the routes are hidden.
+    pub(super) fn enter_from_press(
+        controller: &mut Controller,
+        location: PointF,
+        pixel_size: f32,
+        display_update_needed: &mut bool,
+    ) -> Option<DragAction> {
+        if !controller.show_route_choices() {
+            return None;
+        }
+        let legs = controller.visible_route_choices().ok()?;
+        let (route, segment) = SelectRouteChoiceMode::route_at(&legs, None, location, pixel_size)?;
+        controller.set_selected_route(Some(route));
+        let mut mode = SelectRouteChoiceMode::new(controller);
+        if let Some((_, points)) = SelectRouteChoiceMode::selected_points(controller) {
+            mode.drag = Some((DragTarget::NewVertex(segment), points));
+        }
+        // The change of mode takes place when the press returns; the new mode already holds the drag state.
+        controller.set_command_mode(Some(Box::new(mode)));
+        *display_update_needed = true;
+        Some(DragAction::DelayedDrag)
+    }
+
     /// The status text when a route is selected: its number and length, the best route of the leg and the length
     /// of the leg line.
     fn selected_route_text(controller: &mut Controller) -> Option<String> {

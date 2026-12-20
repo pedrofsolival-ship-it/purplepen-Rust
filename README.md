@@ -48,7 +48,7 @@ As linhas de escolha de rota servem para comparar os caminhos possíveis de uma 
 | Comando | Atalho | Função |
 |---|---|---|
 | Desenhar escolha de rota | Ctrl+R | Desenha uma rota na pernada selecionada: cada clique acrescenta um ponto; Enter, o botão «Concluir rota», um clique no controlo de destino ou um duplo clique grava (e a rota nova fica selecionada); Backspace retira o último ponto; Esc cancela |
-| Selecionar linha de rota | Ctrl+Shift+R | Clicar numa linha seleciona-a; arrastar um ponto move-o; arrastar outro ponto da linha acrescenta um vértice; clique com o botão direito num ponto apaga-o; Delete apaga a rota. Um clique que não apanha nenhuma rota sai da ferramenta e atua como no modo normal (seleciona o que estiver por baixo), e um arrasto desloca o mapa |
+| Selecionar linha de rota | Ctrl+Shift+R | Clicar numa linha seleciona-a; arrastar um ponto move-o; arrastar outro ponto da linha acrescenta um vértice; clique com o botão direito num ponto apaga-o; Delete apaga a rota. Também funciona sem a ferramenta: no modo normal, premir sobre uma rota visível, longe de qualquer objeto do percurso, passa logo para esta edição (se a rota coincidir com a linha da pernada ou com um controlo, ganha a pernada ou o controlo). Um clique que não apanha nenhuma rota sai da ferramenta e atua como no modo normal (seleciona o que estiver por baixo), e um arrasto desloca o mapa |
 | Marcar como melhor rota | | Marca (ou desmarca) a rota selecionada como a melhor da pernada |
 | Apagar escolha de rota | | Apaga a rota selecionada |
 | Mostrar escolhas de rota | | Mostra ou oculta as rotas do percurso ativo (só no ecrã; nunca são impressas nem exportadas). Vêm mostradas por omissão |
