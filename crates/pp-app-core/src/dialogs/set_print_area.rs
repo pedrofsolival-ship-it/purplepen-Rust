@@ -291,6 +291,27 @@ impl SetPrintAreaDialogViewModel {
         self.locked(|s, c| s.check_rectangle_moved_with(c));
     }
 
+    /// The rectangle was drawn or resized with the mouse: the paper takes its size, `Automatic` turns off and the
+    /// update is sent. True when there was such a change.
+    pub fn apply_mouse_resize_with(&mut self, controller: Option<&mut Controller>) -> bool {
+        let Some(c) = controller else {
+            return false;
+        };
+        let Some(rectangle) = c.take_print_area_resized() else {
+            return false;
+        };
+        let Ok((width, height, landscape)) = c.paper_size_for_rectangle(self.kind(), rectangle, self.paper_margin)
+        else {
+            return false;
+        };
+        self.paper_width = width;
+        self.paper_height = height;
+        self.landscape = landscape;
+        self.automatic = false;
+        self.send_print_area_update(Some(c));
+        true
+    }
+
     /// `Confirm` with the locked controller: ends the mode and sets the print area.
     pub fn confirm_with(&mut self, controller: Option<&mut Controller>) {
         let Some(c) = controller else {
@@ -299,6 +320,8 @@ impl SetPrintAreaDialogViewModel {
         if self.finished.load(Ordering::SeqCst) {
             return;
         }
+        // A resize that the window has not seen yet.
+        self.apply_mouse_resize_with(Some(&mut *c));
         self.finished.store(true, Ordering::SeqCst);
         let print_area = self.build_print_area(Some(&mut *c));
         let _ = c.end_set_print_area(self.kind(), &print_area);

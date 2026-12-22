@@ -433,6 +433,8 @@ pub trait RectangleSelect {
     fn set_allow_dragging(&mut self, allow: bool);
     /// The rectangle can be resized (`AllowResize`).
     fn set_allow_resize(&mut self, allow: bool);
+    /// The rectangle, if its size was changed with the mouse since the last call or the last `set_rectangle`.
+    fn take_resized(&mut self) -> Option<RectangleF>;
 }
 
 /// A modal, multi-step command (`ICommandMode`). The default methods are those of `BaseMode`. The controller is

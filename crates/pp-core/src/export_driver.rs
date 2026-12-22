@@ -659,6 +659,25 @@ impl ExportController {
         Ok(print_rectangle)
     }
 
+    /// The paper (width, height, landscape) whose printable area, inside the margins, is a rectangle of the map at
+    /// the print scale of the course: the inverse of the page size of [`Self::get_print_area_rectangle`]. Sizes are
+    /// in hundredths of an inch, the sides in portrait order.
+    pub fn paper_size_for_rectangle(
+        &self,
+        course_designator: &CourseDesignator,
+        rectangle: RectangleF,
+        margins: i32,
+    ) -> Result<(i32, i32, bool), ExportError> {
+        let course_designator =
+            query_event::add_default_variation_if_necessary(&self.event_db, course_designator).map_err(export_err)?;
+        let course_view =
+            CourseView::create_positioning_course_view(&self.event_db, &course_designator).map_err(export_err)?;
+        let mm_per_page_unit = 0.254 * course_view.scale_ratio();
+        let page = |length: f32| (length / mm_per_page_unit).round() as i32 + 2 * margins;
+        let (width, height) = (page(rectangle.width), page(rectangle.height));
+        Ok((width.min(height), width.max(height), width > height))
+    }
+
     /// Sets the output directory to the directory of the event file or of the map file when asked
     /// (`SetOutputDirectory`).
     fn output_directory(&self, file_directory: bool, map_directory: bool, output_directory: &mut String) {

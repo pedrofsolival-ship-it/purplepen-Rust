@@ -230,22 +230,33 @@ pub fn desenhar(
             reacoes.fetch_sub(1, Ordering::SeqCst);
         }));
     }
-    // The poll of `UpdateTimer_Tick` (the rectangle was dragged away from the automatic one), one at a time and only
-    // when the controller has received every change. When the rectangle was moved, `Automatic` is turned off in the
+    // The poll of `UpdateTimer_Tick` (the rectangle was resized with the mouse, or dragged away from the automatic
+    // one), one at a time and only when the controller has received every change. The new paper size of a resize is
+    // written in the shared view model; when the rectangle was resized or moved, `Automatic` is turned off in the
     // shared view model (locked only for that, after the controller), unless the user changed a field meanwhile (a
     // change is written with the view model locked by the interface, and counted in `reacoes` in the same frame).
     if sondar && fim.is_none() && reacoes.load(Ordering::SeqCst) == 0 && !sondagem.swap(true, Ordering::SeqCst) {
         let reacoes = Arc::clone(&reacoes);
         let sondagem = Arc::clone(&sondagem);
         tarefas.push(tarefa(Arc::clone(&controlador), vm.clone(), move |copia, c| {
-            if !copia.is_finished() && copia.automatic() && reacoes.load(Ordering::SeqCst) == 0 {
-                copia.check_rectangle_moved_with(Some(c));
-                if !copia.automatic() {
+            if !copia.is_finished() && reacoes.load(Ordering::SeqCst) == 0 {
+                let automatico = copia.automatic();
+                let redimensionado = copia.apply_mouse_resize_with(Some(c));
+                if !redimensionado && automatico {
+                    copia.check_rectangle_moved_with(Some(c));
+                }
+                if redimensionado || automatico && !copia.automatic() {
                     let mut guarda = bloquear(&*partilhado);
                     if reacoes.load(Ordering::SeqCst) == 0
                         && let Some(vm) = guarda.downcast_mut::<SetPrintAreaDialogViewModel>()
                     {
+                        // Only the fields: with no controller, the setters send nothing.
                         vm.set_automatic_with(false, None);
+                        if redimensionado {
+                            vm.set_paper_width_with(copia.paper_width(), None);
+                            vm.set_paper_height_with(copia.paper_height(), None);
+                            vm.set_landscape_with(copia.landscape(), None);
+                        }
                     }
                 }
             }
