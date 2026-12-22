@@ -17,11 +17,12 @@ fn textos(forma: &Shape, saida: &mut Vec<(String, Rect)>) {
 /// Draws the field in a frame; the text shown and its center.
 fn quadro(ctx: &Context, campo: DragValue<'_>, eventos: Vec<Event>) -> (String, Pos2) {
     let mut campo = Some(campo);
-    let saida = ctx.run_ui(RawInput { events: eventos, ..Default::default() }, |ui| {
+    let mut saida = ctx.run_ui(RawInput { events: eventos, ..Default::default() }, |ui| {
         if let Some(c) = campo.take() {
             ui.add(c);
         }
     });
+    saida.textures_delta.clear();
     let mut achados = Vec::new();
     saida.shapes.iter().for_each(|s| textos(&s.shape, &mut achados));
     let (texto, rect) = achados.into_iter().next().expect("the text of the field");

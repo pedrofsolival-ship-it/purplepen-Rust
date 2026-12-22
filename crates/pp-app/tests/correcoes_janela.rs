@@ -32,9 +32,10 @@ fn janela_principal(canto: Pos2, monitor: Vec2) -> Rect {
     info.monitor_size = Some(monitor);
     info.outer_rect = Some(Rect::from_min_size(canto, interior + MOLDURA));
     info.inner_rect = Some(Rect::from_min_size(canto + vec2(8.0, 31.0), interior));
-    let _ = ctx.run_ui(input.clone(), |ui| app.frame(ui));
+    ctx.run_ui(input.clone(), |ui| app.frame(ui)).textures_delta.clear();
     app.abrir(InitialScreenAction::OpenFile(pasta.join("does not exist.ppen").to_string_lossy().into_owned()));
-    let saida = ctx.run_ui(input, |ui| app.frame(ui));
+    let mut saida = ctx.run_ui(input, |ui| app.frame(ui));
+    saida.textures_delta.clear();
     let (mut posicao, mut tamanho) = (canto, interior);
     for comando in saida.viewport_output.values().flat_map(|v| &v.commands) {
         match comando {
