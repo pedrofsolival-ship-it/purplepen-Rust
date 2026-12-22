@@ -101,6 +101,8 @@ pub struct MainWindowViewModel {
     // Settings remembered across invocations of the export and printing dialogs; the export ones are reset when
     // a new map file is loaded.
     pub(crate) ocad_creation_settings_previous: Option<OcadCreationSettings>,
+    /// The user was told that the Roboto fonts are not installed.
+    pub(crate) roboto_fonts_told: bool,
     pub(crate) bitmap_creation_settings_previous: Option<BitmapCreationSettings>,
     pub(crate) gpx_creation_settings_previous: Option<GpxCreationSettings>,
     pub(crate) export_kml_settings_previous: Option<ExportKmlSettings>,
@@ -216,6 +218,7 @@ impl MainWindowViewModel {
             map_display_attached: false,
             reported_errors: HashSet::new(),
             ocad_creation_settings_previous: None,
+            roboto_fonts_told: false,
             bitmap_creation_settings_previous: None,
             gpx_creation_settings_previous: None,
             export_kml_settings_previous: None,

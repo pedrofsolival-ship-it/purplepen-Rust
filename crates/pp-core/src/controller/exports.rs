@@ -395,10 +395,10 @@ impl Controller {
         Ok(self.doc.overwriting_ocad_files(settings)?)
     }
 
-    /// The Roboto fonts should be installed on the system: never, as in the ported C# program (`PORTING`)
-    /// (`ShouldInstallRobotoFonts`).
+    /// The Roboto fonts of the created OCAD files should be installed on the system: one of the families is not
+    /// (`ShouldInstallRobotoFonts`). False when the fonts of the system are not known.
     pub fn should_install_roboto_fonts(&self) -> bool {
-        false
+        self.services.system_has_font.is_some_and(|has| !(has("Roboto") && has("Roboto Condensed")))
     }
 
     /// Installs the Roboto fonts: not ported, nothing is installed (`InstallRobotoFonts`).

@@ -209,6 +209,7 @@ pub fn servicos(dialogos: &Arc<ServicoDialogos>, tema: &Arc<Tema>) -> Services {
     ));
     s.theme = Some(Arc::clone(tema) as Arc<dyn ThemeService>);
     s.website_launcher = Some(Arc::new(Navegador));
+    s.system_has_font = Some(pp_skia::text::system_has_family);
     s.ui_language = Some(Idioma::global() as Arc<dyn UiLanguage>);
     if let Some(impressao) = bloquear(&IMPRESSAO).clone() {
         impressao.set_chooser(escolha_impressora(dialogos));

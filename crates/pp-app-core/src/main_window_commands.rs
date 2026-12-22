@@ -2692,8 +2692,12 @@ impl MainWindowViewModel {
                 warning_message(self.dialogs().as_ref(), &warning);
             }
             self.ocad_creation_settings_previous = Some(settings.clone());
-            // The Roboto fonts question of C# is compiled out (PORTING).
-            lock_controller(&shared).create_ocad_files(&mut settings);
+            let created = lock_controller(&shared).create_ocad_files(&mut settings);
+            // The C# offers to install the fonts (`CheckAndAskToInstallRobotoFonts`); here the user is told, once.
+            if created && !self.roboto_fonts_told && lock_controller(&shared).should_install_roboto_fonts() {
+                self.roboto_fonts_told = true;
+                warning_message(self.dialogs().as_ref(), pp_core::misc_text::ROBOTO_FONTS_MISSING());
+            }
             break;
         }
         Ok(())

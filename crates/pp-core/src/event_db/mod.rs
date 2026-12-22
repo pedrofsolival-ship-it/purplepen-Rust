@@ -29,6 +29,7 @@ pub mod print_area;
 pub mod punch;
 pub mod relay;
 pub mod special;
+pub mod rust_only;
 pub mod util;
 pub mod validate;
 pub mod variation;
