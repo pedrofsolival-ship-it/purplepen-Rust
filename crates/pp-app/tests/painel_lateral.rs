@@ -143,11 +143,13 @@ fn as_escolhas_de_rota_mostram_se_sem_alargar_a_coluna() {
     assert!(!c.janela().rects.contains_key("faixa-percurso"), "no course bar for all controls");
     c.janela().nucleo.enviar(Box::new(|vm| {
         let _ = vm.set_selected_tab_index(3);
-        vm.execute_command("ToggleShowRouteChoicesCommand", None).unwrap();
     }));
     c.assentar();
     assert!(c.janela().rects.contains_key("faixa-percurso"), "the course bar is shown");
-    assert!(c.janela().nucleo.tentar().unwrap().menu.show_route_choices_checked, "the route choices are shown");
+    assert!(
+        c.janela().nucleo.tentar().unwrap().menu.show_route_choices_checked,
+        "the route choices are shown from the start"
+    );
     let mut larguras = Vec::new();
     for _ in 0..10 {
         c.imagem(Vec::new());

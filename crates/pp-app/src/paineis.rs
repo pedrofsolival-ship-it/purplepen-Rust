@@ -404,39 +404,22 @@ const FERRAMENTAS_ROTA: [FerramentaRota; 3] = [
     },
 ];
 
-/// The choice of the route choice lines that are shown: all, those of the selected leg, or those of the selected leg and
-/// of the legs before and after it.
+/// The button that limits the route choice lines shown to those of the selected leg; pressed again, all are shown. With
+/// no leg selected, all are shown either way.
 fn modo_das_rotas(ui: &mut Ui, inst: &crate::nucleo::Instantaneo, saida: &mut SaidaFaixa) {
-    const MODOS: [(&str, &str, &str, &str); 3] = [
-        ("ShowAllRouteChoicesCommand", "RouteShowAllChecked", "RouteChoiceBar_modeAll", "All routes"),
-        ("ShowSelectedRouteChoicesCommand", "RouteShowSelectedChecked", "RouteChoiceBar_modeSelected", "Selected leg"),
-        (
-            "ShowNeighborRouteChoicesCommand",
-            "RouteShowNeighborsChecked",
-            "RouteChoiceBar_modeNeighbors",
-            "Selected leg, before and after",
-        ),
-    ];
-    let atual = MODOS
-        .iter()
-        .find(|m| crate::menus::ligacao(m.1, inst, false).unwrap_or(false))
-        .map(|m| crate::t(m.2, m.3))
-        .unwrap_or_default();
-    egui::ComboBox::from_id_salt("pp-modo-rotas")
-        .selected_text(atual)
-        .show_ui(ui, |ui| {
-            for (comando, ligado, chave, texto) in MODOS {
-                let marcado = crate::menus::ligacao(ligado, inst, false).unwrap_or(false);
-                if ui.selectable_label(marcado, crate::t(chave, texto)).clicked() && !marcado {
-                    saida.comandos.push(comando);
-                }
-            }
-        })
-        .response
-        .on_hover_text(crate::t(
-            "RouteChoiceBar_modeTip",
-            "Which route choices are shown. With none selected, all are shown.",
-        ));
+    let so_a_pernada = crate::menus::ligacao("RouteShowSelectedChecked", inst, false).unwrap_or(false);
+    let botao = egui::Button::new(crate::t("RouteChoiceBar_onlyLeg", "Selected leg only")).selected(so_a_pernada);
+    let r = ui.add(botao).on_hover_text(crate::t(
+        "RouteChoiceBar_onlyLegTip",
+        "Show only the routes of the selected leg. With no leg selected, all are shown.",
+    ));
+    if r.clicked() {
+        saida.comandos.push(if so_a_pernada {
+            "ShowAllRouteChoicesCommand"
+        } else {
+            "ShowSelectedRouteChoicesCommand"
+        });
+    }
 }
 
 /// What the course bar gives back: the action of the part banner, the commands of the route choice tools, and the
@@ -517,7 +500,7 @@ pub fn faixa_partes(
                             saida.comandos.push("FinishRouteChoiceCommand");
                         }
                     }
-                    if inst.mostrar_rotas {
+                    if crate::menus::ligacao("ShowRouteChoicesChecked", inst, false).unwrap_or(false) {
                         modo_das_rotas(ui, inst, &mut saida);
                     }
                     if b.banner_visible {

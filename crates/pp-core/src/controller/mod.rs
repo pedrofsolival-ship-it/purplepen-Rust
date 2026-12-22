@@ -880,7 +880,7 @@ impl Controller {
             check_for_unrenderable_objects: true,
             change_num,
             in_change_map_file_check: false,
-            show_route_choices: false,
+            show_route_choices: true,
             route_show_mode: route_choices::RouteShowMode::All,
             selected_route: None,
             clipboard: None,

@@ -6,7 +6,8 @@
 
 use super::add_control_mode::create_leg_highlights;
 use super::{
-    TopologyDragControlMode, highlights, hit_test_object_handle, is_rect_or_basic_text, report, selected_course_objects,
+    SelectRouteChoiceMode, TopologyDragControlMode, highlights, hit_test_object_handle, is_rect_or_basic_text, report,
+    selected_course_objects,
 };
 use crate::controller::multi_select::{DragItemsMode, ItemHighlight, SelectItemsMode, hit_selected_item};
 use crate::controller::smart_guides::{self, DragThreshold, Snapper, drag_highlights};
@@ -298,6 +299,15 @@ impl CommandMode for DefaultMode {
                     controller.set_command_mode(Some(Box::new(mode)));
                     *display_update_needed = true;
                     return DragAction::ImmediateDrag;
+                }
+                // A route choice line under the press, where no object of the course is (a leg or a control wins
+                // any tie): edit the route as in the tool «Select route».
+                let hit = hit_test(controller, pane, location, pixel_size, &clickable);
+                if let Some(None) = report(controller, hit)
+                    && let Some(action) =
+                        SelectRouteChoiceMode::enter_from_press(controller, location, pixel_size, display_update_needed)
+                {
+                    return action;
                 }
                 DragAction::DelayedMapPan
             }

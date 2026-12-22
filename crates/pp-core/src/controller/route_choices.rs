@@ -29,10 +29,8 @@ pub enum RouteShowMode {
     /// The route choice lines of every leg.
     #[default]
     All,
-    /// The lines of the leg of the selected route.
+    /// The lines of the leg of the selected route (or of the selected leg).
     Selected,
-    /// The lines of the leg of the selected route and of the legs before and after it that have routes.
-    SelectedAndNeighbors,
 }
 
 /// The legs shown in a mode, given the index in `legs` of the leg of the selected route (`None`: nothing is
@@ -41,7 +39,6 @@ pub fn legs_to_show(mode: RouteShowMode, count: usize, selected_leg: Option<usiz
     match (mode, selected_leg) {
         (RouteShowMode::All, _) | (_, None) => 0..count,
         (RouteShowMode::Selected, Some(i)) => i..i + 1,
-        (RouteShowMode::SelectedAndNeighbors, Some(i)) => i.saturating_sub(1)..(i + 2).min(count),
     }
 }
 
@@ -281,9 +278,6 @@ mod tests_modo {
     fn legs_shown_in_each_mode() {
         assert_eq!(legs_to_show(RouteShowMode::All, 5, Some(2)), 0..5);
         assert_eq!(legs_to_show(RouteShowMode::Selected, 5, Some(2)), 2..3);
-        assert_eq!(legs_to_show(RouteShowMode::SelectedAndNeighbors, 5, Some(2)), 1..4);
-        assert_eq!(legs_to_show(RouteShowMode::SelectedAndNeighbors, 5, Some(0)), 0..2);
-        assert_eq!(legs_to_show(RouteShowMode::SelectedAndNeighbors, 5, Some(4)), 3..5);
         assert_eq!(legs_to_show(RouteShowMode::Selected, 5, None), 0..5);
     }
 }

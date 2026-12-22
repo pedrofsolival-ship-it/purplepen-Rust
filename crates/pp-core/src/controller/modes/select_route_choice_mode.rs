@@ -6,7 +6,8 @@
 //! - a right click on a vertex removes it;
 //! - Delete removes the whole route (through `delete_selection`), and the menu marks it as the best route.
 //!
-//! Esc ends the mode. The selected route is shown with a square on each vertex.
+//! Esc ends the mode, and so does a click that hits no route: that click then acts as in the normal mode. The
+//! selected route is shown with a square on each vertex.
 
 use super::{RouteDrawingHighlight, appearance_and_ratio, report};
 use crate::appearance::normal_course_appearance as nca;
@@ -103,6 +104,31 @@ impl SelectRouteChoiceMode {
             }
         }
         best.map(|(r, segment, _)| (r, segment))
+    }
+
+    /// From the normal mode: if a visible route choice line is under the press (the caller has already ruled out the
+    /// objects of the course, so the leg wins any tie), starts this mode with that route selected and handles the
+    /// press as the mode would. `None` if no route is hit or the routes are hidden.
+    pub(super) fn enter_from_press(
+        controller: &mut Controller,
+        location: PointF,
+        pixel_size: f32,
+        display_update_needed: &mut bool,
+    ) -> Option<DragAction> {
+        if !controller.show_route_choices() {
+            return None;
+        }
+        let legs = controller.visible_route_choices().ok()?;
+        let (route, segment) = SelectRouteChoiceMode::route_at(&legs, None, location, pixel_size)?;
+        controller.set_selected_route(Some(route));
+        let mut mode = SelectRouteChoiceMode::new(controller);
+        if let Some((_, points)) = SelectRouteChoiceMode::selected_points(controller) {
+            mode.drag = Some((DragTarget::NewVertex(segment), points));
+        }
+        // The change of mode takes place when the press returns; the new mode already holds the drag state.
+        controller.set_command_mode(Some(Box::new(mode)));
+        *display_update_needed = true;
+        Some(DragAction::DelayedDrag)
     }
 
     /// The status text when a route is selected: its number and length, the best route of the leg and the length
@@ -229,10 +255,11 @@ impl CommandMode for SelectRouteChoiceMode {
                 DragAction::DelayedDrag
             }
             None => {
-                if controller.selected_route().is_some() {
-                    controller.set_selected_route(None);
-                    *display_update_needed = true;
-                }
+                // A press that hits no route leaves the tool (this clears the selected route): a click then selects
+                // what is under it (a control, a leg, ...) as in the normal mode, and a drag pans the map, so that
+                // the course setter never has to switch the tool off to go on working.
+                controller.default_command_mode();
+                *display_update_needed = true;
                 DragAction::DelayedMapPan
             }
         }

@@ -176,7 +176,6 @@ pub fn ligacao(nome: &str, i: &Instantaneo, ocultos: bool) -> Option<bool> {
         "ShowRouteChoicesChecked" => m.show_route_choices_checked,
         "RouteShowAllChecked" => m.route_show_mode == 0,
         "RouteShowSelectedChecked" => m.route_show_mode == 1,
-        "RouteShowNeighborsChecked" => m.route_show_mode == 2,
         "SelectRouteChoiceChecked" => m.select_route_choice_checked,
         "AddRouteChoiceChecked" => m.add_route_choice_checked,
         "BestRouteChoiceChecked" => m.best_route_choice_checked,
