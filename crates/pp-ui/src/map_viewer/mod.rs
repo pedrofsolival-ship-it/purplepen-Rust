@@ -799,6 +799,8 @@ impl MapViewer {
             let y0 = ((t - pad).floor() as i32).clamp(0, pixel_area.1);
             let x1 = ((r + pad).ceil() as i32).clamp(0, pixel_area.0);
             let y1 = ((b + pad).ceil() as i32).clamp(0, pixel_area.1);
+            // The texture of the last image is used again: a drag changes the highlights at each move.
+            let last = self.highlight_image.take().and_then(|h| h.texture);
             let mut texture = None;
             if x1 > x0 && y1 > y0 {
                 let mut shifted = xform;
@@ -809,7 +811,13 @@ impl MapViewer {
                         let size = [image.width as usize, image.height as usize];
                         let color = egui::ColorImage::from_rgba_premultiplied(size, &image.rgba);
                         self.stats.uploads += 1;
-                        texture = Some(ctx.load_texture("map-highlights", color, TextureOptions::NEAREST));
+                        texture = Some(match last {
+                            Some(mut last) => {
+                                last.set(color, TextureOptions::NEAREST);
+                                last
+                            }
+                            None => ctx.load_texture("map-highlights", color, TextureOptions::NEAREST),
+                        });
                     }
                     Err(e) => eprintln!("map viewer: highlights: {e}"),
                 }

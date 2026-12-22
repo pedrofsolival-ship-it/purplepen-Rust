@@ -8,7 +8,7 @@
 //! while that first item is still the selection, so that any other selection (a description line, Escape, a click
 //! without Shift) ends the multiple selection by itself.
 
-use super::smart_guides::{DragThreshold, Snapper, bounds_of, drag_highlights};
+use super::smart_guides::{DragThreshold, Snapper, bounds_of};
 use super::{CommandMode, Controller, ControllerResult, DragAction, Pane, command_name_text};
 use crate::change_event;
 use crate::course_layout::CourseLayout;
@@ -247,6 +247,8 @@ pub struct DragItemsMode {
     start_objects: Vec<CourseObj>,
     /// Their objects, moved.
     objects: Vec<CourseObj>,
+    /// How far they are moved.
+    delta: (f32, f32),
     /// Where the drag began.
     start: PointF,
     /// The guides met.
@@ -262,6 +264,7 @@ impl DragItemsMode {
             ids,
             start_objects: objects.clone(),
             objects,
+            delta: (0.0, 0.0),
             start,
             snapper: Snapper::default(),
             threshold: DragThreshold::default(),
@@ -275,7 +278,7 @@ impl CommandMode for DragItemsMode {
             return None;
         }
         let outlines = item_highlights(self.objects.iter().cloned()).unwrap_or_default();
-        drag_highlights(controller, &self.objects, outlines, &self.snapper.guides)
+        Some(self.snapper.move_highlights(controller, &self.start_objects, self.delta, outlines))
     }
 
     fn hidden_specials(&self) -> Vec<Id<Special>> {
@@ -318,6 +321,7 @@ impl CommandMode for DragItemsMode {
             Some(bounds) => self.snapper.snap_move(controller, &self.ids.clone(), bounds, delta, pixel_size),
             None => delta,
         };
+        self.delta = (dx, dy);
         self.objects = self.start_objects.clone();
         for o in &mut self.objects {
             o.offset(dx, dy);
