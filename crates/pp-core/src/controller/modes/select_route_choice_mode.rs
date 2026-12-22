@@ -82,6 +82,22 @@ impl SelectRouteChoiceMode {
             .map(|(i, _)| (route, i))
     }
 
+    /// What a drag that starts at a location of the selected route changes: the vertex there, or else a new vertex on
+    /// the segment hit. The route may have been selected by this very press, so its vertices are looked up here.
+    fn drag_of_selected(
+        controller: &Controller,
+        segment: usize,
+        location: PointF,
+        pixel_size: f32,
+    ) -> Option<(DragTarget, Vec<PointF>)> {
+        let (_, points) = SelectRouteChoiceMode::selected_points(controller)?;
+        let target = match SelectRouteChoiceMode::vertex_at(controller, location, pixel_size) {
+            Some((_, vertex)) => DragTarget::Vertex(vertex),
+            None => DragTarget::NewVertex(segment),
+        };
+        Some((target, points))
+    }
+
     /// The route choice line nearest to a location within the hit distance, and the index of the segment hit.
     fn route_at(
         legs: &[LegRouteChoices],
@@ -122,9 +138,7 @@ impl SelectRouteChoiceMode {
         let (route, segment) = SelectRouteChoiceMode::route_at(&legs, None, location, pixel_size)?;
         controller.set_selected_route(Some(route));
         let mut mode = SelectRouteChoiceMode::new(controller);
-        if let Some((_, points)) = SelectRouteChoiceMode::selected_points(controller) {
-            mode.drag = Some((DragTarget::NewVertex(segment), points));
-        }
+        mode.drag = SelectRouteChoiceMode::drag_of_selected(controller, segment, location, pixel_size);
         // The change of mode takes place when the press returns; the new mode already holds the drag state.
         controller.set_command_mode(Some(Box::new(mode)));
         *display_update_needed = true;
@@ -248,9 +262,7 @@ impl CommandMode for SelectRouteChoiceMode {
         match SelectRouteChoiceMode::route_at(&legs, controller.selected_route(), location, pixel_size) {
             Some((route, segment)) => {
                 controller.set_selected_route(Some(route));
-                if let Some((_, points)) = SelectRouteChoiceMode::selected_points(controller) {
-                    self.drag = Some((DragTarget::NewVertex(segment), points));
-                }
+                self.drag = SelectRouteChoiceMode::drag_of_selected(controller, segment, location, pixel_size);
                 *display_update_needed = true;
                 DragAction::DelayedDrag
             }
