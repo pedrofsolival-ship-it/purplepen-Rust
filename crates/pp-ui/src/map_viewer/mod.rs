@@ -765,6 +765,11 @@ impl MapViewer {
         });
     }
 
+    /// Takes the error of a render of the map that failed, once.
+    pub fn take_render_error(&mut self) -> Option<String> {
+        self.cache.as_mut().and_then(CachedDrawing::take_error)
+    }
+
     /// The normal highlights over the map, from an image of their bounds widened by 2 pixels (and their border),
     /// drawn again only when the highlights or the transform change.
     fn paint_highlights(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: Rect) {

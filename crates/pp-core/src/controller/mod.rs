@@ -81,6 +81,7 @@ use crate::course_layout::CourseLayout;
 use crate::course_obj::MousePointerShape;
 use crate::course_view::CourseViewKind;
 use crate::description_formatter::DescriptionLine;
+use crate::event_db::rust_only::{self, RustOnlyData};
 use crate::event_db::{
     ControlPointKind, Course, CourseDesignator, Event, EventDB, EventStores, ItemScaling, MapType, PartOptions,
     PrintArea, PurpleColorBlend, Special, VariationInfo,
@@ -95,7 +96,6 @@ use crate::query_event;
 use crate::selection_describer::{self, TextFormat, TextPart};
 use crate::selection_info::SelectionInfo;
 use crate::selection_mgr::{SelectionMgr, SelectionMgrRef};
-use crate::event_db::rust_only::{self, RustOnlyData};
 use crate::services::Services;
 use crate::symbol_db::SymbolDB;
 use crate::undo::UndoMgr;
@@ -1689,9 +1689,7 @@ impl Controller {
         if RustOnlyData::of(self.doc.event_db()).is_empty()
             && let Some(copy) = rust_only::set_copy_aside(Path::new(loaded_file))
         {
-            self.post_delayed_info_message(
-                &misc_text::RUST_ONLY_DATA_LOST().replace("{0}", &copy.to_string_lossy()),
-            );
+            self.post_delayed_info_message(&misc_text::RUST_ONLY_DATA_LOST().replace("{0}", &copy.to_string_lossy()));
         }
     }
 

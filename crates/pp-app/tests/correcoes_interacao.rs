@@ -398,6 +398,21 @@ fn depois_de_uma_falha_num_modo_o_mapa_volta_a_responder() {
     assert_eq!(c.selecao(), SelectionKind::Control, "a click selects the control");
 }
 
+/// A panic in a frame (the drawing or the mouse) opens the crash dialog and the window goes on; only a window that
+/// fails frame after frame is given up.
+#[test]
+fn uma_falha_num_quadro_nao_fecha_o_programa() {
+    let mut c = corredor("pp-app-testes-interacao-quadro");
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")), "the program goes on");
+    assert!(c.espera_dialogo(Duration::from_secs(10)), "the failure is told");
+    assert_eq!(c.app.dialogos.nomes_pendentes(), vec!["CrashDialogViewModel"]);
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")));
+    assert!(!c.app.proteger(|_| ()), "a good frame between two failures");
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")));
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")));
+    assert!(c.app.proteger(|_| panic!("a failure of the test")), "the third one in a row");
+}
+
 /// With the window of the crop of an image open, Delete does not delete the image.
 #[test]
 fn o_recorte_de_uma_imagem_fica_com_as_teclas() {

@@ -403,10 +403,9 @@ fn titulos_das_teclas(entradas: &[Entrada], cx: &ContextoMenus<'_>) -> Vec<Optio
                 Entrada::Sub { titulo, visivel, ativa, .. } => {
                     (*titulo, cx.verdadeiro(*visivel) && cx.verdadeiro(*ativa))
                 }
-                Entrada::Item(item) => (
-                    item.titulo,
-                    cx.verdadeiro(item.visivel) && cx.inst.visivel(item.comando) && cx.item_ativo(item),
-                ),
+                Entrada::Item(item) => {
+                    (item.titulo, cx.verdadeiro(item.visivel) && cx.inst.visivel(item.comando) && cx.item_ativo(item))
+                }
             };
             pode.then(|| texto_marcado(titulo, cx.inst).to_string())
         })

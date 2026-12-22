@@ -414,15 +414,27 @@ pub fn VARIATION_NOT_LAST_CONTROL() -> &'static str {
 }
 /// `RustOnlyDataWarning` (new in Rust).
 pub fn RUST_ONLY_DATA_WARNING() -> &'static str {
-    crate::textos::com_recuo("MiscText", "RustOnlyDataWarning", "This event has data that the original Purple Pen (C#) does not know: {0}. If someone saves the event with that program, these data are lost without a warning.\n\nEach time you save the event here, a copy with these data is kept in the same folder:\n{1}")
+    crate::textos::com_recuo(
+        "MiscText",
+        "RustOnlyDataWarning",
+        "This event has data that the original Purple Pen (C#) does not know: {0}. If someone saves the event with that program, these data are lost without a warning.\n\nEach time you save the event here, a copy with these data is kept in the same folder:\n{1}",
+    )
 }
 /// `RustOnlyDataCopyFailed` (new in Rust).
 pub fn RUST_ONLY_DATA_COPY_FAILED() -> &'static str {
-    crate::textos::com_recuo("MiscText", "RustOnlyDataCopyFailed", "This event has data that the original Purple Pen (C#) does not know: {0}. If someone saves the event with that program, these data are lost without a warning.\n\nThe event was saved, but the copy that protects these data could not be written:\n{1}")
+    crate::textos::com_recuo(
+        "MiscText",
+        "RustOnlyDataCopyFailed",
+        "This event has data that the original Purple Pen (C#) does not know: {0}. If someone saves the event with that program, these data are lost without a warning.\n\nThe event was saved, but the copy that protects these data could not be written:\n{1}",
+    )
 }
 /// `RustOnlyDataLost` (new in Rust).
 pub fn RUST_ONLY_DATA_LOST() -> &'static str {
-    crate::textos::com_recuo("MiscText", "RustOnlyDataLost", "This event no longer has the data that only this program knows (route choices, map crops, terrain or rotated items). It was probably saved with the original Purple Pen (C#).\n\nThe last copy with these data was kept in:\n{0}")
+    crate::textos::com_recuo(
+        "MiscText",
+        "RustOnlyDataLost",
+        "This event no longer has the data that only this program knows (route choices, map crops, terrain or rotated items). It was probably saved with the original Purple Pen (C#).\n\nThe last copy with these data was kept in:\n{0}",
+    )
 }
 /// `RustOnlyDataRoutes` (new in Rust).
 pub fn RUST_ONLY_DATA_ROUTES() -> &'static str {
@@ -442,5 +454,25 @@ pub fn RUST_ONLY_DATA_TURNED() -> &'static str {
 }
 /// `RobotoFontsMissing` (new in Rust).
 pub fn ROBOTO_FONTS_MISSING() -> &'static str {
-    crate::textos::com_recuo("MiscText", "RobotoFontsMissing", "The files were created, but the \"Roboto\" and \"Roboto Condensed\" fonts are not all installed on this computer. OCAD and OpenOrienteering Mapper may show the control numbers and descriptions with another font.\n\nTo avoid this, install the Roboto files of the \"fonts\" folder of Purple Pen, here and on any other computer where the files will be opened.")
+    crate::textos::com_recuo(
+        "MiscText",
+        "RobotoFontsMissing",
+        "The files were created, but the \"Roboto\" and \"Roboto Condensed\" fonts are not all installed on this computer. OCAD and OpenOrienteering Mapper may show the control numbers and descriptions with another font.\n\nTo avoid this, install the Roboto files of the \"fonts\" folder of Purple Pen, here and on any other computer where the files will be opened.",
+    )
+}
+/// `WindowFailed` (new in Rust).
+pub fn WINDOW_FAILED() -> &'static str {
+    crate::textos::com_recuo(
+        "MiscText",
+        "WindowFailed",
+        "Purple Pen can no longer draw its window and has to close. There were no unsaved changes, or they could not be kept.\n\nThe details are in the file PurplePen-crash.log of the temporary folder.",
+    )
+}
+/// `WindowFailedWithCopy` (new in Rust).
+pub fn WINDOW_FAILED_WITH_COPY() -> &'static str {
+    crate::textos::com_recuo(
+        "MiscText",
+        "WindowFailedWithCopy",
+        "Purple Pen can no longer draw its window and has to close. The unsaved changes were kept in:\n{0}\n\nDo you want to open Purple Pen again with them?",
+    )
 }

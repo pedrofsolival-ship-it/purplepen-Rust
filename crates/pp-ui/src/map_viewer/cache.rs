@@ -12,11 +12,15 @@
 //! that runs the jobs on demand, without threads. At most one render of each family runs at a time; a newer request
 //! waits as the pending render and replaces an older pending one.
 //!
+//! A render that fails, or panics, is not tried again until the drawing or the request changes, and its error is
+//! given once by [`CachedDrawing::take_error`].
+//!
 //! Differences from C#: a render is seen as finished when `poll` reads its report, not when its task ends; the
 //! drawing is an immutable snapshot ([`ThreadsafeDrawing`]) given again on every change instead of one object
 //! that changes under the renders.
 
 use super::geom::RectD;
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -278,6 +282,10 @@ pub struct CachedDrawing {
     drawing_changed: bool,
     /// The statistics.
     stats: RenderStats,
+    /// The last request that failed, by family: drawing version, rectangle and pixel size.
+    failed: [Option<(u64, RectD, (i32, i32))>; 3],
+    /// The error of the last failed render, until it is taken.
+    error: Option<String>,
 }
 
 impl std::fmt::Debug for CachedDrawing {
@@ -315,6 +323,8 @@ impl CachedDrawing {
             notify,
             drawing_changed: false,
             stats: RenderStats::default(),
+            failed: [None; 3],
+            error: None,
         }
     }
 
@@ -349,6 +359,11 @@ impl CachedDrawing {
     /// The renders of a family, for the tests and the statistics.
     pub fn renders(&self, family: Family) -> &[Render] {
         &self.renders[family.index()]
+    }
+
+    /// Takes the error of a failed render, once.
+    pub fn take_error(&mut self) -> Option<String> {
+        self.error.take()
     }
 
     /// The drawing version.
@@ -401,6 +416,8 @@ impl CachedDrawing {
                     self.drawing_changed = !self.disposed;
                 }
                 (false, Err(e)) => {
+                    self.failed[f] = Some((render.drawing_version, render.rect, render.pixel_size));
+                    self.error = Some(e.clone());
                     render.state = RenderState::Faulted(e);
                     self.stats.faulted[f] += 1;
                 }
@@ -444,7 +461,9 @@ impl CachedDrawing {
             let result = if cancel.load(Ordering::SeqCst) {
                 Err("cancelled".to_string())
             } else {
-                drawing.render(rect, size, &cancel)
+                // A panic must not lose the report: without it the family would wait for this render for ever.
+                std::panic::catch_unwind(AssertUnwindSafe(|| drawing.render(rect, size, &cancel)))
+                    .unwrap_or_else(|panic| Err(panic_message(&*panic)))
             };
             let cancelled = cancel.load(Ordering::SeqCst);
             let _ = sender.send(Finished { id, family, result, cancelled });
@@ -563,6 +582,9 @@ impl CachedDrawing {
             self.stats.reused[f] += 1;
             return;
         }
+        if self.failed[f] == Some((version, rect, pixel_size)) {
+            return;
+        }
         self.cancel_in_progress_renders(family);
         if !is_empty_request(rect, pixel_size) {
             let id = self.next_id;
@@ -663,6 +685,12 @@ fn push_image(layers: &mut Vec<Layer>, r: &CompletedRender, clip: RectD) {
     if clip.intersects(&r.rect) {
         layers.push(Layer::Image { id: r.id, family: r.family, rect: r.rect, image: Arc::clone(&r.image) });
     }
+}
+
+/// The text of a panic.
+fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
+    let text = panic.downcast_ref::<&str>().map(|s| (*s).to_string()).or_else(|| panic.downcast_ref().cloned());
+    text.unwrap_or_else(|| "the map could not be drawn".to_string())
 }
 
 /// `IsEmptyRequest`.

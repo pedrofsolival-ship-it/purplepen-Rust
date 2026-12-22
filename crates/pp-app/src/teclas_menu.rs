@@ -95,9 +95,13 @@ impl Teclas {
     /// Finds the entry of the letter pressed in this frame, among the captions of the enabled entries that are drawn
     /// (`None` for the others), and takes the press. `com_foco` is the entry that has the focus: with several entries
     /// of the same letter, the next one after it is chosen.
-    fn procurar(ctx: &Context, titulos: &[Option<String>], alt: bool, com_foco: Option<usize>) -> (Option<usize>, bool) {
-        let teclas: Vec<Option<char>> =
-            titulos.iter().map(|t| t.as_deref().and_then(tecla_da_entrada)).collect();
+    fn procurar(
+        ctx: &Context,
+        titulos: &[Option<String>],
+        alt: bool,
+        com_foco: Option<usize>,
+    ) -> (Option<usize>, bool) {
+        let teclas: Vec<Option<char>> = titulos.iter().map(|t| t.as_deref().and_then(tecla_da_entrada)).collect();
         ctx.input_mut(|i| {
             let achada = i.events.iter().find_map(|e| teclas.iter().flatten().copied().find(|c| e_a_letra(e, *c, alt)));
             let Some(letra) = achada else { return (None, false) };

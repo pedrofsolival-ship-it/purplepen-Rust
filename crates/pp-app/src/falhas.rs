@@ -17,11 +17,16 @@
 //!   copy, or the new process cannot start, "Restart" closes the program by the path of `ExitCommand`, which asks
 //!   whether to save the changes.
 //!
+//! - A panic in a frame of the window (the drawing, the mouse and the keys) is caught by
+//!   [`crate::app::PurplePenApp::frame_protegido`] and handled here in the same way. A window that fails frame after
+//!   frame cannot show the dialog: the program tells it with a message box of the system and closes.
+//!
 //! - With "Send error report" checked, the report is saved to a file and the page of a new issue of the repository of
 //!   this program opens in the browser, filled in ([`crate::relatorio_erro`]), in place of the `StatisticsReporter` of
 //!   C#, which posts it to the server of the original Purple Pen.
 
-use crate::{recuperacao, relatorio_erro};
+use crate::recuperacao::{self, Copia};
+use crate::relatorio_erro;
 use pp_app_core::dialogs::{CrashDialogResult, CrashDialogViewModel};
 use pp_app_core::lock_controller;
 use pp_app_core::main_window::MainWindowViewModel;
@@ -29,7 +34,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, PanicHookInfo};
-use std::sync::Once;
+use std::sync::{Mutex, Once, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// `maxDialogsPerSession`.
@@ -55,7 +60,11 @@ impl Falha {
         format!("{}|{}", self.mensagem, self.local)
     }
 
+    /// The failure of a panic without the hook: a [`Falha`] caught before and sent on, or the message.
     fn de_carga(carga: &(dyn std::any::Any + Send)) -> Falha {
+        if let Some(falha) = carga.downcast_ref::<Falha>() {
+            return falha.clone();
+        }
         let mensagem = carga
             .downcast_ref::<&str>()
             .map(|s| (*s).to_string())
@@ -71,6 +80,9 @@ thread_local! {
     /// The last panic of this thread inside [`apanhar`], kept by the hook.
     static ULTIMA: RefCell<Option<Falha>> = const { RefCell::new(None) };
 }
+
+/// The copy of the unsaved work written for the dialog that is open now, see [`copia_do_dialogo`].
+static COPIA: Mutex<Option<Option<Copia>>> = Mutex::new(None);
 
 static GANCHO: Once = Once::new();
 
@@ -116,6 +128,17 @@ pub fn registar(falha: &Falha) {
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(caminho) {
         let _ = writeln!(f, "{segundos} (seconds since 1970)\n{}\n", falha.texto);
     }
+}
+
+fn guardar_copia_do_dialogo(copia: Option<Option<Copia>>) {
+    *COPIA.lock().unwrap_or_else(PoisonError::into_inner) = copia;
+}
+
+/// While the crash dialog waits for an answer, the copy of the unsaved work written for it (`Some(None)` when there was
+/// nothing to keep): the window that can no longer be drawn cannot show that dialog, and the program must close with
+/// this copy.
+pub fn copia_do_dialogo() -> Option<Option<Copia>> {
+    COPIA.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 /// Releases the controller after a panic of a task that held it: it is no longer poisoned, the command that the task
@@ -164,7 +187,9 @@ impl Falhas {
             recuperacao::gravar_copia(&c, &recuperacao::pasta_raiz())
         });
         let mut dialogo = CrashDialogViewModel::new(&falha.texto, true, copia.is_some());
+        guardar_copia_do_dialogo(Some(copia.clone()));
         servico.show_dialog(&mut dialogo);
+        guardar_copia_do_dialogo(None);
         self.fechados.insert(assinatura, Instant::now());
         // "Send error report" checked and "Continue Working" or "Restart" (C#: `ReportInBackground`, and the report
         // that the dialog waits for before restarting): the report is saved and the page of a new issue opens.

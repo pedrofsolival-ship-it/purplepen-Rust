@@ -66,6 +66,6 @@ impl eframe::App for Programa {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.0.frame_com_pai(ui, Some(frame));
+        self.0.frame_protegido(ui, frame);
     }
 }

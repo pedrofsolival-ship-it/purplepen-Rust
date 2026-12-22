@@ -281,3 +281,40 @@ fn tall_drawing_full_size_and_empty_requests() {
     assert!(cache.draw(VIEW, PIXELS).is_empty());
     assert!(cache.renders(Family::Detailed).is_empty());
 }
+
+/// A drawing that panics or fails.
+struct BrokenDrawing(bool);
+
+impl ThreadsafeDrawing for BrokenDrawing {
+    fn bounds(&self) -> RectD {
+        BOUNDS
+    }
+
+    fn render(&self, _rect: RectD, _size: (i32, i32), _cancel: &AtomicBool) -> Result<RenderedImage, String> {
+        assert!(!self.0, "broken by the test");
+        Err("failed".to_string())
+    }
+}
+
+/// A render that panics is reported as one that failed, is not repeated at every frame, and a new drawing is drawn.
+#[test]
+fn a_render_that_panics_does_not_stop_the_next_ones() {
+    for (panics, expected) in [(true, "broken by the test"), (false, "failed")] {
+        let mut s = setup();
+        s.cache.set_drawing(Arc::new(BrokenDrawing(panics)));
+        s.cache.draw(BOUNDS, (300, 200));
+        while s.executor.run_one() {}
+        assert!(s.notified.load(Ordering::SeqCst) > 0, "the viewer is told");
+        s.cache.poll();
+        assert_eq!(s.cache.take_error().as_deref(), Some(expected));
+        assert_eq!(s.cache.take_error(), None);
+        s.cache.draw(BOUNDS, (300, 200));
+        assert_eq!(s.executor.waiting(), 0, "not tried again");
+
+        s.cache.set_drawing(FakeDrawing::new(BOUNDS, 7));
+        s.cache.draw(BOUNDS, (300, 200));
+        while s.executor.run_one() {}
+        s.cache.poll();
+        assert!(s.cache.draw(BOUNDS, (300, 200)).iter().any(|l| matches!(l, Layer::Image { .. })));
+    }
+}
