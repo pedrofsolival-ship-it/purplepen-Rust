@@ -763,17 +763,49 @@ pub fn enter_reservado(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<u64>(Id::unique("pp-enter-reservado"))) == Some(passagem)
 }
 
-/// A read-only text field (`TextBox IsReadOnly="True"`): the frame of a text field with the text, clipped.
+/// The text shortened in the middle ("C:/Users/...folder/map.ocd") to fit in a width: a third of the characters kept is
+/// its beginning and the rest its end, where the name of a file is. A text that fits is not changed.
+fn encurtar_no_meio(p: &Painter, texto: &str, largura: f32) -> String {
+    let cabe =
+        |t: &str| p.layout_no_wrap(t.to_string(), fonte(tipografia::COMPACTO), Color32::WHITE).size().x <= largura;
+    if cabe(texto) {
+        return texto.to_string();
+    }
+    let letras: Vec<char> = texto.chars().collect();
+    let cortado = |n: usize| {
+        let inicio = n / 3;
+        let mut t: String = letras[..inicio].iter().collect();
+        t.push_str("...");
+        t.extend(&letras[letras.len() - (n - inicio)..]);
+        t
+    };
+    // The largest number of characters that fits, by bisection.
+    let (mut menos, mut mais) = (0, letras.len());
+    while menos + 1 < mais {
+        let meio = (menos + mais) / 2;
+        if cabe(&cortado(meio)) {
+            menos = meio;
+        } else {
+            mais = meio;
+        }
+    }
+    cortado(menos)
+}
+
+/// A read-only text field (`TextBox IsReadOnly="True"`): the frame of a text field with the text. A text wider than the
+/// field (a long path) is shortened in the middle and shown whole in the tool tip.
 pub fn campo_leitura(ui: &mut Ui, texto: &str, largura: f32) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(largura, metricas::ALTURA_CONTROLO), Sense::hover());
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), texto));
     let c = *Cores::do_ui(ui);
     pintar_campo(ui.painter(), rect, Estado::Normal, false, false, &c);
+    let visivel = encurtar_no_meio(ui.painter(), texto, rect.width() - 16.0);
     ui.painter().with_clip_rect(rect.shrink(1.0)).text(
         pos2(rect.min.x + 8.0, rect.center().y),
         Align2::LEFT_CENTER,
-        texto,
+        &visivel,
         fonte(tipografia::COMPACTO),
         c.text,
     );
-    r
+    if visivel == texto { r } else { dica(ui, r, texto) }
 }

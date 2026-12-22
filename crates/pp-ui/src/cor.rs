@@ -8,6 +8,11 @@ use pp_core::color::CmykColor;
 use pp_core::special_color::{ColorKind, SpecialColor};
 use pp_core::swop_color_converter::SwopColorConverter;
 
+/// A text of the control in the current language.
+fn t(chave: &str, ingles: &'static str) -> &'static str {
+    pp_core::textos::ui(chave, ingles)
+}
+
 /// The RGB color of a CMYK color for the swatches (`SwopColorConverter.ToColor`).
 pub fn rgb_de(cmyk: CmykColor) -> Color32 {
     let c = SwopColorConverter::instance().cmyk_to_rgb_color(cmyk);
@@ -21,14 +26,14 @@ pub const ROXO_POR_OMISSAO: CmykColor = CmykColor::from_cmyk(0.55, 0.85, 0.0, 0.
 pub fn itens(roxo: CmykColor) -> Vec<(&'static str, SpecialColor, CmykColor)> {
     let c = CmykColor::from_cmyk;
     vec![
-        ("Black", SpecialColor::BLACK, c(0.0, 0.0, 0.0, 1.0)),
-        ("Purple", SpecialColor::UPPER_PURPLE, roxo),
-        ("Lower Purple", SpecialColor::LOWER_PURPLE, roxo),
-        ("Red", SpecialColor::new_custom(c(0.0, 1.0, 1.0, 0.0)), c(0.0, 1.0, 1.0, 0.0)),
-        ("Yellow", SpecialColor::new_custom(c(0.0, 0.0, 1.0, 0.0)), c(0.0, 0.0, 1.0, 0.0)),
-        ("Green", SpecialColor::new_custom(c(1.0, 0.0, 1.0, 0.0)), c(1.0, 0.0, 1.0, 0.0)),
-        ("Light Blue", SpecialColor::new_custom(c(1.0, 0.0, 0.0, 0.0)), c(1.0, 0.0, 0.0, 0.0)),
-        ("Dark Blue", SpecialColor::new_custom(c(1.0, 1.0, 0.0, 0.0)), c(1.0, 1.0, 0.0, 0.0)),
+        (t("MiscText_Black", "Black"), SpecialColor::BLACK, c(0.0, 0.0, 0.0, 1.0)),
+        (t("MiscText_Purple", "Purple"), SpecialColor::UPPER_PURPLE, roxo),
+        (t("MiscText_LowerPurple", "Lower Purple"), SpecialColor::LOWER_PURPLE, roxo),
+        (t("MiscText_Red", "Red"), SpecialColor::new_custom(c(0.0, 1.0, 1.0, 0.0)), c(0.0, 1.0, 1.0, 0.0)),
+        (t("MiscText_Yellow", "Yellow"), SpecialColor::new_custom(c(0.0, 0.0, 1.0, 0.0)), c(0.0, 0.0, 1.0, 0.0)),
+        (t("MiscText_Green", "Green"), SpecialColor::new_custom(c(1.0, 0.0, 1.0, 0.0)), c(1.0, 0.0, 1.0, 0.0)),
+        (t("MiscText_LightBlue", "Light Blue"), SpecialColor::new_custom(c(1.0, 0.0, 0.0, 0.0)), c(1.0, 0.0, 0.0, 0.0)),
+        (t("MiscText_DarkBlue", "Dark Blue"), SpecialColor::new_custom(c(1.0, 1.0, 0.0, 0.0)), c(1.0, 1.0, 0.0, 0.0)),
     ]
 }
 
@@ -58,11 +63,12 @@ pub fn desenhar(ui: &mut Ui, sal: &str, cor: &mut Option<SpecialColor>, roxo: Cm
     let atual = cor.unwrap_or(SpecialColor::BLACK);
     let lista = itens(roxo);
     let predefinido = lista.iter().position(|(_, c, _)| *c == atual);
+    let personalizada = t("MiscText_CustomColor", "Custom Color");
     let mut abrir = None;
     ui.horizontal(|ui| {
         let (nome, amostra_atual) = match predefinido {
             Some(i) => (lista[i].0, cmyk_de(atual, roxo)),
-            None => ("Custom Color", cmyk_de(atual, roxo)),
+            None => (personalizada, cmyk_de(atual, roxo)),
         };
         let combo = egui::ComboBox::from_id_salt((sal, "cor")).width(190.0).height(300.0).selected_text(nome).show_ui(
             ui,
@@ -84,17 +90,18 @@ pub fn desenhar(ui: &mut Ui, sal: &str, cor: &mut Option<SpecialColor>, roxo: Cm
                         if predefinido.is_none() {
                             amostra(ui, amostra_atual);
                         }
-                        ui.selectable_label(predefinido.is_none(), "Custom Color")
+                        ui.selectable_label(predefinido.is_none(), personalizada)
                     })
                     .inner;
-                anotar(ui, "Custom Color", r.rect);
+                anotar(ui, personalizada, r.rect);
                 if r.clicked() && predefinido.is_some() {
                     abrir = Some(CmykColor::from_cmyk(0.0, 0.0, 0.0, 0.0));
                 }
             },
         );
         anotar(ui, &format!("combo:{sal}"), combo.response.rect);
-        if botao(ui, " Change Color...", EstiloBotao::Normal).clicked() {
+        let mudar = t("LinePropertiesDialog_buttonChangeColor_Text", " Change Color...");
+        if botao(ui, mudar, EstiloBotao::Normal).clicked() {
             abrir = Some(if atual.kind == ColorKind::Custom {
                 atual.custom_color.unwrap_or(CmykColor::from_cmyk(0.0, 0.0, 0.0, 0.0))
             } else {

@@ -60,7 +60,7 @@ pub fn desenhar(
             relatorio::imprimir("PurplePen-Report.html", &vm.report_title, &vm.report_body);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if botao(ui, "Close", EstiloBotao::Primario).clicked() {
+            if botao(ui, crate::t("CloseButton", "Close"), EstiloBotao::Primario).clicked() {
                 fim = Some(true);
             }
         });

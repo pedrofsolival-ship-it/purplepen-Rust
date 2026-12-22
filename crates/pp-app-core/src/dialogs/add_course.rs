@@ -2,11 +2,14 @@
 //! (as in C#, where the climb, the length, the scale and the secondary title are text); the numeric properties
 //! of C# (`PrintScale`, `Climb`, `Length`, `ScoreColumn`, `SecondaryTitlePipeDelimited`) are methods.
 
-use super::support::{PropertyChanges, ValidationErrors, float_to_string, float_to_string_pattern, try_parse_float};
+use super::support::{
+    PropertyChanges, ValidationErrors, float_to_string, float_to_string_pattern, try_parse_decimal, try_parse_float,
+};
 use crate::ui_text;
 use pp_core::event_db::{ControlLabelKind, CourseKind, DescriptionKind};
 use pp_core::map_util::print_scale_list;
 use pp_core::misc_text;
+use pp_core::util::display_number;
 
 /// New course, duplicate course and course properties (`AddCourseDialogViewModel`).
 #[derive(Debug, Clone, PartialEq)]
@@ -76,7 +79,7 @@ impl AddCourseDialogViewModel {
         if value.is_empty() {
             return None;
         }
-        match try_parse_float(value) {
+        match try_parse_decimal(value) {
             // As `climb < 0 || climb > 9999` of C#: NaN is not refused.
             Some(climb) if climb.is_nan() || (0.0..=9999.0).contains(&climb) => None,
             _ => Some(misc_text::BAD_CLIMB().to_string()),
@@ -88,7 +91,7 @@ impl AddCourseDialogViewModel {
         if value.is_empty() || is_automatic(value) {
             return None;
         }
-        match try_parse_float(value) {
+        match try_parse_decimal(value) {
             Some(length) if !(length <= 0.0 || length >= 100.0) => None,
             _ => Some(misc_text::BAD_LENGTH().to_string()),
         }
@@ -267,7 +270,7 @@ impl AddCourseDialogViewModel {
         if self.climb_text.is_empty() {
             return -1.0;
         }
-        try_parse_float(&self.climb_text).unwrap_or(-1.0)
+        try_parse_decimal(&self.climb_text).unwrap_or(-1.0)
     }
 
     /// Sets `Climb`; a negative value clears the text.
@@ -281,13 +284,13 @@ impl AddCourseDialogViewModel {
         if self.length_text.is_empty() || is_automatic(&self.length_text) {
             return None;
         }
-        try_parse_float(&self.length_text).map(|km| km * 1000.0)
+        try_parse_decimal(&self.length_text).map(|km| km * 1000.0)
     }
 
     /// Sets `Length`; `None` is automatic.
     pub fn set_length(&mut self, value: Option<f32>) {
         let text = match value {
-            Some(meters) => float_to_string_pattern(meters / 1000.0, "0.0##"),
+            Some(meters) => display_number(&float_to_string_pattern(meters / 1000.0, "0.0##")),
             None => ui_text::AUTOMATIC_LENGTH().to_string(),
         };
         self.set_length_text(&text);

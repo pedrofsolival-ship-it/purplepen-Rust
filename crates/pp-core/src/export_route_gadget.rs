@@ -55,7 +55,7 @@ const MAX_DPI: f32 = 200.0;
 pub struct ExportRouteGadget<'a> {
     /// The event and its print areas (`eventDB`, `controller`).
     controller: &'a ExportController,
-    /// A full intensity copy of the map display, without course or print area, in CMYK (`mapDisplay`).
+    /// A full intensity copy of the map display, without course, print area or map crop, in CMYK (`mapDisplay`).
     map_display: MapDisplay,
 }
 
@@ -68,6 +68,9 @@ impl<'a> ExportRouteGadget<'a> {
         let mut map_display = map_display.clone_to_full_intensity();
         map_display.set_course(None).map_err(|e| ExportError::new(e.to_string()))?;
         map_display.set_print_area(None);
+        // The GIF serves all the courses: the crop of the map of the active course (not in the C#) must not show.
+        map_display.set_map_crop(None);
+        map_display.set_map_crop_veiled(false);
         map_display.set_color_model(ColorModel::CMYK);
         Ok(ExportRouteGadget { controller, map_display })
     }

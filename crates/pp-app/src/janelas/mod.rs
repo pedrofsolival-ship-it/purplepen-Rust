@@ -274,6 +274,16 @@ pub fn erro_bloqueante(servico: &ServicoDialogos, mensagem: String) {
     servico.show_dialog(&mut mb);
 }
 
+/// The explanation of a choice, under its button (`DetailText` of the "title + detail" buttons of the C#), wrapped to
+/// the width of the dialog.
+pub fn explicacao(ui: &mut Ui, texto: &str) {
+    let largura = 440.0_f32.min(largura_disponivel(ui));
+    ui.scope(|ui| {
+        ui.set_max_width(largura);
+        ui.add(egui::Label::new(texto).wrap());
+    });
+}
+
 /// The title of the window of a dialog and its minimum width.
 pub fn cabecalho(ui: &mut Ui, titulo: &str, largura: f32) {
     // Never wider than the window leaves for a dialog (its margins and frame), so that a narrow screen does not
@@ -282,6 +292,13 @@ pub fn cabecalho(ui: &mut Ui, titulo: &str, largura: f32) {
     ui.set_min_width(largura.min(maximo));
     ui.label(RichText::new(titulo).strong());
     ui.add_space(8.0);
+}
+
+/// The width that the window leaves for the content of a dialog: without its margins and frame and, when the dialog
+/// scrolls, without the scroll bar.
+pub fn largura_disponivel(ui: &Ui) -> f32 {
+    let barra = if rodape_esta_fixo(ui.ctx()) { ui.spacing().scroll.allocated_width() } else { 0.0 };
+    (ui.ctx().content_rect().width() - 40.0 - barra).max(200.0)
 }
 
 /// The footer: the help button on the left, OK and Cancel on the right (`ok` is the text of the default button).

@@ -164,12 +164,14 @@ impl MapFileValidator {
         if let Err(e) = read_file(map_file_name, &mut map) {
             // Not an OCAD file. With another extension than OCD or OpenMapper, try it as an image.
             if !is("ocd") && !is("omap") && !is("xmap") {
-                let image = std::fs::read(map_file_name)
-                    .ok()
-                    .and_then(|data| self.services.bitmap_loader.read_bitmap_from_stream(&data).ok().flatten());
-                let Some(bitmap) = image else {
+                let data = std::fs::read(map_file_name).unwrap_or_default();
+                let Some(bitmap) = self.services.bitmap_loader.read_bitmap_from_stream(&data).ok().flatten() else {
                     // Not a bitmap file either.
-                    return Err(misc_text::CANNOT_READ_IMAGE_FILE().replace("{0}", map_file_name));
+                    let message = misc_text::CANNOT_READ_IMAGE_FILE().replace("{0}", map_file_name);
+                    return Err(match unreadable_image_reason(&data) {
+                        Some(reason) => format!("{message}\r\n\r\n{reason}"),
+                        None => message,
+                    });
                 };
                 let bitmap_size = (bitmap.pixel_width(), bitmap.pixel_height());
                 // Rounded to one decimal: images do not store the resolution exactly, but close to a round number.
@@ -250,6 +252,13 @@ const PDF_RESULT_NOT_READABLE: &str = "Could not read result of PDF conversion f
 /// `(float) Math.Round(double, 1)`: rounds half to even at one decimal.
 fn round_one_decimal(value: f64) -> f32 {
     ((value * 10.0).round_ties_even() / 10.0) as f32
+}
+
+/// Why an image file that could not be read is not supported, for the user, when it is known: the bitmap loader only
+/// reads the plain TIFF files (deviation from the C#, which reads the compressed ones too).
+pub(crate) fn unreadable_image_reason(data: &[u8]) -> Option<&'static str> {
+    let is_tiff = data.starts_with(b"II\x2A\x00") || data.starts_with(b"MM\x00\x2A");
+    is_tiff.then(misc_text::TIFF_NOT_SUPPORTED)
 }
 
 /// The bounds in mm of a bitmap of a size and resolution: `(0, 0, width / dpi * 25.4, height / dpi * 25.4)` in

@@ -1,6 +1,6 @@
-//! Helpers shared by the view models of the dialogs: the parsing and formatting of numbers as `float.TryParse`
-//! and `ToString` of the current culture (en-US, the baseline), the validation errors of a field
-//! (`ObservableValidator`) and the log of the property changes (`PropertyChanged`).
+//! Helpers shared by the view models of the dialogs: the parsing of numbers as `float.TryParse`, with the comma or the
+//! point as the decimal separator, and their formatting as `ToString` of the culture en-US (the baseline), the
+//! validation errors of a field (`ObservableValidator`) and the log of the property changes (`PropertyChanged`).
 
 use crate::ui_text;
 use pp_core::event_db::variation::VariationChoices;
@@ -10,23 +10,74 @@ use pp_core::printing_abstractions::DocumentPrinting;
 use pp_core::printing_abstractions::PrintingPaperSizeWithMargins;
 use pp_dotnet::custom_format::format_pattern_f32;
 use pp_dotnet::round_trip;
-use pp_dotnet::xml_convert::float_parse_invariant;
+use pp_dotnet::xml_convert::{double_parse_invariant, float_parse_invariant};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// `float.TryParse(text, out value)` with the culture en-US: spaces around the number, a sign, a decimal point,
-/// thousands separators in the integer part and an exponent are accepted.
+/// `float.TryParse(text, out value)` for the scales and the resolutions, with the comma or the point as the decimal
+/// separator (the C# takes the one of the culture of the system). Spaces around the number, a sign and an exponent are
+/// accepted. The rules for the separators:
+///
+/// - with commas and points, the last one is the decimal separator and the others separate the thousands ("1,234.5" and
+///   "1.234,5");
+/// - a separator that appears more than once separates the thousands ("1,000,000");
+/// - a lone separator is the decimal separator, except when it has 1 to 3 digits before it, not started by 0, and
+///   exactly 3 after it: then it separates the thousands, as in the scales "15,000" and "15.000".
+///
+/// The thousands must be in groups of 3 digits, or the text is not a number. The lengths and the climbs are read with
+/// [`try_parse_decimal`].
 pub fn try_parse_float(text: &str) -> Option<f32> {
+    float_parse_invariant(&with_invariant_separators(text, true)?).ok()
+}
+
+/// [`try_parse_float`] for the measurements (the length and the climb of a course): a lone separator is always the
+/// decimal one, so that "4,500" km is 4.5 km.
+pub fn try_parse_decimal(text: &str) -> Option<f32> {
+    float_parse_invariant(&with_invariant_separators(text, false)?).ok()
+}
+
+/// [`try_parse_decimal`] in double precision, for the numeric fields of the interface.
+pub fn try_parse_decimal_f64(text: &str) -> Option<f64> {
+    double_parse_invariant(&with_invariant_separators(text, false)?).ok()
+}
+
+/// The text of a number with its separators read as [`try_parse_float`] says and written again as in the invariant
+/// culture: without separators of thousands and with a decimal point. `lone_groups` lets a lone separator separate the
+/// thousands. The other characters are not checked: the parsers do it.
+fn with_invariant_separators(text: &str, lone_groups: bool) -> Option<String> {
     let trimmed = text.trim();
-    let (integer, rest) = match trimmed.find(['.', 'e', 'E']) {
-        Some(i) => trimmed.split_at(i),
-        None => (trimmed, ""),
+    let (mantissa, exponent) = trimmed.find(['e', 'E']).map_or((trimmed, ""), |i| trimmed.split_at(i));
+    let unsigned = mantissa.strip_prefix(['+', '-']).unwrap_or(mantissa);
+    let sign = &mantissa[..mantissa.len() - unsigned.len()];
+    let decimal = match (unsigned.matches(',').count(), unsigned.matches('.').count()) {
+        (0, 1) | (1, 0) => {
+            let grouped = is_grouped(unsigned, ',') || is_grouped(unsigned, '.');
+            let thousands = lone_groups && !unsigned.starts_with('0') && grouped;
+            if thousands { None } else { unsigned.find([',', '.']) }
+        }
+        (0, _) | (_, 0) => None,
+        _ => unsigned.rfind([',', '.']),
     };
-    if integer.contains(',') && integer.starts_with(',') {
+    let (integer, fraction) = match decimal {
+        Some(i) => (&unsigned[..i], &unsigned[i + 1..]),
+        None => (unsigned, ""),
+    };
+    if let Some(separator) = integer.chars().find(|c| matches!(c, ',' | '.'))
+        && !is_grouped(integer, separator)
+    {
         return None;
     }
-    let cleaned = format!("{}{}", integer.replace(',', ""), rest);
-    float_parse_invariant(&cleaned).ok()
+    let point = if decimal.is_some() { "." } else { "" };
+    let digits = integer.replace([',', '.'], "");
+    Some(format!("{sign}{digits}{point}{fraction}{exponent}"))
+}
+
+/// Whether the thousands of an integer are separated in groups of 3 digits (1 to 3 in the first one).
+fn is_grouped(integer: &str, separator: char) -> bool {
+    let digits = |group: &str| group.bytes().all(|b| b.is_ascii_digit());
+    let mut groups = integer.split(separator);
+    groups.next().is_some_and(|first| (1..=3).contains(&first.len()) && digits(first))
+        && groups.all(|group| group.len() == 3 && digits(group))
 }
 
 /// `int.TryParse(text, out value)` with the culture en-US: spaces around the number and a sign.
@@ -102,14 +153,15 @@ impl PropertyChanges {
     }
 }
 
-/// `float.TryParse(text, NumberStyles.Float, culture, out value)` of the en-US culture: like [`try_parse_float`] but
-/// without the thousands separator (`NumberStyles.Float` has no `AllowThousands`).
+/// `float.TryParse(text, NumberStyles.Float, culture, out value)` of the en-US culture: only a decimal point, without
+/// the separators of thousands of [`try_parse_float`] (`NumberStyles.Float` has no `AllowThousands`).
+/// A lone comma is the decimal separator, as in "96,5"; one that may separate the thousands, as in "1,000", is refused.
 pub fn try_parse_float_strict(text: &str) -> Option<f32> {
-    let trimmed = text.trim();
-    if trimmed.contains(',') {
-        return None;
+    let text = text.trim();
+    if text.contains('.') || text.matches(',').count() != 1 || is_grouped(text, ',') {
+        return float_parse_invariant(text).ok();
     }
-    try_parse_float(trimmed)
+    float_parse_invariant(&text.replace(',', ".")).ok()
 }
 
 /// The courses chosen in a dialog that prints or exports courses: the `SelectedCourseDesignators` and

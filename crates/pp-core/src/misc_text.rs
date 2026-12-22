@@ -119,6 +119,14 @@ pub fn CANNOT_READ_MAP_OOM() -> &'static str {
 pub fn CANNOT_READ_IMAGE_FILE() -> &'static str {
     crate::textos::com_recuo("MiscText", "CannotReadImageFile", "Cannot read image file '{0}'.")
 }
+/// `TiffNotSupported` (not in the C#, which reads them): the TIFF files that cannot be read.
+pub fn TIFF_NOT_SUPPORTED() -> &'static str {
+    crate::textos::com_recuo(
+        "MiscText",
+        "TiffNotSupported",
+        "Only uncompressed TIFF images with 8 bits per channel can be read. Save the image as PNG, or as an uncompressed TIFF, and try again.",
+    )
+}
 /// `PdfConversionFailed`: the PDF converter failed.
 pub fn PDF_CONVERSION_FAILED() -> &'static str {
     crate::textos::com_recuo(

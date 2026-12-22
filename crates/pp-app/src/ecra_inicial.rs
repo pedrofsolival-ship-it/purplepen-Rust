@@ -17,6 +17,9 @@ use std::sync::mpsc::{Receiver, channel};
 
 /// The size of the window (`Width`, `Height`).
 pub const TAMANHO: Vec2 = Vec2::new(335.0, 445.0);
+/// The size of the window while a dialog is drawn over the screen: the dialogs of C# are windows of their own (the new
+/// event wizard is 560 x 380), larger than the initial screen.
+pub const TAMANHO_COM_DIALOGO: Vec2 = Vec2::new(640.0, 520.0);
 /// The title (`InitialScreen_Text`).
 #[allow(non_snake_case)]
 pub fn TITULO() -> &'static str {
@@ -82,6 +85,10 @@ impl EcraInicial {
         let livre = self.em_curso.is_none();
         // A modal dialog waits over the screen (the clicks are stopped by the modal; the keys are not).
         let sob_dialogo = servico.ha_pedido() || servico.dono_desativado();
+        if !livre && !sob_dialogo {
+            // The helper thread is about to answer, and does not wake the interface.
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
+        }
         let largura = ui.available_width();
         self.desenhar_logo(ui, mapa, largura);
         let escuro = ui.visuals().dark_mode;
@@ -93,10 +100,11 @@ impl EcraInicial {
             .show(ui, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.label(
-                        RichText::new(
+                        RichText::new(crate::t(
+                            "InitialScreen_label1_Text",
                             "Purple Pen is free software and may be copied and shared. Development of Purple Pen is \
                              supported only by your donations.",
-                        )
+                        ))
                         .color(cor("NoticeForeground")),
                     );
                     ui.add_space(8.0);
@@ -140,8 +148,12 @@ impl EcraInicial {
                             escolher(vm, 1);
                         }
                         let ultimo = match (&vm.last_loaded_file_base_name, vm.is_last_event_available) {
-                            (Some(nome), true) => format!("Open \"{nome}\""),
-                            _ => "Open last viewed event".to_string(),
+                            (Some(nome), true) => {
+                                crate::t("MiscText_OpenLastEvent", "Open \"{0}\"").replace("{0}", nome)
+                            }
+                            _ => {
+                                crate::t("InitialScreen_openLastRadioButton_Text", "Open last viewed event").to_string()
+                            }
                         };
                         ui.add_enabled_ui(vm.is_last_event_available, |ui| {
                             if opcao(ui, vm.open_last_selected, &ultimo) {

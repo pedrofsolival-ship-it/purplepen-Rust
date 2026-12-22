@@ -8,7 +8,13 @@ use pp_ui::controlos::{EstiloBotao, botao, botao_ajuda, item_lista};
 use std::sync::Arc;
 
 /// `NonPrintableObjects_labelWarning_Text`.
-const AVISO: &str = "Map file \"{0}\" contains objects or symbols that are not fully supported by Purple Pen, and may not print correctly. The objects that may not print correctly are listed below.\r\n\r\nFor printing competition maps, it is suggested that courses be exported to OCAD files (use File/Create OCAD Files...) and to print the maps from OCAD.\r\n";
+#[allow(non_snake_case)]
+fn AVISO() -> &'static str {
+    crate::t(
+        "NonPrintableObjects_labelWarning_Text",
+        "Map file \"{0}\" contains objects or symbols that are not fully supported by Purple Pen, and may not print correctly. The objects that may not print correctly are listed below.\r\n\r\nFor printing competition maps, it is suggested that courses be exported to OCAD files (use File/Create OCAD Files...) and to print the maps from OCAD.\r\n",
+    )
+}
 
 /// The view; `Some(true)` for Continue, `Some(false)` for Cancel (only when the cancel button is shown).
 pub fn desenhar(
@@ -22,7 +28,7 @@ pub fn desenhar(
         pp_ui::icones::mostrar(ui, pp_ui::icones::Icone::Aviso, 32.0, true);
         ui.vertical(|ui| {
             ui.set_width(440.0);
-            ui.add(egui::Label::new(AVISO.replace("{0}", &vm.map_name).replace("\r\n", "\n")).wrap());
+            ui.add(egui::Label::new(AVISO().replace("{0}", &vm.map_name).replace("\r\n", "\n")).wrap());
         });
     });
     ui.add_space(6.0);

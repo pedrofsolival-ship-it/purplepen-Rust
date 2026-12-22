@@ -12,11 +12,11 @@
 use crate::course_part_banner::CoursePartBannerViewModel;
 use crate::description_popup::SymbolImageCache;
 use crate::description_viewer::{DescriptionData, DescriptionViewerViewModel, SelectedLines};
-use crate::user_interface::{MainWindowUserInterface, UiShared, lock_shared};
+use crate::user_interface::{MainWindowUserInterface, UiShared, error_message, lock_shared};
 use crate::{SharedController, lock_controller};
 use pp_core::bitmap_creation::BitmapCreationSettings;
 use pp_core::controller::map_crop::MapCropSummary;
-use pp_core::controller::{Controller, ControllerResult, DragAction, Pane, PrintAreaKind};
+use pp_core::controller::{Controller, ControllerError, ControllerResult, DragAction, Pane, PrintAreaKind};
 use pp_core::core_map_util::MapFileValidator;
 use pp_core::course_obj::{MousePointerShape, PredefinedMousePointerShape};
 use pp_core::course_pdf::CoursePdfSettings;
@@ -43,7 +43,7 @@ use pp_core::services::{NonModalDialog, Services};
 use pp_core::symbol_db::{Symbol, SymbolDB};
 use pp_core::user_settings::UserSettings;
 use pp_graphics::version_number;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -95,6 +95,8 @@ pub struct MainWindowViewModel {
     check_for_updated_map_file: bool,
     /// The map display of the controller has been set up (`MapDisplay != controller.MapDisplay` in C#).
     map_display_attached: bool,
+    /// The errors already shown to the user (see [`MainWindowViewModel::report_error`]).
+    reported_errors: HashSet<String>,
 
     // Settings remembered across invocations of the export and printing dialogs; the export ones are reset when
     // a new map file is loaded.
@@ -210,6 +212,7 @@ impl MainWindowViewModel {
             hide_print_area: false,
             check_for_updated_map_file: false,
             map_display_attached: false,
+            reported_errors: HashSet::new(),
             ocad_creation_settings_previous: None,
             bitmap_creation_settings_previous: None,
             gpx_creation_settings_previous: None,
@@ -625,8 +628,8 @@ impl MainWindowViewModel {
         match self.mouse_location_in_map {
             Some(location) => format!(
                 " X:{:<6} Y:{:<6}",
-                pp_dotnet::custom_format::format_f32(location.x, 1, 1),
-                pp_dotnet::custom_format::format_f32(location.y, 1, 1)
+                pp_core::util::display_number(&pp_dotnet::custom_format::format_f32(location.x, 1, 1)),
+                pp_core::util::display_number(&pp_dotnet::custom_format::format_f32(location.y, 1, 1))
             ),
             None => String::new(),
         }
@@ -685,9 +688,28 @@ impl MainWindowViewModel {
         }
     }
 
+    /// Shows to the user an error returned by a command (`from_command`, each time) or by the update of the window (once
+    /// for each distinct error, since it comes back with every input). The message box is shown from a thread of its
+    /// own, so that the caller (the worker of the interface) does not wait for it. True when the error had not been
+    /// shown yet.
+    pub fn report_error(&mut self, error: &ControllerError, from_command: bool) -> bool {
+        let message = error.to_string();
+        let first = self.reported_errors.insert(message.clone());
+        if !first && !from_command {
+            return false;
+        }
+        if let Some(service) = self.services.dialog_service.clone() {
+            std::thread::spawn(move || error_message(Some(&service), &message));
+        }
+        first
+    }
+
     /// Updates the state of the window after input has been processed (`UpdateStateOnIdle`). Also runs what
     /// the asynchronous code of C# does when a task completes: the requests of the user interface of the
     /// controller (show the topology view, delayed actions) and the end of the "set print area" window.
+    ///
+    /// A part that fails does not stop the others, so that the rest of the window shows the current state; the first
+    /// error is returned at the end.
     pub fn update_state_on_idle(&mut self) -> ControllerResult<()> {
         let Some(shared) = self.controller.clone() else {
             return Ok(());
@@ -699,39 +721,47 @@ impl MainWindowViewModel {
             self.set_show_topology(true)?; // ShowTopologyView.
         }
 
-        self.update_menus_toolbar_buttons()?; // This needs updating even if other things haven't changed.
+        let mut first_error = None;
+        let mut check = |result: ControllerResult<()>| {
+            if let Err(e) = result
+                && first_error.is_none()
+            {
+                first_error = Some(e);
+            }
+        };
+        check(self.update_menus_toolbar_buttons()); // This needs updating even if other things haven't changed.
         self.update_status_text();
 
         let changed = lock_controller(&shared).has_state_changed(&mut self.change_num);
         if changed {
             self.update_window_title();
-            self.update_map_file()?;
-            self.update_tabs()?;
-            self.update_course()?;
-            self.update_description()?;
-            self.update_selection()?;
-            self.update_selection_panel()?;
+            check(self.update_map_file());
+            check(self.update_tabs());
+            check(self.update_course());
+            check(self.update_description());
+            check(self.update_selection());
+            check(self.update_selection_panel());
             self.update_highlight();
-            self.course_part_banner.update_part_banner(&mut lock_controller(&shared))?;
-            self.update_print_area()?;
-            self.update_topology()?;
+            check(self.course_part_banner.update_part_banner(&mut lock_controller(&shared)));
+            check(self.update_print_area());
+            check(self.update_topology());
             self.update_topology_highlight();
-            self.update_route_overlay()?;
-            self.update_route_summary()?;
-            self.update_map_crop()?;
+            check(self.update_route_overlay());
+            check(self.update_route_summary());
+            check(self.update_map_crop());
             self.update_custom_symbol_text();
 
             // Warn about non-renderable objects and missing fonts: the controller reports each list only once
             // per map file.
             self.check_for_non_renderable_objects(true, false);
-            self.check_for_missing_fonts()?;
+            check(self.check_for_missing_fonts());
         }
 
         if self.check_for_updated_map_file {
             self.check_for_updated_map_file = false;
             lock_controller(&shared).check_for_changed_map_file();
         }
-        Ok(())
+        first_error.map_or(Ok(()), Err)
     }
 
     /// The end of the owned windows: "set print area" (the code after `await dialog.ClosedTask` in

@@ -37,22 +37,23 @@ fn main() -> eframe::Result {
     if opcoes.ficheiro.is_none() {
         opcoes.ficheiro = ganchos::ficheiro();
     }
-    let (tamanho, titulo, redimensionavel) = if opcoes.ficheiro.is_some() {
-        (janela_principal::TAMANHO, "Purple Pen", true)
+    // The minimum size of the main window is the smallest one where every menu, button and text still shows whole (they
+    // wrap or scroll below the default size).
+    let (tamanho, minimo, titulo, redimensionavel) = if opcoes.ficheiro.is_some() {
+        (janela_principal::TAMANHO, janela_principal::TAMANHO_MINIMO, "Purple Pen", true)
     } else {
-        (ecra_inicial::TAMANHO, ecra_inicial::TITULO(), false)
+        (ecra_inicial::TAMANHO, ecra_inicial::TAMANHO, ecra_inicial::TITULO(), false)
     };
-    let mut viewport =
-        egui::ViewportBuilder::default().with_inner_size(tamanho).with_title(titulo).with_resizable(redimensionavel);
-    if redimensionavel {
-        // The smallest window where every menu, button and text still shows whole (they wrap or scroll below the
-        // default size).
-        viewport = viewport.with_min_inner_size(janela_principal::TAMANHO_MINIMO);
-    }
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size(tamanho)
+        .with_min_inner_size(minimo)
+        .with_title(titulo)
+        .with_resizable(redimensionavel);
     if let Some(i) = icone() {
         viewport = viewport.with_icon(i);
     }
-    let options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
+    // The clipboard keys are converted by the program (see `menus::converter_teclas_area_transferencia`).
+    let options = eframe::NativeOptions { viewport, centered: true, clipboard_shortcuts: false, ..Default::default() };
     eframe::run_native(
         "Purple Pen",
         options,

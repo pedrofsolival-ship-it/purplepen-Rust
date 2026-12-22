@@ -31,8 +31,21 @@ fn NOMES_ROTULO() -> [&'static str; 6] {
 
 fn erros(ui: &mut Ui, vm: &AddCourseDialogViewModel, propriedade: &str) {
     for e in vm.get_errors(propriedade) {
-        ui.label(RichText::new(e).color(ui.visuals().error_fg_color));
+        ui.add(egui::Label::new(RichText::new(e).color(ui.visuals().error_fg_color)).wrap());
     }
+}
+
+/// The errors of a field in a row of the grid below it, wrapped at the width of the name field.
+fn linha_erros(ui: &mut Ui, vm: &AddCourseDialogViewModel, propriedade: &str) {
+    if vm.get_errors(propriedade).is_empty() {
+        return;
+    }
+    ui.label("");
+    ui.vertical(|ui| {
+        ui.set_max_width(330.0);
+        erros(ui, vm, propriedade);
+    });
+    ui.end_row();
 }
 
 /// The view; `Some(ok)` when the dialog closes. OK is enabled by `IsOkEnabled`; the scale is validated on OK.
@@ -82,9 +95,9 @@ pub fn desenhar(
                     vm.set_climb_text(&t);
                 }
                 ui.label(crate::t("AddCourse_metersSuffix_Text", "meters"));
-                erros(ui, vm, "ClimbText");
             });
             ui.end_row();
+            linha_erros(ui, vm, "ClimbText");
             ui.label(crate::t("AddCourse_lengthLabel_Text", "Length:"));
             ui.horizontal(|ui| {
                 let mut t = vm.length_text().to_string();
@@ -92,9 +105,9 @@ pub fn desenhar(
                     vm.set_length_text(&t);
                 }
                 ui.label(crate::t("AddCourse_kmSuffix_Text", "km"));
-                erros(ui, vm, "LengthText");
             });
             ui.end_row();
+            linha_erros(ui, vm, "LengthText");
         }
         ui.label("");
         caixa_marcar(

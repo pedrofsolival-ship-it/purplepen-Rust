@@ -21,6 +21,7 @@
 //! - The `Changed` event is a list of callbacks ([`MapDisplay::on_changed`]); the view cache is UI (not ported).
 
 use crate::color::{CmykColor, DefaultColorConverter};
+use crate::core_map_util::unreadable_image_reason;
 use crate::course_layout::CourseLayout;
 use crate::course_obj::{CourseObj, CourseObjError, MapRenderOptions};
 use crate::event_db::MapType;
@@ -549,7 +550,10 @@ impl MapDisplay {
             .services
             .bitmap_loader
             .read_bitmap_from_stream(&data)
-            .map_err(|e| MapDisplayError(format!("{file_name}: {e}")))?
+            .map_err(|e| match unreadable_image_reason(&data) {
+                Some(reason) => MapDisplayError(format!("{file_name}: {reason}")),
+                None => MapDisplayError(format!("{file_name}: {e}")),
+            })?
             .ok_or_else(|| MapDisplayError(format!("{file_name}: not a readable image")))?;
         Ok(Arc::from(bitmap))
     }

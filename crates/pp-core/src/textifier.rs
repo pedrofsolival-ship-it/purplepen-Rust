@@ -4,8 +4,9 @@
 //!
 //! Deviations:
 //! - **Culture**: C# parses and writes the sizes of column F with the current culture
-//!   (`Thread.CurrentCulture`); here the culture is a field of the textifier ([`NumberCulture`], en-US by default,
-//!   the culture of the C# reference runs), set with [`Textifier::set_culture`].
+//!   (`Thread.CurrentCulture`); here the culture is a field of the textifier ([`NumberCulture`]): by default that of
+//!   the numbers shown (en-US, the culture of the C# reference runs, unless the program sets another one); it can be
+//!   changed with [`Textifier::set_culture`].
 //! - **Null texts**: where C# passes a null text, the value is `None`; a null *format* text (C#
 //!   `ArgumentNullException` of `string.Format`) is an error, a null *argument* formats as empty, as in .NET.
 //! - **Errors returned**: an unknown control or symbol id is an error value instead of an exception.
@@ -124,9 +125,13 @@ pub struct Textifier<'a> {
 
 impl<'a> Textifier<'a> {
     /// A textifier for an event, a symbol database and a language (`new Textifier(eventDB, symbolDB, language)`),
-    /// with the en-US culture.
+    /// with the decimal separator of the numbers shown (en-US unless the program has set another one).
     pub fn new(event_db: &'a EventDB, symbol_db: &'a SymbolDB, language: &str) -> Textifier<'a> {
-        Textifier { event_db, symbol_db, language: language.to_string(), culture: NumberCulture::EnUs }
+        let culture = match crate::util::display_decimal_separator() {
+            "," => NumberCulture::FrFr,
+            _ => NumberCulture::EnUs,
+        };
+        Textifier { event_db, symbol_db, language: language.to_string(), culture }
     }
 
     /// Sets the culture of the numbers (the current culture of C#).

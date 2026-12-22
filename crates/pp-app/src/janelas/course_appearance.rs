@@ -4,21 +4,19 @@
 use super::amostra;
 use super::{Estado, cabecalho, combo, grupo, rodape};
 use crate::dialogos::ServicoDialogos;
-use egui::{DragValue, Ui, vec2};
+use egui::{Ui, vec2};
 use pp_app_core::dialogs::CourseAppearanceDialogViewModel;
 use pp_ui::controlos::{anotar, caixa_marcar};
+use pp_ui::numero::campo_decimal;
 use std::sync::Arc;
 
 fn numero(ui: &mut Ui, sal: &str, valor: &mut f64, minimo: f64, maximo: f64, passo: f64, ativo: bool) {
-    let r = ui.add_enabled(
-        ativo,
-        DragValue::new(valor).range(minimo..=maximo).speed(passo).fixed_decimals(2).min_decimals(2),
-    );
+    let r = ui.add_enabled(ativo, campo_decimal(valor, 2).range(minimo..=maximo).speed(passo));
     anotar(ui, &format!("campo:{sal}"), r.rect);
 }
 
 fn percentagem(ui: &mut Ui, sal: &str, valor: &mut f64, ativo: bool) {
-    let r = ui.add_enabled(ativo, DragValue::new(valor).range(0.0..=100.0).speed(0.5).fixed_decimals(1));
+    let r = ui.add_enabled(ativo, campo_decimal(valor, 1).range(0.0..=100.0).speed(0.5));
     anotar(ui, &format!("campo:{sal}"), r.rect);
 }
 

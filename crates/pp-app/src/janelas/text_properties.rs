@@ -10,7 +10,8 @@ use egui::{ScrollArea, Ui, vec2};
 use pp_app_core::dialogs::TextPropertiesDialogViewModel;
 use pp_core::course_formatter::text_macros as m;
 use pp_skia::SkiaTextMetrics;
-use pp_ui::controlos::{caixa_marcar, item_lista};
+use pp_ui::controlos::{anotar, caixa_marcar, item_lista};
+use pp_ui::numero::campo_decimal;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
@@ -115,7 +116,8 @@ pub fn desenhar(
                 est.local::<Local>().cursor = c.primary.index.into();
             }
             if vm.allow_special_text_insert {
-                let menu = ui.menu_button("Insert Special Text  v", |ui| {
+                let inserir = crate::t("ChangeText_insertSpecialButton_Text", "Insert Special Text");
+                let menu = ui.menu_button(format!("{inserir}  v"), |ui| {
                     for (nome, macro_) in MACROS() {
                         let item = ui.button(nome);
                         pp_ui::controlos::anotar(ui, nome, item.rect);
@@ -134,11 +136,7 @@ pub fn desenhar(
                         }
                     }
                 });
-                pp_ui::controlos::anotar(
-                    ui,
-                    crate::t("ChangeText_insertSpecialButton_Text", "Insert Special Text"),
-                    menu.response.rect,
-                );
+                pp_ui::controlos::anotar(ui, inserir, menu.response.rect);
             }
         });
         ui.add_space(6.0);
@@ -182,10 +180,12 @@ pub fn desenhar(
                     color_chooser::abrir(est, srv, inicio);
                 }
                 ui.end_row();
-                ui.label("Size:");
+                ui.label(crate::t("ChangeText_label3_Text", "Size:"));
                 ui.horizontal(|ui| {
                     ui.add_enabled_ui(vm.is_font_size_enabled(), |ui| {
-                        ui.add(egui::DragValue::new(&mut vm.font_size).range(0.1..=1000.0).speed(0.1));
+                        let campo = campo_decimal(&mut vm.font_size, 2).min_decimals(1).range(0.1..=1000.0).speed(0.1);
+                        let r = ui.add(campo);
+                        anotar(ui, "campo:upDownFontSize", r.rect);
                         ui.label(crate::t("ChangeText_labelFontSizeMm_Text", "mm"));
                     });
                 });

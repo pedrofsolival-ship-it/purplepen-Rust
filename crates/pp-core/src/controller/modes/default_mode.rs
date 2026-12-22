@@ -10,7 +10,7 @@ use super::{
     selected_course_objects,
 };
 use crate::controller::multi_select::{DragItemsMode, ItemHighlight, SelectItemsMode, hit_selected_item};
-use crate::controller::smart_guides::{self, Snapper, drag_highlights};
+use crate::controller::smart_guides::{self, DragThreshold, Snapper, drag_highlights};
 use crate::controller::{CommandMode, Controller, ControllerResult, DragAction, Pane, convert_text_parts_to_tool_tip};
 use crate::course_layout::CourseLayout;
 use crate::course_obj::{CourseLayer, CourseObj, LineObjKind, MousePointerShape, PointObjKind, Shape, TextKind};
@@ -366,6 +366,8 @@ pub struct DragObjectMode {
     additional_highlights: Vec<CourseObj>,
     /// The guides of a dragged item (not in the C#).
     snapper: Snapper,
+    /// The distance before which nothing moves (not in the C#).
+    threshold: DragThreshold,
 }
 
 impl DragObjectMode {
@@ -378,6 +380,7 @@ impl DragObjectMode {
             current_location: start_drag,
             additional_highlights: Vec::new(),
             snapper: Snapper::default(),
+            threshold: DragThreshold::default(),
         }
     }
 
@@ -520,6 +523,9 @@ impl CommandMode for DragObjectMode {
         pixel_size: f32,
         display_update_needed: &mut bool,
     ) {
+        if !self.threshold.passed(self.start_drag, location, pixel_size) {
+            return;
+        }
         let mut location = location;
         let id = self.course_object_start.special_id;
         if id.is_not_none() {
@@ -551,12 +557,14 @@ impl CommandMode for DragObjectMode {
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
-        _pixel_size: f32,
+        pixel_size: f32,
     ) -> bool {
-        // The shift of the guides met by the last move.
-        let location = self.snapper.shifted(location);
-        let result = self.finish_drag(controller, location);
-        report(controller, result);
+        if self.threshold.passed(self.start_drag, location, pixel_size) {
+            // The shift of the guides met by the last move.
+            let location = self.snapper.shifted(location);
+            let result = self.finish_drag(controller, location);
+            report(controller, result);
+        }
         controller.default_command_mode();
         false
     }
@@ -595,6 +603,8 @@ pub struct DragHandleMode {
     handle_cursor: MousePointerShape,
     /// The guides of a resized item (not in the C#).
     snapper: Snapper,
+    /// The distance before which nothing moves (not in the C#).
+    threshold: DragThreshold,
 }
 
 impl DragHandleMode {
@@ -608,6 +618,7 @@ impl DragHandleMode {
             start_drag,
             current_location: start_drag,
             snapper: Snapper::default(),
+            threshold: DragThreshold::default(),
         }
     }
 
@@ -744,6 +755,9 @@ impl CommandMode for DragHandleMode {
         pixel_size: f32,
         display_update_needed: &mut bool,
     ) {
+        if !self.threshold.passed(self.start_drag, location, pixel_size) {
+            return;
+        }
         let mut location = location;
         let id = self.course_object_start.special_id;
         if id.is_not_none() && !self.is_rotating() && self.course_object_start.rotation == 0.0 {
@@ -775,12 +789,14 @@ impl CommandMode for DragHandleMode {
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
-        _pixel_size: f32,
+        pixel_size: f32,
     ) -> bool {
-        // The shift of the guides met by the last move.
-        let location = self.snapper.shifted(location);
-        let result = self.finish_drag(controller, location);
-        report(controller, result);
+        if self.threshold.passed(self.start_drag, location, pixel_size) {
+            // The shift of the guides met by the last move.
+            let location = self.snapper.shifted(location);
+            let result = self.finish_drag(controller, location);
+            report(controller, result);
+        }
         controller.default_command_mode();
         false
     }

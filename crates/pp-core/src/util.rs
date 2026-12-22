@@ -22,6 +22,7 @@ use crate::xml_output::XmlTextWriter;
 use pp_dotnet::culture;
 use pp_dotnet::custom_format;
 use pp_dotnet::error::DotNetError;
+use std::sync::OnceLock;
 
 /// Gets a bit from a `uint`. The bit number is interpreted modulo 32 (`GetBit`).
 pub fn get_bit(u: u32, bit_number: i32) -> bool {
@@ -200,14 +201,44 @@ pub fn get_length_in_km_with_separator(
     }
 }
 
-/// Text for a length range in kilometres with a decimal point (`GetLengthInKm`).
+/// The decimal separator of the numbers shown or printed, set once when the program starts.
+static DISPLAY_DECIMAL_SEPARATOR: OnceLock<&'static str> = OnceLock::new();
+
+/// Sets the decimal separator of the numbers shown or printed (the `CurrentCulture` of the C#). It is set once, when
+/// the program starts: later calls change nothing. The files of data never use it.
+pub fn set_display_decimal_separator(separator: &'static str) {
+    // A separator already set stays.
+    let _ = DISPLAY_DECIMAL_SEPARATOR.set(separator);
+}
+
+/// The decimal separator of the numbers shown or printed: `.` unless the program has set another one.
+pub fn display_decimal_separator() -> &'static str {
+    DISPLAY_DECIMAL_SEPARATOR.get().copied().unwrap_or(".")
+}
+
+/// A number written with `.` for the decimals and `,` between the thousands, as it is shown or printed. With a decimal
+/// comma the thousands are apart by a no-break space, as in pt-PT (an approximation for the other cultures).
+pub fn display_number(number: &str) -> String {
+    match display_decimal_separator() {
+        "." => number.to_string(),
+        separator => number.replace(',', "\u{A0}").replace('.', separator),
+    }
+}
+
+/// Text for a length range in kilometres with the decimal separator of the numbers shown (`GetLengthInKm`).
 pub fn get_length_in_km(
     min_len_in_meters: f32,
     max_len_in_meters: f32,
     decimal_places: i32,
     add_km_suffix: bool,
 ) -> Result<String, DotNetError> {
-    get_length_in_km_with_separator(min_len_in_meters, max_len_in_meters, decimal_places, add_km_suffix, ".")
+    get_length_in_km_with_separator(
+        min_len_in_meters,
+        max_len_in_meters,
+        decimal_places,
+        add_km_suffix,
+        display_decimal_separator(),
+    )
 }
 
 /// One number, or the range `n1` en dash `n2` when they differ (`RangeIfNeeded`).

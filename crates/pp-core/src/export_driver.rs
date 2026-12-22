@@ -902,12 +902,11 @@ impl ExportController {
         self.new_map_file_loaded()
     }
 
-    /// Reads the map file into the map display again, even when the name did not change (the
-    /// `mapDisplay.SetMapFile(MapType, MapFileName)` of `CheckForChangedMapFile`).
-    pub(crate) fn force_map_reload(&mut self) -> Result<(), ExportError> {
-        let map_type = self.map_type();
-        let name = self.map_file_name().unwrap_or_default();
-        self.map_display.set_map_file(map_type, &name).map_err(export_err)
+    /// Removes the map from the map display, so that [`ExportController::reload_map`] reads the map file again even
+    /// when its name did not change (the `mapDisplay.SetMapFile(MapType.None, null)` of `CheckForChangedMapFile`).
+    pub(crate) fn clear_map_display(&mut self) {
+        // Setting no map cannot fail.
+        let _ = self.map_display.set_map_file(MapType::None, "");
     }
 
     /// The map scale setter of the controller (`MapScale`): an undo command when the scale changes.

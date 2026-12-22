@@ -1,6 +1,6 @@
 //! `MoveControlChoiceDialog`: what to do when a control shared with other courses is moved.
 
-use super::{Estado, cabecalho};
+use super::{Estado, cabecalho, explicacao};
 use crate::dialogos::ServicoDialogos;
 use egui::{Key, Ui};
 use pp_app_core::dialogs::{MoveControlChoice, MoveControlChoiceDialogViewModel};
@@ -28,21 +28,36 @@ pub fn desenhar(
     ui.label(&vm.course_list);
     ui.add_space(10.0);
     let mut escolha = None;
-    for (opcao, texto) in [
+    let novo = crate::t(
+        "MoveControlChoiceDialog_duplicateButton_DetailText",
+        "Other courses will not change, and control \"{0}\" will be replaced with a new control at the new location in this course.",
+    )
+    .replace("{0}", &vm.code);
+    for (opcao, texto, detalhe) in [
         (
             MoveControlChoice::Move,
             crate::t("MoveControlChoiceDialog_moveButton_TitleText", "Move Control In All Courses"),
+            crate::t(
+                "MoveControlChoiceDialog_moveButton_DetailText",
+                "This course and the above listed courses will all change.",
+            ),
         ),
         (
             MoveControlChoice::Duplicate,
             crate::t("MoveControlChoiceDialog_duplicateButton_TitleText", "Create New Control In This Course"),
+            novo.as_str(),
         ),
-        (MoveControlChoice::Cancel, crate::t("MoveControlChoiceDialog_cancelButton_TitleText", "Do Nothing")),
+        (
+            MoveControlChoice::Cancel,
+            crate::t("MoveControlChoiceDialog_cancelButton_TitleText", "Do Nothing"),
+            crate::t("MoveControlChoiceDialog_cancelButton_DetailText", "Do not move this control."),
+        ),
     ] {
         if botao(ui, texto, EstiloBotao::Normal).clicked() {
             escolha = Some(opcao);
         }
-        ui.add_space(4.0);
+        explicacao(ui, detalhe);
+        ui.add_space(8.0);
     }
     if botao_ajuda(ui).clicked() {
         crate::servicos::abrir_url("http://help.purple-pen.org/MovingSharedControl.htm");

@@ -57,7 +57,7 @@ use crate::course_view::{CourseView, CourseViewKind, CourseViewOptions};
 use crate::description_formatter::{
     DescriptionBox, DescriptionFormatter, DescriptionLine, DescriptionLineKind, Purpose, TextLineKind,
 };
-use crate::event_db::{ControlPoint, ControlPointKind, Course, CourseControl, CourseDesignator, Special};
+use crate::event_db::{ControlPoint, ControlPointKind, Course, CourseControl, CourseDesignator, EventDB, Special};
 use crate::export_driver::ExportController;
 use crate::map_util::find_purple;
 use crate::misc_text;
@@ -798,6 +798,21 @@ impl<'c> SelectionMgrRef<'c> {
             // Selected special is not in current course.
             self.clear_selection();
         }
+
+        let d = &self.mgr.active_course_designator;
+        if d.is_not_all_controls() && d.all_parts() && !d.is_variation() {
+            // Viewing all variations. A split control appears only once in this view, and its course objects and
+            // description lines use the first course control of the split. A selection made while viewing a single
+            // variation may refer to a different course control of the split; switch it to the first one so that the
+            // selection matches the course objects. Legs leaving a split control do use the specific course control of
+            // each variation, so the first course control of a leg selection is left alone.
+            if self.mgr.selection_kind != SelectionKind::Leg {
+                self.mgr.selected_course_control =
+                    first_course_control_of_split(event_db, self.mgr.selected_course_control)?;
+            }
+            self.mgr.selected_course_control2 =
+                first_course_control_of_split(event_db, self.mgr.selected_course_control2)?;
+        }
         Ok(())
     }
 
@@ -1255,6 +1270,20 @@ impl<'c> SelectionMgrRef<'c> {
         self.mgr.selected_topology_objects = Some(list);
         Ok(())
     }
+}
+
+/// The first course control of the split of a split course control, the one that the view of all variations uses; any
+/// other course control, or none, unchanged (`FirstCourseControlOfSplit`).
+fn first_course_control_of_split(
+    event_db: &EventDB,
+    course_control_id: Id<CourseControl>,
+) -> SelectionResult<Id<CourseControl>> {
+    if course_control_id.is_none() {
+        return Ok(course_control_id);
+    }
+    let course_control = event_db.get_course_control(course_control_id)?;
+    let first = course_control.split_course_controls.as_ref().and_then(|ids| ids.first().copied());
+    Ok(first.filter(|_| course_control.split).unwrap_or(course_control_id))
 }
 
 /// The symbols of a map exchange or map flip at a control (`IsMapFlipOrExchangeAtControl`).

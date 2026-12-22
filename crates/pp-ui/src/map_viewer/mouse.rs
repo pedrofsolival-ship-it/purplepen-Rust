@@ -233,8 +233,8 @@ impl MouseTracker {
         sink.fancy_mouse(&event, pz.pixel_size())
     }
 
-    /// `DisableHoverTimer`.
-    fn disable_hover_timer(&mut self) {
+    /// `DisableHoverTimer`: hides the tooltip; the next move starts the timer again.
+    pub fn disable_hover_timer(&mut self) {
         self.hover_deadline = None;
         self.last_hover_location = None;
         self.outcome.hide_tooltip = true;
@@ -427,6 +427,13 @@ impl MouseTracker {
             down_pixel_position: pixel,
             down_time: now,
         };
+        self.raise_down(pz, sink, i);
+    }
+
+    /// Raises the down of a button recorded as down, and does what the answer says.
+    fn raise_down(&mut self, pz: &mut PanZoom, sink: &mut dyn FancyMouseSink, i: usize) {
+        let button = button_for_index(i);
+        let ButtonState { down_position: world, down_pixel_position: pixel, .. } = self.buttons[i];
         match MouseTracker::raise(sink, pz, button, FancyMouseAction::Down, world, world) {
             MouseDownResult::ImmediateDrag => {
                 self.buttons[i].can_drag = true;
@@ -438,6 +445,19 @@ impl MouseTracker {
             MouseDownResult::DelayedPan => self.buttons[i].can_pan = true,
             MouseDownResult::SuppressClick => self.buttons[i].suppress_click = true,
             MouseDownResult::None => {}
+        }
+    }
+
+    /// True while the left button is down, as far as the viewer knows.
+    pub fn left_button_down(&self) -> bool {
+        self.buttons[LEFT].is_down
+    }
+
+    /// Raises again, where the button went down, a down of the left button dropped because the program was busy
+    /// (not in the C#, where the events wait).
+    pub fn repeat_left_down(&mut self, pz: &mut PanZoom, sink: &mut dyn FancyMouseSink) {
+        if self.buttons[LEFT].is_down && !self.buttons[LEFT].is_dragging {
+            self.raise_down(pz, sink, LEFT);
         }
     }
 
@@ -581,12 +601,15 @@ pub struct ControllerRouter<'a> {
     pub dropped: u32,
     /// Where the events that may open a dialog go, if anywhere.
     pub defer: Option<Deferral<'a>>,
+    /// The Shift and Alt keys at the time of the event, given to the main window before the events routed here; `None`
+    /// leaves what the main window has.
+    pub modifiers: Option<(bool, bool)>,
 }
 
 impl<'a> ControllerRouter<'a> {
     /// A router for a pane.
     pub fn new(view_model: &'a mut MainWindowViewModel, pane: Pane) -> ControllerRouter<'a> {
-        ControllerRouter { view_model: Some(view_model), pane, dropped: 0, defer: None }
+        ControllerRouter { view_model: Some(view_model), pane, dropped: 0, defer: None, modifiers: None }
     }
 
     /// A router that hands the events which may open a dialog to `defer` (batch 5.5a).
@@ -595,7 +618,7 @@ impl<'a> ControllerRouter<'a> {
         pane: Pane,
         defer: Option<Deferral<'a>>,
     ) -> ControllerRouter<'a> {
-        ControllerRouter { view_model, pane, dropped: 0, defer }
+        ControllerRouter { view_model, pane, dropped: 0, defer, modifiers: None }
     }
 
     /// True when the controller is not locked (or there is none: the calls then do nothing).
@@ -654,6 +677,10 @@ impl FancyMouseSink for ControllerRouter<'_> {
             }
             return MouseDownResult::None;
         };
+        if let Some((shift, alt)) = self.modifiers {
+            vm.set_shift_held(shift);
+            vm.set_alt_held(alt);
+        }
         route_fancy_event(vm, self.pane, e, pixel_size)
     }
 }

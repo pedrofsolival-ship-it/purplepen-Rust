@@ -365,6 +365,8 @@ pub fn iniciar_idioma() {
             }
         }
     }
+    // The current culture of C#: the numbers shown and printed («3,2 km»); the files of data do not use it.
+    pp_core::util::set_display_decimal_separator(pp_core::reports::decimal_separator(&cultura()));
 }
 
 /// The code to use for a language of the system (`pt_PT.UTF-8`, `pt-PT`): the name as a culture name when the

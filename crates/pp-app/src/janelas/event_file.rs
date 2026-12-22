@@ -2,7 +2,7 @@
 //! and validates the file, so it runs on a helper thread ([`super::lancar`]).
 
 use super::{Estado, cabecalho, lancar, receber, rodape};
-use crate::dialogos::ServicoDialogos;
+use crate::dialogos::{ServicoDialogos, sem_tecla};
 use egui::{RichText, Ui};
 use pp_app_core::dialogs::EventFileDialogViewModel;
 use pp_core::core_map_util::MapFileValidator;
@@ -22,11 +22,13 @@ pub fn desenhar(
     let ocupado = est.ocupado();
     cabecalho(ui, crate::t("ChangeMapFile_Text", "Map File"), 600.0);
     super::grupo(ui, crate::t("ChangeMapFile_mapFileDisplay_Text", "Current Map File"), |ui| {
-        campo_leitura(ui, &vm.map_file, 560.0);
+        let largura = 560.0_f32.min(ui.available_width());
+        campo_leitura(ui, &vm.map_file, largura);
     });
     ui.add_space(8.0);
     ui.add_enabled_ui(!ocupado, |ui| {
-        if botao(ui, "Choose map file...", EstiloBotao::Normal).clicked() {
+        let escolher = sem_tecla("ChangeMapFile_buttonChooseFile_Text", "_Choose map file...");
+        if botao(ui, &escolher, EstiloBotao::Normal).clicked() {
             lancar(est, srv, vm, |copia, servico| {
                 copia.choose_map_file(servico, &MapFileValidator::new(crate::servicos::servicos_mapa()));
             });

@@ -201,7 +201,7 @@ pub fn desenhar(
         });
     });
     ui.add_space(12.0);
-    let mut fim = super::botao_a_direita(ui, "Close", EstiloBotao::Primario).then_some(true);
+    let mut fim = super::botao_a_direita(ui, crate::t("CloseButton", "Close"), EstiloBotao::Primario).then_some(true);
     if fim.is_none() && ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter)) {
         fim = Some(true);
     }
@@ -237,7 +237,9 @@ fn barra(ui: &mut Ui, vm: &mut PrintPreviewDialogViewModel, l: &mut Local, largu
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                format!("Page {} of {}", vm.current_page_number(), vm.page_count()),
+                crate::t("PrintPreviewDialog_pageNumberLabel_Text", "Page {0} of {1}")
+                    .replace("{0}", &vm.current_page_number().to_string())
+                    .replace("{1}", &vm.page_count().to_string()),
                 egui::TextStyle::Body.resolve(ui.style()),
                 ui.visuals().text_color(),
             );

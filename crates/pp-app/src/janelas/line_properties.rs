@@ -5,13 +5,14 @@ use super::amostra;
 use super::color_chooser;
 use super::{Estado, cabecalho, combo, rodape};
 use crate::dialogos::ServicoDialogos;
-use egui::{DragValue, Ui, vec2};
+use egui::{Ui, vec2};
 use pp_app_core::dialogs::LinePropertiesDialogViewModel;
 use pp_ui::controlos::anotar;
+use pp_ui::numero::campo_decimal;
 use std::sync::Arc;
 
 fn numero(ui: &mut Ui, sal: &str, valor: &mut f64, minimo: f64, maximo: f64, passo: f64) {
-    let r = ui.add(DragValue::new(valor).range(minimo..=maximo).speed(passo).fixed_decimals(2).min_decimals(2));
+    let r = ui.add(campo_decimal(valor, 2).range(minimo..=maximo).speed(passo));
     anotar(ui, &format!("campo:{sal}"), r.rect);
 }
 
