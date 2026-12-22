@@ -113,7 +113,9 @@ impl Default for Local {
 }
 
 /// Draws the part `regiao` of the sheet of a page (hundredths of an inch, y downward) on a bitmap of `w` by `h` pixels
-/// (`RecordedPageDrawing.DrawPageContents`: white paper, anti-aliased, the default color conversion).
+/// (`RecordedPageDrawing.DrawPageContents`: white paper, anti-aliased). The colors are converted with the SWOP profile, as
+/// the map viewer does (in C# the caller gives it for the CMYK model); the simple OCAD formula (the default of the Skia
+/// back end) gives lighter, neon-like colors that differ from the map on the screen.
 pub fn desenhar_pagina(pagina: &RecordedPrintPage, regiao: Rect, w: i32, h: i32) -> Option<egui::ColorImage> {
     let area = RectangleF::new(regiao.min.x, regiao.min.y, regiao.width(), regiao.height());
     let mut alvo = SkiaBitmapGraphicsTarget::new(
@@ -123,7 +125,7 @@ pub fn desenhar_pagina(pagina: &RecordedPrintPage, regiao: Rect, w: i32, h: i32)
         Some(CmykColor::from_cmyk(0.0, 0.0, 0.0, 0.0)),
         area,
         false,
-        None,
+        Some(pp_core::swop_color_converter::SwopColorConverter::instance()),
         1.0,
     )
     .ok()?;
@@ -510,4 +512,34 @@ fn visualizador(
     }
     pintor.rect_stroke(folha_ecra, 0.0, Stroke::new(1.0, CONTORNO), StrokeKind::Outside);
     pintor.rect_stroke(vp, 3.0, Stroke::new(1.0, borda), StrokeKind::Inside);
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use pp_core::printing_abstractions::{PrintingPaperSize, PrintingTarget};
+    use pp_core::recording_print_target::RecordingPrintTarget;
+    use pp_core::swop_color_converter::SwopColorConverter;
+    use pp_graphics::graphics_target::GraphicsKey;
+    use pp_skia::bitmap::SkiaBitmapGraphicsLoader;
+
+    /// The preview shows the colors of the map on the screen (SWOP), not those of the OCAD formula, which are lighter.
+    #[test]
+    fn the_preview_has_the_colors_of_the_map_on_the_screen() {
+        let cyan = CmykColor::from_cmyk(1.0, 0.0, 0.0, 0.0);
+        let mut target = RecordingPrintTarget::with_pdf_dpi(Arc::new(SkiaBitmapGraphicsLoader));
+        target
+            .print_page(1, &PrintingPaperSize::custom(100.0, 100.0), &mut |g| {
+                let brush = GraphicsKey::new();
+                g.create_solid_brush(brush, cyan)?;
+                g.fill_rectangle(brush, RectangleF::new(0.0, 0.0, 100.0, 100.0))?;
+                Ok(())
+            })
+            .unwrap();
+        let page = &target.pages()[0];
+        let image = desenhar_pagina(page, papel(page), 20, 20).unwrap();
+        let screen = SwopColorConverter::instance().cmyk_to_rgb_color(cyan);
+        assert_eq!(image[(10, 10)], Color32::from_rgb(screen.r, screen.g, screen.b));
+    }
 }
