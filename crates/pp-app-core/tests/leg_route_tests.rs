@@ -326,3 +326,49 @@ fn a_press_on_a_route_in_the_normal_mode_edits_it_but_the_leg_wins_a_tie() {
     c.left_button_down(Pane::Map, on_leg, 0.1);
     assert!(!c.is_selecting_route_choice());
 }
+
+#[test]
+fn a_drag_of_an_existing_vertex_moves_it_from_the_normal_mode_and_in_the_tool() {
+    use pp_core::controller::Pane;
+    let folder = common::new_temp_folder("route-vertex-press");
+    let demo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/briefing-escolha-rota-ecras/demo/Escolha de rota.ppen");
+    std::fs::copy(&demo, folder.join("evento.ppen")).unwrap();
+    let services = common::services_with(std::sync::Arc::new(common::RecordingDialogs::default()));
+    let vm = pp_app_core::main_window::MainWindowViewModel::new(services, common::CULTURE).unwrap();
+    let shared = vm.controller().unwrap().clone();
+    let mut c = shared.lock().unwrap();
+    assert!(c.load_initial_file(&folder.join("evento.ppen").to_string_lossy(), false));
+
+    let mut found = None;
+    for id in c.event_db().all_course_ids() {
+        c.selection_mgr().select_course_view(pp_core::event_db::CourseDesignator::new(id)).unwrap();
+        if let Some(leg) = c.active_route_choices().unwrap().into_iter().next() {
+            found = Some((leg.control_id1, leg.control_id2));
+            break;
+        }
+    }
+    let (c1, c2) = found.unwrap();
+    let a = c.event_db().get_control(c1).unwrap().location;
+    let b = c.event_db().get_control(c2).unwrap().location;
+    let vertex = PointF::new((a.x + b.x) / 2.0 + 40.0, (a.y + b.y) / 2.0 + 40.0);
+    let target = PointF::new(vertex.x + 10.0, vertex.y + 5.0);
+    c.add_leg_route(c1, c2, &[vertex]).unwrap();
+    let index = query_event::get_leg_routes(c.event_db(), c1, c2).unwrap().len() - 1;
+
+    // The route is not selected yet in either case: the press selects it and takes hold of the vertex.
+    for in_the_tool in [false, true] {
+        c.default_command_mode();
+        if in_the_tool {
+            c.begin_select_route_choice().unwrap();
+        }
+        assert_eq!(c.selected_route(), None);
+        c.left_button_down(Pane::Map, vertex, 0.1);
+        assert_eq!(c.selected_route(), Some((c1, c2, index)));
+        c.left_button_drag(Pane::Map, target, vertex, 0.1);
+        c.left_button_end_drag(Pane::Map, target, vertex, 0.1);
+        let points = query_event::get_leg_routes(c.event_db(), c1, c2).unwrap()[index].points.clone();
+        assert_eq!(points, vec![target], "the vertex moves and none is added (in the tool: {in_the_tool})");
+        c.undo().unwrap();
+    }
+}
