@@ -35,9 +35,11 @@ use crate::course_printing::{CoursePrintSettings, CoursePrinting};
 use crate::course_view::CourseView;
 use crate::description_printing::{DescriptionPrintSettings, DescriptionPrinting};
 use crate::description_renderer::SymbolDBDescriptionSource;
+use crate::dialog_settings::LiveloxCreationSettings;
 use crate::event_db::PunchcardFormat;
 use crate::event_db::{CourseAppearance, CourseDesignator, EventDB, MapType, PrintArea, PurpleColorBlend};
 use crate::export_kml::{ExportKml, ExportKmlSettings};
+use crate::export_livelox::ExportLivelox;
 use crate::geometry::{RectangleF, SizeF, rect_center, rectangle_from_center_size};
 use crate::gpx_file::{CoordinateMapper, GpxCreationSettings, GpxFile};
 use crate::map_display::{MapDisplay, MapServices};
@@ -688,6 +690,33 @@ impl ExportController {
     /// 4.5).
     pub fn set_output_directory_pdf(&self, settings: &mut CoursePdfSettings) {
         self.output_directory(settings.file_directory, settings.map_directory, &mut settings.output_directory);
+    }
+
+    /// Sets the output directory of the settings of the files for Livelox.
+    pub fn set_output_directory_livelox(&self, settings: &mut LiveloxCreationSettings) {
+        self.output_directory(settings.file_directory, settings.map_directory, &mut settings.output_directory);
+    }
+
+    /// Creates the files for Livelox ([`ExportLivelox`]).
+    pub fn create_livelox_files(
+        &self,
+        settings: &LiveloxCreationSettings,
+        pdf_writer: Arc<dyn PdfWriter>,
+        progress: &mut dyn ProgressSink,
+    ) -> Result<(), ExportError> {
+        ExportLivelox::new(self, settings.clone(), pdf_writer)
+            .and_then(|export| export.create_files(progress))
+            .map_err(|e| handle_exceptions(misc_text::CANNOT_CREATE_FILE(), Some(&settings.file_base_name), &e))
+    }
+
+    /// The files that creating the files for Livelox would overwrite.
+    pub fn overwriting_livelox_files(
+        &self,
+        settings: &LiveloxCreationSettings,
+        pdf_writer: Arc<dyn PdfWriter>,
+    ) -> Result<Vec<String>, ExportError> {
+        let files = ExportLivelox::new(self, settings.clone(), pdf_writer)?.files_to_create()?;
+        Ok(files.into_iter().filter(|f| Path::new(f).exists()).collect())
     }
 
     /// Creates the PDF files of courses (`CreateCoursePdfs`, phase 4 batch 4.5): the output directory of the

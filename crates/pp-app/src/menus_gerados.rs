@@ -48,17 +48,30 @@ pub const SUB_2: &[Entrada] = &[
 ];
 
 /// Generated from `MainWindow.axaml`.
-pub const SUB_3: &[Entrada] = &[Entrada::Item(Item {
-    titulo: Titulo::Texto("Create RouteGadget Files...", "MainFrame_createRouteGadgetFilesMenu_Text"),
-    comando: "CreateRouteGadgetFilesCommand",
-    parametro: None,
-    atalho: None,
-    icone: None,
-    marcada: None,
-    alternancia: None,
-    visivel: None,
-    ativa: None,
-})];
+pub const SUB_3: &[Entrada] = &[
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("Create RouteGadget Files...", "MainFrame_createRouteGadgetFilesMenu_Text"),
+        comando: "CreateRouteGadgetFilesCommand",
+        parametro: None,
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+    Entrada::Item(Item {
+        titulo: Titulo::Texto("Create _Livelox Files...", "MainFrame_createLiveloxFilesMenu_Text"),
+        comando: "CreateLiveloxFilesCommand",
+        parametro: None,
+        atalho: None,
+        icone: None,
+        marcada: None,
+        alternancia: None,
+        visivel: None,
+        ativa: None,
+    }),
+];
 
 /// Generated from `MainWindow.axaml`.
 pub const SUB_4: &[Entrada] = &[

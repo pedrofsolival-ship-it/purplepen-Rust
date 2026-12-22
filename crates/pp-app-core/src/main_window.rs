@@ -22,7 +22,7 @@ use pp_core::course_obj::{MousePointerShape, PredefinedMousePointerShape};
 use pp_core::course_pdf::CoursePdfSettings;
 use pp_core::course_printing::CoursePrintSettings;
 use pp_core::description_printing::DescriptionPrintSettings;
-use pp_core::dialog_settings::RouteGadgetCreationSettings;
+use pp_core::dialog_settings::{LiveloxCreationSettings, RouteGadgetCreationSettings};
 use pp_core::event_db::MapType;
 use pp_core::event_db::{ControlPoint, Course, MapCropShape};
 use pp_core::export_kml::ExportKmlSettings;
@@ -105,6 +105,8 @@ pub struct MainWindowViewModel {
     pub(crate) gpx_creation_settings_previous: Option<GpxCreationSettings>,
     pub(crate) export_kml_settings_previous: Option<ExportKmlSettings>,
     pub(crate) route_gadget_creation_settings_previous: Option<RouteGadgetCreationSettings>,
+    /// The settings of the last files for Livelox.
+    pub(crate) livelox_creation_settings_previous: Option<LiveloxCreationSettings>,
     pub(crate) course_pdf_settings: Option<CoursePdfSettings>,
     pub(crate) desc_print_settings: Option<DescriptionPrintSettings>,
     pub(crate) desc_paper_size_with_margins: Option<PrintingPaperSizeWithMargins>,
@@ -218,6 +220,7 @@ impl MainWindowViewModel {
             gpx_creation_settings_previous: None,
             export_kml_settings_previous: None,
             route_gadget_creation_settings_previous: None,
+            livelox_creation_settings_previous: None,
             course_pdf_settings: None,
             desc_print_settings: None,
             desc_paper_size_with_margins: None,
@@ -829,6 +832,7 @@ impl MainWindowViewModel {
             self.gpx_creation_settings_previous = None;
             self.export_kml_settings_previous = None;
             self.route_gadget_creation_settings_previous = None;
+            self.livelox_creation_settings_previous = None;
         }
 
         // The overprint effect and the lower purple layer of the event (the PORTING block of C#).

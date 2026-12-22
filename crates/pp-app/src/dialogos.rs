@@ -120,6 +120,7 @@ registo!(
     CreateKmlFilesDialogViewModel,
     CreateOcadFilesDialogViewModel,
     CreatePdfCoursesDialogViewModel,
+    CreateLiveloxDialogViewModel,
     CreateRouteGadgetDialogViewModel,
     CustomSymbolTextDialogViewModel,
     EnterSymbolTextDialogViewModel,

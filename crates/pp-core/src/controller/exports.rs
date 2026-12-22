@@ -44,7 +44,7 @@ use crate::bitmap_creation::BitmapCreationSettings;
 use crate::course_pdf::CoursePdfSettings;
 use crate::course_printing::CoursePrintSettings;
 use crate::description_printing::DescriptionPrintSettings;
-use crate::dialog_settings::RouteGadgetCreationSettings;
+use crate::dialog_settings::{LiveloxCreationSettings, RouteGadgetCreationSettings};
 use crate::event_db::FixedBranchAssignments;
 use crate::event_db::variation::VariationReportData;
 use crate::event_db::{PunchcardFormat, RelaySettings};
@@ -170,6 +170,18 @@ impl Controller {
     pub fn create_route_gadget_files(&mut self, settings: &RouteGadgetCreationSettings) -> bool {
         let (xml_file_name, gif_file_name) = self.get_route_gadget_file_names(settings);
         self.export_route_gadget(&xml_file_name, &gif_file_name, settings.xml_version)
+    }
+
+    /// Creates the files for Livelox: the map, the courses and the PDF files of the courses.
+    pub fn create_livelox_files(&mut self, settings: &LiveloxCreationSettings) -> bool {
+        let mut progress = self.ui.progress_sink();
+        let result = self.pdf_writer().and_then(|w| self.doc.create_livelox_files(settings, w, progress.as_mut()));
+        self.report_export(result)
+    }
+
+    /// The files for Livelox that would be overwritten.
+    pub fn overwriting_livelox_files(&self, settings: &LiveloxCreationSettings) -> ControllerResult<Vec<String>> {
+        Ok(self.pdf_writer().and_then(|w| self.doc.overwriting_livelox_files(settings, w))?)
     }
 
     // -----------------------------------------------------------------------------------------------------------

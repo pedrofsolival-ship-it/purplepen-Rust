@@ -12,6 +12,21 @@ pub use crate::course_pdf::CoursePdfSettings;
 pub use crate::course_printing::CoursePrintSettings;
 pub use crate::ocad_creation::OcadCreationSettings;
 
+/// The settings for creating the files for Livelox (after `LiveloxPublishSettings` of the WinForms C#).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LiveloxCreationSettings {
+    /// Place the output files in the directory of the map.
+    pub map_directory: bool,
+    /// Place the output files in the directory of the event file.
+    pub file_directory: bool,
+    /// The output directory if `map_directory` and `file_directory` are false.
+    pub output_directory: String,
+    /// The base name of the files.
+    pub file_base_name: String,
+    /// The resolution of the image of the map, in pixels per metre of terrain.
+    pub resolution: f64,
+}
+
 /// The settings for creating RouteGadget files (`RouteGadgetCreationSettings`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RouteGadgetCreationSettings {

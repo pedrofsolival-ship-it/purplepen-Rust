@@ -232,6 +232,14 @@ pub fn CANNOT_PRINT() -> &'static str {
 pub fn CANCELLED_BY_USER() -> &'static str {
     crate::textos::com_recuo("MiscText", "CancelledByUser", "Cancelled by user")
 }
+/// `LiveloxNeedsMap` (not in the C#): the files for Livelox need a map.
+pub fn LIVELOX_NEEDS_MAP() -> &'static str {
+    crate::textos::com_recuo(
+        "MiscText",
+        "LiveloxNeedsMap",
+        "The files for Livelox include an image of the map, but this event has no map loaded.",
+    )
+}
 /// `CreatingFile` (batch 5.6): the text of the progress dialog; `{0}` is the name of the file.
 pub fn CREATING_FILE() -> &'static str {
     crate::textos::com_recuo("MiscText", "CreatingFile", "Creating {0}...")
