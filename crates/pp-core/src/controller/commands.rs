@@ -303,6 +303,10 @@ impl Controller {
 
     /// Deletes the current course, asking about the controls left unused (`DeleteCurrentCourse`).
     pub fn delete_current_course(&mut self) -> ControllerResult<bool> {
+        // Changing the active course invalidates any current command mode (for example, the mode that adds a control
+        // remembers whether it is in all controls).
+        self.cancel_mode();
+
         let designator = self.selection()?.active_course_designator;
         if designator.is_all_controls() {
             return Ok(false);
@@ -377,6 +381,9 @@ impl Controller {
     /// Duplicates the current course, with all its course controls, with new properties; the kind of course
     /// cannot change (`DuplicateCurrentCourse`).
     pub fn duplicate_current_course(&mut self, p: &CourseProperties) -> ControllerResult<()> {
+        // Changing the active course invalidates any current command mode.
+        self.cancel_mode();
+
         let active = self.selection()?.active_course_designator;
         let current_course_id = active.course_id();
         let current_kind = self.event_db().get_course(current_course_id)?.kind;
@@ -401,6 +408,9 @@ impl Controller {
 
     /// Adds a new course, with the unique start or finish if there is one (`NewCourse`).
     pub fn new_course(&mut self, p: &CourseProperties) -> ControllerResult<()> {
+        // Changing the active course invalidates any current command mode.
+        self.cancel_mode();
+
         self.event_db_mut().undo_mgr_mut().begin_command(713, command_name_text::NEW_COURSE())?;
         let result = (|| -> ControllerResult<()> {
             let new_course = change_event::create_course(
@@ -1632,8 +1642,11 @@ impl Controller {
         }
         let course_id = selection.active_course_designator.course_id();
         match selection.selection_kind {
-            SelectionKind::Control | SelectionKind::MapExchangeOrFlipAtControl => {
-                // Case 1: a selected control.
+            // Case 1: a selected control. A control can be selected without a course control (for example, one just
+            // added to all controls); there is no fork then.
+            SelectionKind::Control | SelectionKind::MapExchangeOrFlipAtControl
+                if selection.selected_course_control.is_not_none() =>
+            {
                 let course_control = self.event_db().get_course_control(selection.selected_course_control)?;
                 if !course_control.split
                     && query_event::get_fork_start(self.event_db(), course_id, selection.selected_course_control)?
@@ -2435,13 +2448,18 @@ fn change_course_properties(
     )
 }
 
-/// `float.TryParse` with the invariant culture (the culture of the tests): leading and trailing white space, a
-/// sign, digits with a decimal point and an exponent.
+/// `float.TryParse` for the length and the climb of a course: leading and trailing white space, a sign, digits with a
+/// decimal separator and an exponent. The decimal separator can be the comma or the point, since the description shows
+/// the one of the program (the C# takes the one of the current culture): the last one when there are both, and the
+/// others separate the thousands.
 fn parse_float(text: Option<&str>) -> Option<f32> {
     let t = text?.trim();
-    // NumberStyles.AllowThousands: group separators in the integer part.
-    let t = match t.find('.') {
-        Some(dot) => format!("{}{}", t[..dot].replace(',', ""), &t[dot..]),
+    let (commas, points) = (t.matches(',').count(), t.matches('.').count());
+    let decimal = if commas + points == 1 || (commas > 0 && points > 0) { t.rfind([',', '.']) } else { None };
+    let t = match decimal {
+        // The same separator cannot be both the decimal one and the one of the thousands.
+        Some(i) if t[..i].contains(&t[i..=i]) => return None,
+        Some(i) => format!("{}.{}", t[..i].replace([',', '.'], ""), &t[i + 1..]),
         None => t.replace(',', ""),
     };
     let t = t.as_str();

@@ -28,8 +28,11 @@ use crate::importer::{Copier, ImportedPage, PdfFile, Value, write_indirect};
 use crate::subset_font::FontRegistry;
 use pdf_writer::types::BlendMode as PdfBlendMode;
 use pdf_writer::{Date, Finish, Pdf, Ref, TextStr};
+use pp_graphics::fill_mode::AreaFillMode;
 use pp_graphics::geometry::{PointF, RectangleF, SizeF, create_rectangle_transform};
-use pp_graphics::graphics_target::{GraphicsError, GraphicsResult, GraphicsTarget};
+use pp_graphics::graphics_target::{
+    GraphicsError, GraphicsPathPart, GraphicsPathPartKind, GraphicsResult, GraphicsTarget,
+};
 use pp_graphics::matrix::Matrix;
 use pp_graphics::pdf_writer::{self as boundary, PdfPageTarget};
 use std::collections::HashMap;
@@ -221,7 +224,8 @@ impl PdfDocumentWriter {
     }
 
     /// `BeginCopiedPartialPage`: a page of a size in inches that shows `partial_source_page_in_inches` of a page
-    /// (0-based) of a PDF file mapped onto `destination_crop_in_inches` and clipped to it.
+    /// (0-based) of a PDF file mapped onto `destination_crop_in_inches` and clipped to it, and to
+    /// `clip_polygon_in_inches` when given (a polygon of the new page of at least three corners; not in the C#).
     pub fn begin_copied_partial_page(
         &mut self,
         imported_pdf_path: &str,
@@ -229,6 +233,7 @@ impl PdfDocumentWriter {
         size_in_inches: SizeF,
         partial_source_page_in_inches: RectangleF,
         destination_crop_in_inches: RectangleF,
+        clip_polygon_in_inches: Option<&[PointF]>,
     ) -> GraphicsResult<PdfGraphicsTarget> {
         let file = PdfFile::open(Path::new(imported_pdf_path)).map_err(graphics_error)?;
         let page_to_copy = imported_page(&file, page_number)?;
@@ -245,6 +250,19 @@ impl PdfDocumentWriter {
         let dest_rect = RectangleF::new(dest.x * 100.0, dest.y * 100.0, dest.width * 100.0, dest.height * 100.0);
         target.push_clip_rect(dest_rect)?;
 
+        // Only the imported page is clipped to the polygon: the clip is removed before the target is returned.
+        let polygon: Vec<PointF> =
+            clip_polygon_in_inches.unwrap_or_default().iter().map(|p| PointF::new(p.x * 100.0, p.y * 100.0)).collect();
+        let clipped = polygon.len() >= 3;
+        if clipped {
+            let parts = [
+                GraphicsPathPart::new(GraphicsPathPartKind::Start, vec![polygon[0]]),
+                GraphicsPathPart::new(GraphicsPathPartKind::Lines, polygon[1..].to_vec()),
+                GraphicsPathPart::new(GraphicsPathPartKind::Close, Vec::new()),
+            ];
+            target.push_clip_parts(&parts, AreaFillMode::Alternate)?;
+        }
+
         // Create transform that maps the source page to the destination crop rect. Destination is in hundreths of
         // inches so must match that.
         let src = partial_source_page_in_inches;
@@ -256,9 +274,13 @@ impl PdfDocumentWriter {
         target.push_transform(&transform)?;
         target.draw_form(form, page_to_copy.media_box);
         target.pop_transform()?;
+        if clipped {
+            target.pop_clip()?;
+        }
         target.pop_clip()?;
         Ok(target)
     }
+
     /// `EndPage`: writes the page.
     pub fn end_page(&mut self, target: PdfGraphicsTarget) -> GraphicsResult<()> {
         target.finish().map_err(graphics_error)
@@ -315,6 +337,7 @@ impl boundary::PdfDocumentWriter for PdfDocumentWriter {
         page_size_in_inches: SizeF,
         partial_source_page_in_inches: RectangleF,
         destination_in_inches: RectangleF,
+        clip_polygon_in_inches: Option<&[PointF]>,
     ) -> GraphicsResult<Box<dyn PdfPageTarget>> {
         Ok(Box::new(PdfDocumentWriter::begin_copied_partial_page(
             self,
@@ -323,6 +346,7 @@ impl boundary::PdfDocumentWriter for PdfDocumentWriter {
             page_size_in_inches,
             partial_source_page_in_inches,
             destination_in_inches,
+            clip_polygon_in_inches,
         )?))
     }
 
@@ -643,6 +667,7 @@ mod tests {
                 SizeF::new(whole.width, whole.height),
                 whole,
                 whole,
+                None,
             )
             .unwrap();
         writer.end_page(target).unwrap();

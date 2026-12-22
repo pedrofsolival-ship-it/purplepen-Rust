@@ -104,7 +104,9 @@ impl AddControlMode {
                 let location = point_location(course_obj);
                 let (designator, course_control1, course_control2, _) =
                     get_control_insertion_point(controller, location)?;
-                if controller.event_db().get_course(designator.course_id())?.kind != CourseKind::Score
+                // The course is none if the active course changed to all controls while this mode was active.
+                if designator.is_not_all_controls()
+                    && controller.event_db().get_course(designator.course_id())?.kind != CourseKind::Score
                     && (self.map_exchange_type != MapExchangeType::None
                         || (course_obj.course_control_id != course_control1
                             && course_obj.course_control_id != course_control2))

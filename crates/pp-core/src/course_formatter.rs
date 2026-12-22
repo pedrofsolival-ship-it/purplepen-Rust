@@ -605,7 +605,7 @@ fn create_code(
                 control_location,
                 distance_from_center,
                 f64::from(angle_radians),
-                get_text_size(metrics, &text, &nca::CONTROL_CODE_FONT, course_obj_ratio)?,
+                get_text_size(metrics, &text, &nca::CONTROL_CODE_FONT, course_obj_ratio * appearance.number_height)?,
             )
         }
         _ => get_text_location(
@@ -757,8 +757,8 @@ pub fn get_rectangle_center(center_pt: PointF, distance_from_center: f32, angle:
     PointF::new(rect_center.x + center_pt.x, rect_center.y + center_pt.y)
 }
 
-/// `string.Format("{0:N0}", value)` in the en-US culture of the C# suite: rounded to an integer (half away from
-/// zero) with `,` between the groups of thousands.
+/// `string.Format("{0:N0}", value)`: rounded to an integer (half away from zero) with the separator of the numbers
+/// shown between the groups of thousands (`,` in the en-US culture of the C# suite).
 fn format_n0(value: f32) -> String {
     let rounded = f64::from(value).round();
     let negative = rounded < 0.0;
@@ -770,7 +770,7 @@ fn format_n0(value: f32) -> String {
         }
         grouped.push(ch);
     }
-    if negative { format!("-{grouped}") } else { grouped }
+    crate::util::display_number(&if negative { format!("-{grouped}") } else { grouped })
 }
 
 /// The file name of a path (`Path.GetFileName`): what follows the last `\` or `/`.
@@ -978,7 +978,8 @@ fn create_special(
     Ok(Some(course_obj))
 }
 
-/// Decodes the embedded image of an image special.
+/// The decoded embedded image of an image special, always the same bitmap for the same image; a placeholder when the
+/// image cannot be decoded.
 fn decode_image(context: &CourseFormatterContext<'_>, special: &Special) -> FormatResult<Arc<dyn GraphicsBitmap>> {
     let loader = context
         .bitmap_loader
@@ -986,10 +987,7 @@ fn decode_image(context: &CourseFormatterContext<'_>, special: &Special) -> Form
         .ok_or_else(|| CourseFormatError("No bitmap loader to decode the image of an image special".to_string()))?;
     let image =
         special.image_bitmap.as_ref().ok_or_else(|| CourseFormatError("The image special has no image".to_string()))?;
-    let bitmap = loader
-        .read_bitmap_from_stream(&image.bytes)?
-        .ok_or_else(|| CourseFormatError("The image of the image special cannot be decoded".to_string()))?;
-    Ok(Arc::from(bitmap))
+    Ok(image.decoded(loader.as_ref())?)
 }
 
 /// The description block of a description view, in a layer (`CreateDescriptionSpecial`), through the description

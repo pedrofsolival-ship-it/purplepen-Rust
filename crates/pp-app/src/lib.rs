@@ -60,6 +60,10 @@ pub mod servicos;
 pub struct Programa(pub app::PurplePenApp);
 
 impl eframe::App for Programa {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        menus::converter_teclas_area_transferencia(ctx, &mut raw_input.events);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.0.frame_com_pai(ui, Some(frame));
     }

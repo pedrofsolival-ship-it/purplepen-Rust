@@ -27,7 +27,9 @@ use crate::dialogs::{
 };
 use crate::main_window::MainWindowViewModel;
 use crate::ui_text;
-use crate::user_interface::{error_message, info_message, show_dialog, warning_message, yes_no_question};
+use crate::user_interface::{
+    error_message, info_message, show_dialog, warning_message, yes_no_cancel_question, yes_no_question,
+};
 use crate::{SharedController, lock_controller};
 
 /// Runs a function with the event database of the controller (the `EventDB` that the dialogs of printing and
@@ -38,7 +40,7 @@ fn with_event_db<R>(shared: &SharedController, f: impl FnOnce(&pp_core::event_db
 use pp_core::change_event::MapExchangeType;
 use pp_core::controller::commands::{CourseProperties, LineProperties, TextProperties};
 use pp_core::controller::route_choices::RouteShowMode;
-use pp_core::controller::{CommandStatus, Controller, ControllerError, ControllerResult, PrintAreaKind};
+use pp_core::controller::{CommandStatus, Controller, ControllerError, ControllerResult, PrintAreaKind, YesNoCancel};
 use pp_core::core_map_util::MapFileValidator;
 use pp_core::course_pdf::CoursePdfSettings;
 use pp_core::event_db::{ControlPointKind, FlaggingKind, LineKind, MapType, PurpleColorBlend, SpecialKind};
@@ -399,7 +401,8 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("AddConstructionCommand", "add_construction"),
     cmd!("AddControlCommand", "add_control"),
     cmd!("AddDangerousCommand", "add_dangerous", visible "IsVisibleDangerousArea" => |vm| vm.menu.is_visible_dangerous_area),
-    cmd!("AddDescriptionLanguageCommand", "add_description_language"),
+    // Not ported (compiled out in the C# of the new interface): hidden, as the item would do nothing.
+    cmd!("AddDescriptionLanguageCommand", "add_description_language", visible "NotAvailable" => |_| false),
     cmd!("AddDescriptionsCommand", "add_descriptions"),
     cmd!("AddEllipseCommand", "add_ellipse"),
     cmd!("AddFinishCommand", "add_finish"),
@@ -414,7 +417,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("AddMapFlipControlCommand", "add_map_flip_control", can "CanAddMapFlip" => |vm| vm.menu.can_add_map_flip),
     cmd!("AddMapIssueCommand", "add_map_issue"),
     cmd!("AddOptCrossingCommand", "add_opt_crossing"),
-    cmd!("AddOutOfBoundsCommand", "add_out_of_bounds", visible "AddOutOfBoundsUsesDangerousIcon" => |vm| vm.menu.add_out_of_bounds_uses_dangerous_icon),
+    cmd!("AddOutOfBoundsCommand", "add_out_of_bounds"),
     cmd!("AddRectangleCommand", "add_rectangle"),
     cmd!("AddRegMarkCommand", "add_reg_mark"),
     cmd!("AddStartCommand", "add_start"),
@@ -460,7 +463,8 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("FileOpenPurplePenFileCommand", "file_open_purple_pen_file"),
     cmd!("HelpContentsCommand", "help_contents"),
     cmd!("HelpTranslatedCommand", "help_translated", visible "IsVisibleTranslatedWebSite" => |vm| vm.menu.is_visible_translated_web_site),
-    cmd!("MergeSymbolsCommand", "merge_symbols"),
+    // Not ported either, see `AddDescriptionLanguageCommand`.
+    cmd!("MergeSymbolsCommand", "merge_symbols", visible "NotAvailable" => |_| false),
     cmd!("MoveAllControlsCommand", "move_all_controls"),
     cmd!("NewEventCommand", "new_event"),
     cmd!("OpenDonateWebSiteCommand", "open_donate_web_site"),
@@ -2776,11 +2780,29 @@ impl MainWindowViewModel {
         if !self.map_display_attached() {
             return Ok(());
         }
+        // Both versions have the extension "xml" and the file dialog of the system does not tell which of its filters
+        // was chosen, so the version is asked before (Yes, the default, is 3.0; No is 2.0.3), and the file dialog only
+        // shows the filter of that version.
+        let filters: Vec<&str> = ui_text::SAVE_XML_FILE_DIALOG_FILTER().split('|').collect();
+        let filter_name = |i: usize| filters.get(i).copied().unwrap_or_default();
+        let question = format!(
+            "{}\n\n{}: {}\n{}: {}",
+            pp_core::textos::ui("CreateRouteGadget_labelIofXml_Text", "IOF XML Version:"),
+            pp_core::textos::ui("YesButton", "Yes"),
+            filter_name(0),
+            pp_core::textos::ui("NoButton", "No"),
+            filter_name(2),
+        );
+        let (version, version_name) = match yes_no_cancel_question(self.dialogs().as_ref(), &question, true) {
+            YesNoCancel::Yes => (3, filter_name(0)),
+            YesNoCancel::No => (2, filter_name(2)),
+            YesNoCancel::Cancel | YesNoCancel::None => return Ok(()),
+        };
         let file_name = lock_controller(&shared).file_name().map(str::to_string).unwrap_or_default();
         let xml_file_name = Path::new(&file_name).with_extension("xml").to_string_lossy().into_owned();
         let mut vm = FileSaveViewModel {
             title: Some(ui_text::SAVE_XML_FILE_DIALOG_TITLE().to_string()),
-            file_filters: ui_text::SAVE_XML_FILE_DIALOG_FILTER().to_string(),
+            file_filters: format!("{version_name}|*.xml"),
             file_filter_index: 1,
             default_extension: "xml".to_string(),
             show_overwrite_prompt: true,
@@ -2794,7 +2816,6 @@ impl MainWindowViewModel {
         let Some(file) = vm.selected_file else {
             return Ok(());
         };
-        let version = if vm.file_filter_index == 2 { 2 } else { 3 };
         let mut c = lock_controller(&shared);
         let bounds = c.map_display().map_bounds();
         c.export_xml(&file, bounds, version)?;

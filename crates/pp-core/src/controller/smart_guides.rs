@@ -339,6 +339,26 @@ impl Controller {
     }
 }
 
+/// The distance from its start, in pixels, before which a drag does nothing: a click with a slight tremor on a selected
+/// object must not move it (the C# moves it by the tremor; here the guides could also draw it farther away).
+pub const MIN_DRAG_PIXELS: f32 = 3.0;
+
+/// Whether a drag has begun to move the object: once it has gone [`MIN_DRAG_PIXELS`] away from its start, the object
+/// follows the pointer, also back near the start.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DragThreshold {
+    /// The drag has passed the distance.
+    passed: bool,
+}
+
+impl DragThreshold {
+    /// Takes a location of the drag into account; true when this or an earlier location is far enough from the start.
+    pub fn passed(&mut self, start: PointF, location: PointF, pixel_size: f32) -> bool {
+        self.passed |= (location.x - start.x).hypot(location.y - start.y) >= MIN_DRAG_PIXELS * pixel_size;
+        self.passed
+    }
+}
+
 /// The snapping of one drag: the lines found when the drag begins, the guides met and the last shift.
 #[derive(Debug, Default)]
 pub struct Snapper {

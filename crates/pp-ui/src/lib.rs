@@ -8,6 +8,7 @@ pub mod cor;
 pub mod exemplos;
 pub mod icones;
 pub mod map_viewer;
+pub mod numero;
 pub mod papel;
 pub mod raster;
 pub mod svg_path;

@@ -13,6 +13,7 @@ use pp_core::event_db::{ControlPoint, Special};
 use pp_core::geometry::PointF;
 use pp_core::move_all_computations::{MoveAllComputations, MoveAllControlsAction};
 use pp_core::object_store::Id;
+use pp_core::util::display_number;
 use pp_dotnet::custom_format::{format_f32, format_f64};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -123,14 +124,14 @@ impl State {
     fn update_move_values(&mut self) {
         if self.stage >= DialogStage::MoveSecondControl {
             let compute = MoveAllComputations::new(self.action, &self.locations);
-            self.x_offset_text = format_f32(compute.x_offset(), 0, 2);
-            self.y_offset_text = format_f32(compute.y_offset(), 0, 2);
-            self.scale_text = format_f64(compute.scale(), 0, 4);
-            self.rotation_text = format_f64(compute.rotation(), 0, 2);
+            self.x_offset_text = display_number(&format_f32(compute.x_offset(), 0, 2));
+            self.y_offset_text = display_number(&format_f32(compute.y_offset(), 0, 2));
+            self.scale_text = display_number(&format_f64(compute.scale(), 0, 4));
+            self.rotation_text = display_number(&format_f64(compute.rotation(), 0, 2));
         } else if self.stage >= DialogStage::MoveFirstControl {
             let compute = MoveAllComputations::new(MoveAllControlsAction::Move, &self.locations);
-            self.x_offset_text = format_f32(compute.x_offset(), 0, 2);
-            self.y_offset_text = format_f32(compute.y_offset(), 0, 2);
+            self.x_offset_text = display_number(&format_f32(compute.x_offset(), 0, 2));
+            self.y_offset_text = display_number(&format_f32(compute.y_offset(), 0, 2));
         }
     }
 }

@@ -7,7 +7,7 @@
 //! frame and sent to the worker afterwards, in order.
 
 use crate::menus::{self, Acao, ContextoMenus, Icones};
-use crate::nucleo::{Instantaneo, Nucleo, Repintar};
+use crate::nucleo::{Instantaneo, Nucleo, Repintar, comunicar_erro};
 use crate::paineis::{self, AcaoPainel, VisorDescricao};
 use egui::{Align, Color32, Layout, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 use pp_app_core::course_part_banner::CoursePartBannerViewModel;
@@ -64,6 +64,23 @@ pub struct JanelaPrincipal {
     pub titulo_enviado: String,
     /// `ExitCommand` was confirmed: the window may close (`exitConfirmed`).
     pub sair_confirmado: bool,
+    /// A file dialog of the system is open or about to open; set by the application before each frame.
+    pub dialogo_do_sistema: bool,
+    dialogo_do_sistema_antes: bool,
+    foco: Foco,
+}
+
+/// The focus of the window, to know when it becomes active again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Foco {
+    /// The window never had the focus.
+    Inicial,
+    /// The window has the focus.
+    Com,
+    /// Another window took the focus.
+    Sem,
+    /// A file dialog of this program took the focus.
+    NoDialogo,
 }
 
 /// A click that opens the popup of a description cell, waiting for the view model.
@@ -109,14 +126,39 @@ impl JanelaPrincipal {
             rects: HashMap::new(),
             titulo_enviado: String::new(),
             sair_confirmado: false,
+            dialogo_do_sistema: false,
+            dialogo_do_sistema_antes: false,
+            foco: Foco::Inicial,
         }
+    }
+
+    /// The window became active again (`MainWindow_Activated`): it had the focus, another program took it, and it is
+    /// back. The first focus does not count, nor the return from a file dialog of the system: the check of the map file
+    /// may open one, and would run again each time it closes.
+    fn foi_ativada(&mut self, ctx: &egui::Context) -> bool {
+        // (a window that is not drawn meanwhile, as a minimized one, gets both changes in one frame)
+        let (com_foco, perdeu) = ctx.input(|i| {
+            (i.focused, !i.focused || i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false))))
+        });
+        // The dialog of the system is closed within the frame that opens it: its events come in the next one.
+        let no_dialogo = self.dialogo_do_sistema || self.dialogo_do_sistema_antes;
+        self.dialogo_do_sistema_antes = self.dialogo_do_sistema;
+        if perdeu && self.foco == Foco::Com {
+            self.foco = if no_dialogo { Foco::NoDialogo } else { Foco::Sem };
+        }
+        if !com_foco {
+            return false;
+        }
+        let ativada = self.foco == Foco::Sem;
+        self.foco = Foco::Com;
+        ativada
     }
 
     /// Sends a command to the worker (the `Command` bindings).
     pub fn comando(&self, nome: &'static str, parametro: Option<&'static str>) {
         self.nucleo.enviar(Box::new(move |vm| {
             if let Err(e) = vm.execute_command(nome, parametro) {
-                eprintln!("Purple Pen: {nome} failed: {e}");
+                comunicar_erro(vm, nome, &e);
             }
         }));
     }
@@ -124,6 +166,12 @@ impl JanelaPrincipal {
     /// Draws the window; `modal` is true while a modal dialog is open.
     pub fn desenhar(&mut self, ui: &mut Ui, modal: bool) -> Saida {
         let ctx = ui.ctx().clone();
+        if self.foi_ativada(&ctx) {
+            self.nucleo.enviar(Box::new(MainWindowViewModel::window_activated));
+        }
+        // Read before drawing: the Esc that closes a menu or a window closes it while it is drawn.
+        let menu_aberto = egui::Popup::is_any_open(&ctx) || self.descricao.popup_aberto();
+        let recorte_aberto = crate::recorte_imagem::aberto(&ctx);
         let mut acoes: Vec<Acao> = Vec::new();
         let mut paineis_acoes: Vec<AcaoPainel> = Vec::new();
         let adiados: RefCell<Vec<(Pane, FancyMouseEvent, f32)>> = RefCell::new(Vec::new());
@@ -344,8 +392,11 @@ impl JanelaPrincipal {
                 self.descricao.abrir_popup(popup, p.onde);
             }
 
-            // The arrow keys scroll the map (`MainWindow_KeyDown`).
-            if inst.livre && !ctx.egui_wants_keyboard_input() {
+            // The arrow keys scroll the map (`MainWindow_KeyDown`), except in a text field and in a menu
+            // (`IsArrowKeyControl`).
+            let com_setas = inst.livre && !menu_aberto && !recorte_aberto && !ctx.text_edit_focused();
+            menus::setas_no_foco(&ctx, com_setas);
+            if com_setas {
                 let setas = ctx.input(|i| {
                     if !i.modifiers.is_none() {
                         return (0, 0);
@@ -368,7 +419,9 @@ impl JanelaPrincipal {
             self.inst.geometria.map(|g| g.special_id),
             self.inst.imagem.as_ref(),
         ));
-        menus::teclas(&ctx, &self.inst, &mut acoes);
+        if !recorte_aberto {
+            menus::teclas(&ctx, &self.inst, &mut acoes, menu_aberto);
+        }
         // The Shift key goes with the mouse events: with it, a click adds an item to the selection.
         // Alt goes with them too: with it, a dragged item is not drawn to the guides.
         let teclas = ctx.input(|i| (i.modifiers.shift, i.modifiers.alt));
@@ -402,7 +455,9 @@ impl JanelaPrincipal {
         }
         if let Some(i) = separador {
             self.nucleo.enviar(Box::new(move |vm| {
-                let _ = vm.set_selected_tab_index(i);
+                if let Err(e) = vm.set_selected_tab_index(i) {
+                    comunicar_erro(vm, "course tab", &e);
+                }
             }));
         }
         if let Some(z) = zoom {
@@ -410,12 +465,15 @@ impl JanelaPrincipal {
         }
         if let Some(v) = vista {
             self.nucleo.enviar(Box::new(move |vm| {
-                let _ = match v {
+                let r = match v {
                     0 => vm.set_show_descriptions(true),
                     1 => vm.set_show_topology(true),
                     2 => vm.set_show_routes(true),
                     _ => vm.set_show_map_panel(true),
                 };
+                if let Err(e) = r {
+                    comunicar_erro(vm, "left panel", &e);
+                }
             }));
         }
         for a in paineis_acoes {
@@ -472,7 +530,7 @@ pub fn executar_painel(vm: &mut MainWindowViewModel, a: AcaoPainel) {
         AcaoPainel::EscolherPercursos => vm.execute_command("ChangeDisplayedCoursesCommand", None).map(|_| ()),
     };
     if let Err(e) = r {
-        eprintln!("Purple Pen: {e}");
+        comunicar_erro(vm, "panel command", &e);
     }
 }
 

@@ -13,7 +13,13 @@ use crate::xml_input::XmlInputColor;
 use crate::xml_input::{XmlInput, XmlInputError};
 use crate::xml_output::{XmlTextWriter, XmlWriterError};
 use pp_dotnet::xml_convert;
-use std::sync::Arc;
+use pp_graphics::cmyk_color::CmykColor;
+use pp_graphics::color::Color;
+use pp_graphics::graphics_target::{GraphicsBitmap, GraphicsBitmapLoader, GraphicsKey, GraphicsResult};
+use pp_graphics::line_cap::LineCapMode;
+use pp_graphics::line_join::LineJoinMode;
+use std::fmt;
+use std::sync::{Arc, OnceLock};
 
 /// The different kinds of special objects (`SpecialKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -80,19 +86,85 @@ pub struct EmbeddedImage {
     pub bytes: Vec<u8>,
     /// The format of the bytes (`GetOriginalFormat`).
     pub format: GraphicsBitmapFormat,
+    /// The decoded bitmap, kept from its first use (the C# keeps only the decoded bitmap).
+    decoded: DecodedCell,
+}
+
+/// The bitmap decoded from the bytes of an [`EmbeddedImage`]. A clone starts empty (the bytes of the clone can be
+/// changed) and equality ignores the cell, which only holds what the bytes say.
+#[derive(Default)]
+struct DecodedCell(OnceLock<Arc<dyn GraphicsBitmap>>);
+
+impl Clone for DecodedCell {
+    /// An empty cell.
+    fn clone(&self) -> DecodedCell {
+        DecodedCell::default()
+    }
+}
+
+impl PartialEq for DecodedCell {
+    /// Always equal: the bytes are what is compared.
+    fn eq(&self, _other: &DecodedCell) -> bool {
+        true
+    }
+}
+
+impl Eq for DecodedCell {}
+
+impl fmt::Debug for DecodedCell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.0.get().is_some() { "decoded" } else { "not decoded" })
+    }
+}
+
+/// The side in pixels of the bitmap shown in the place of an image that cannot be decoded.
+const PLACEHOLDER_SIZE: i32 = 64;
+
+/// The bitmap shown in the place of an image that cannot be decoded: a light gray square with a border and a cross.
+fn placeholder_bitmap(loader: &dyn GraphicsBitmapLoader) -> GraphicsResult<Arc<dyn GraphicsBitmap>> {
+    let background = Color::from_rgb(230, 230, 230);
+    let mut bitmap = loader.create_empty_bitmap(PLACEHOLDER_SIZE, PLACEHOLDER_SIZE, Some(background))?;
+    if bitmap.must_copy_bits_for_graphics_target() {
+        return Ok(Arc::from(bitmap)); // only the gray square.
+    }
+    let mut g = bitmap.get_graphics_target(false, None)?;
+    let pen = GraphicsKey::new();
+    let gray = CmykColor::from_cmyk(0.0, 0.0, 0.0, 0.6);
+    g.create_pen(pen, gray, 2.0, LineCapMode::Flat, LineJoinMode::Miter, 5.0)?;
+    let (low, high) = (1.0, PLACEHOLDER_SIZE as f32 - 1.0);
+    let corners = [PointF::new(low, low), PointF::new(high, low), PointF::new(high, high), PointF::new(low, high)];
+    g.draw_polygon(pen, &corners)?;
+    g.draw_line(pen, corners[0], corners[2])?;
+    g.draw_line(pen, corners[1], corners[3])?;
+    Ok(Arc::from(g.finish_bitmap()?))
 }
 
 impl EmbeddedImage {
     /// Creates an image from its bytes and format.
     pub fn new(bytes: Vec<u8>, format: GraphicsBitmapFormat) -> EmbeddedImage {
-        EmbeddedImage { bytes, format }
+        EmbeddedImage { bytes, format, decoded: DecodedCell::default() }
     }
 
     /// Creates an image from bytes whose format is detected from the signature at their start (as
     /// `Image.FromStream` auto-detects); `None` if the signature is not one of a known image format.
     pub fn from_bytes(bytes: Vec<u8>) -> Option<EmbeddedImage> {
         let format = sniff_format(&bytes)?;
-        Some(EmbeddedImage { bytes, format })
+        Some(EmbeddedImage::new(bytes, format))
+    }
+
+    /// The decoded bitmap. It is decoded on the first call and the same bitmap is given from then on, so that the
+    /// objects of two formattings of a course share it and compare equal, as in the C#. An image that cannot be
+    /// decoded (for example a compressed TIFF file) gives a placeholder, so that it does not prevent the rest of
+    /// the course from being drawn; its bytes are kept.
+    pub fn decoded(&self, loader: &dyn GraphicsBitmapLoader) -> GraphicsResult<Arc<dyn GraphicsBitmap>> {
+        if let Some(bitmap) = self.decoded.0.get() {
+            return Ok(Arc::clone(bitmap));
+        }
+        let bitmap: Arc<dyn GraphicsBitmap> = match loader.read_bitmap_from_stream(&self.bytes) {
+            Ok(Some(bitmap)) => Arc::from(bitmap),
+            Ok(None) | Err(_) => placeholder_bitmap(loader)?,
+        };
+        Ok(Arc::clone(self.decoded.0.get_or_init(|| bitmap)))
     }
 }
 

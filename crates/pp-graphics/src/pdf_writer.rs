@@ -8,7 +8,7 @@
 //!   [`crate::graphics_target::GraphicsError::InvalidOperation`] with the message of the I/O error;
 //! - the page numbers of the imported PDF files are 0-based, as in C#.
 
-use crate::geometry::{RectangleF, SizeF};
+use crate::geometry::{PointF, RectangleF, SizeF};
 use crate::graphics_target::{GraphicsResult, GraphicsTarget};
 
 /// Creates the writers of PDF files (`IPdfWriter`).
@@ -44,7 +44,9 @@ pub trait PdfDocumentWriter: Send + Sync {
 
     /// Begins a page of a size in inches that shows a part of a page (0-based) of an existing PDF file:
     /// `partial_source_page_in_inches` of the imported page is mapped onto `destination_in_inches` of the new
-    /// page, and clipped to it (`BeginCopiedPartialPage`).
+    /// page, and clipped to it (`BeginCopiedPartialPage`). `clip_polygon_in_inches` (not in the C#: the crop of the
+    /// map), when given, is a polygon of the new page that also clips the imported page, but not what is drawn over
+    /// it afterwards.
     fn begin_copied_partial_page(
         &mut self,
         pdf_import: &str,
@@ -52,6 +54,7 @@ pub trait PdfDocumentWriter: Send + Sync {
         page_size_in_inches: SizeF,
         partial_source_page_in_inches: RectangleF,
         destination_in_inches: RectangleF,
+        clip_polygon_in_inches: Option<&[PointF]>,
     ) -> GraphicsResult<Box<dyn PdfPageTarget>>;
 
     /// Finishes the current page (`EndPage`).

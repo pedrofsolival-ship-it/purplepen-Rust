@@ -8,8 +8,9 @@
 //! - **Boxes**: a C# box is a `Symbol`, a `string` or null; here `Option<DescriptionBox>`. Box equality compares
 //!   symbols by identity (`Arc::ptr_eq`), as `object.Equals` does for the C# symbols.
 //! - **Errors returned**: unknown ids and null references of the C# code are error values.
-//! - **Numbers**: written in the en-US culture (the culture of the C# reference runs), with the .NET round-trip
-//!   formats (`Convert.ToString`, `string.Format("{0} m", float)`).
+//! - **Numbers**: written with the .NET round-trip formats (`Convert.ToString`, `string.Format("{0} m", float)`) and
+//!   the decimal separator of the program ([`util::display_decimal_separator`]), `.` in the tests (en-US, the culture
+//!   of the C# reference runs).
 //! - **Dump**: [`dump_description`] appends to a `String` instead of a `TextWriter`; lines end with CRLF, the
 //!   `WriteLine` of the C# reference runs on Windows.
 
@@ -185,7 +186,7 @@ pub enum Purpose {
 
 /// `string.Format("{0} m", distance)` for a float distance.
 fn meters_text(distance: f32) -> String {
-    format!("{} m", round_trip::format_f32(distance))
+    format!("{} m", util::display_number(&round_trip::format_f32(distance)))
 }
 
 /// `(float)(Math.Round(distance / 10.0) * 10.0)`: rounded to the nearest 10 m (`Math.Round` rounds half to even).

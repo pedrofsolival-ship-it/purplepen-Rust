@@ -1,6 +1,6 @@
 //! `MapIssueChoiceDialog`: where the map is issued to the competitors.
 
-use super::{Estado, cabecalho};
+use super::{Estado, cabecalho, explicacao};
 use crate::dialogos::ServicoDialogos;
 use egui::{Key, Ui};
 use pp_app_core::dialogs::MapIssueChoiceDialogViewModel;
@@ -22,19 +22,38 @@ pub fn desenhar(
     ));
     ui.add_space(10.0);
     let mut fim = None;
-    for (tipo, texto) in [
-        (MapIssueKind::Beginning, crate::t("MapIssueChoiceDialog_startButton_TitleText", "Map Issue at Beginning")),
-        (MapIssueKind::Middle, crate::t("MapIssueChoiceDialog_middleButton_TitleText", "Map Issue along Marked Route")),
+    for (tipo, texto, detalhe) in [
+        (
+            MapIssueKind::Beginning,
+            crate::t("MapIssueChoiceDialog_startButton_TitleText", "Map Issue at Beginning"),
+            crate::t(
+                "MapIssueChoiceDialog_startButton_DetailText",
+                "The map is given out at the beginning of the marked route to the start. Navigation begins at the start triangle.",
+            ),
+        ),
+        (
+            MapIssueKind::Middle,
+            crate::t("MapIssueChoiceDialog_middleButton_TitleText", "Map Issue along Marked Route"),
+            crate::t(
+                "MapIssueChoiceDialog_middleButton_DetailText",
+                "The map is given out partially along the marked route to the start. Navigation begins at the start triangle.",
+            ),
+        ),
         (
             MapIssueKind::End,
             crate::t("MapIssueChoiceDialog_startTriangleButton_TitleText", "Map Issue at the Start Triangle"),
+            crate::t(
+                "MapIssueChoiceDialog_startTriangleButton_DetailText",
+                "The map is issued at the start triangle (where navigation begins).",
+            ),
         ),
     ] {
         if botao(ui, texto, EstiloBotao::Normal).clicked() {
             vm.map_issue_kind = tipo;
             fim = Some(true);
         }
-        ui.add_space(4.0);
+        explicacao(ui, detalhe);
+        ui.add_space(8.0);
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {

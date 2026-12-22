@@ -301,7 +301,11 @@ impl Controller {
                 .services()
                 .map
                 .bitmap_loader
-                .read_bitmap_from_stream(&bytes)?
+                .read_bitmap_from_stream(&bytes)
+                .map_err(|e| match crate::core_map_util::unreadable_image_reason(&bytes) {
+                    Some(reason) => ControllerError(reason.to_string()),
+                    None => ControllerError::from(e),
+                })?
                 .ok_or_else(|| ControllerError("The image format is not supported".to_string()))?;
             let image = EmbeddedImage::from_bytes(bytes)
                 .ok_or_else(|| ControllerError("The image format is not supported".to_string()))?;

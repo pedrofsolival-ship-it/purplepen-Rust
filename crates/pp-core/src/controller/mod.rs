@@ -1179,7 +1179,7 @@ impl Controller {
             self.in_change_map_file_check = true;
             self.ui.info_message(&misc_text_map_file_deleted(&map_file_name));
             if Path::new(&map_file_name).exists() {
-                let _ = self.doc.force_map_reload();
+                self.doc.clear_map_display();
             }
             self.new_map_file_loaded_with_missing_map_ui();
             self.in_change_map_file_check = false;
@@ -1203,10 +1203,9 @@ impl Controller {
         if let Some(changed) = changed_referenced_file {
             self.in_change_map_file_check = true;
             self.ui.info_message(&misc_text::MAP_FILE_CHANGED().replace("{0}", &changed));
-            if let Err(e) = self.doc.force_map_reload() {
-                let message = misc_text::CANNOT_LOAD_MAP_FILE().replace("{0}", &map_file_name);
-                self.post_delayed_error_message(&format!("{message}\r\n\r\n{}", e.message));
-            }
+            // Clear the map display so that new_map_file_loaded sees that it does not match the event and reads the
+            // map again, once, reporting any error once.
+            self.doc.clear_map_display();
             self.new_map_file_loaded();
             self.in_change_map_file_check = false;
         }
@@ -1307,6 +1306,22 @@ impl Controller {
             mode.begin_mode(self);
         }
         self.modes.current = Some(mode);
+    }
+
+    /// Goes back to the default mode when a panic lost the current one, which is out of the controller while it handles
+    /// a call (in C# the current mode stays set after an exception); nothing is done otherwise.
+    pub fn recover_lost_mode(&mut self) {
+        if self.modes.current.is_none() {
+            self.modes = Modes::new();
+            // What the end of the lost mode would have undone (the selection manager keeps a copy of it).
+            if self.temporary_control_view {
+                self.temporary_control_view = false;
+                self.temporary_control_view_kind = ControlPointKind::None;
+                let show = self.show_all_controls;
+                self.selection_mgr().set_all_controls_display(show, ControlPointKind::None);
+            }
+            self.force_change_update(false);
+        }
     }
 
     /// Runs a function on the current mode, taken out of the controller; `default` if a mode is already running.

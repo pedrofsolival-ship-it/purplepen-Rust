@@ -15,7 +15,7 @@ use crate::course_layout::CourseLayout;
 use crate::course_obj::{CourseLayer, MapRenderOptions};
 use crate::course_view::CourseView;
 use crate::event_db::variation::VariationChoices;
-use crate::event_db::{Course, CourseAppearance, CourseDesignator, MapType, SpecialKind};
+use crate::event_db::{Course, CourseAppearance, CourseDesignator, EmbeddedImage, MapType, SpecialKind};
 use crate::export_driver::{ExportController, ExportError, export_err};
 use crate::geometry::{PointF, rect_center};
 use crate::graphics_target::GraphicsBitmapFormat;
@@ -27,6 +27,7 @@ use pp_map::map::{Map, TemplateInfo};
 use pp_map::ocad::io::{MapFileFormat, MapFileFormatKind, OpenMapperSubKind, write_file};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 /// All the settings for creating OCAD files (`OcadCreationSettings`).
 #[derive(Debug, Clone, Default)]
@@ -68,8 +69,8 @@ struct BitmapToWrite {
     name: String,
     /// The full path of the file (`FullPath`).
     full_path: String,
-    /// The embedded image bytes (`Bitmap`).
-    bytes: Vec<u8>,
+    /// The embedded image (`Bitmap`).
+    image: Arc<EmbeddedImage>,
     /// The format to write (`Format`).
     format: GraphicsBitmapFormat,
 }
@@ -380,10 +381,11 @@ impl<'c> OcadCreation<'c> {
             if special.kind != SpecialKind::Image {
                 continue;
             }
+            let Some(image) = special.image_bitmap.clone() else { continue };
             let name = special.text.clone().unwrap_or_default();
             let mut path = full_path(&self.creation_settings.output_directory, &name);
 
-            let mut image_format = special.image_bitmap.as_ref().map_or(GraphicsBitmapFormat::None, |i| i.format);
+            let mut image_format = image.format;
             if matches!(
                 image_format,
                 GraphicsBitmapFormat::None | GraphicsBitmapFormat::Unknown | GraphicsBitmapFormat::Other
@@ -398,15 +400,14 @@ impl<'c> OcadCreation<'c> {
             }
 
             if !bitmaps_to_write.iter().any(|b| b.name == name) {
-                let bytes = special.image_bitmap.as_ref().map(|i| i.bytes.clone()).unwrap_or_default();
-                bitmaps_to_write.push(BitmapToWrite { name, full_path: path, bytes, format: image_format });
+                bitmaps_to_write.push(BitmapToWrite { name, full_path: path, image, format: image_format });
             }
         }
 
         bitmaps_to_write
     }
 
-    /// Writes the bitmaps of the image specials (JPEG quality 100) and puts their full paths in the templates
+    /// Writes the bitmaps of the image specials (JPEG quality 100 when converted) and puts their full paths in the templates
     /// that name them (`WriteImageBitmaps`).
     fn write_image_bitmaps(&self, map: &mut Map) -> Result<(), ExportError> {
         let mut w = map.write();
@@ -414,14 +415,18 @@ impl<'c> OcadCreation<'c> {
         let loader = &self.controller.map_display().services().bitmap_loader;
 
         for bitmap_to_write in self.bitmaps_to_write() {
-            let bitmap = loader
-                .read_bitmap_from_stream(&bitmap_to_write.bytes)
-                .map_err(export_err)?
-                .ok_or_else(|| ExportError::new(format!("Cannot read the image '{}'", bitmap_to_write.name)))?;
-            let mut stream = Vec::new();
-            bitmap.write_to_stream(bitmap_to_write.format, &mut stream, 100).map_err(export_err)?;
-            std::fs::write(&bitmap_to_write.full_path, stream)
-                .map_err(|e| ExportError::new(format!("{}: {e}", bitmap_to_write.full_path)))?;
+            let image = &bitmap_to_write.image;
+            // The original bytes can be written unchanged only if no format conversion is needed.
+            let written = if bitmap_to_write.format == image.format {
+                std::fs::write(&bitmap_to_write.full_path, &image.bytes)
+            } else {
+                // The bitmap that the course shows: the placeholder for an image that cannot be decoded.
+                let bitmap = image.decoded(loader.as_ref()).map_err(export_err)?;
+                let mut stream = Vec::new();
+                bitmap.write_to_stream(bitmap_to_write.format, &mut stream, 100).map_err(export_err)?;
+                std::fs::write(&bitmap_to_write.full_path, stream)
+            };
+            written.map_err(|e| ExportError::new(format!("{}: {e}", bitmap_to_write.full_path)))?;
 
             for template in templates.iter_mut() {
                 if template.absolute_file_name.as_deref() == Some(bitmap_to_write.name.as_str()) {

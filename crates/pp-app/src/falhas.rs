@@ -118,8 +118,9 @@ pub fn registar(falha: &Falha) {
     }
 }
 
-/// Releases the controller after a panic of a task that held it: it is no longer poisoned, and the command that the
-/// task left half done is undone (`RollBackIncompleteCommand`), so that the next commands can run.
+/// Releases the controller after a panic of a task that held it: it is no longer poisoned, the command that the task
+/// left half done is undone (`RollBackIncompleteCommand`), and the default mode replaces a mode lost in the panic, so
+/// that the next commands and mouse events can run.
 pub fn libertar(vm: &MainWindowViewModel) {
     if let Some(shared) = vm.controller().cloned() {
         shared.clear_poison();
@@ -127,6 +128,7 @@ pub fn libertar(vm: &MainWindowViewModel) {
         if c.undo_mgr().command_in_progress() {
             let _ = c.event_db_mut().rollback();
         }
+        c.recover_lost_mode();
     }
 }
 

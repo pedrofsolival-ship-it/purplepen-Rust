@@ -2,7 +2,7 @@
 //! the place of the dialog that asks for the folder ("Choose Folder..." of the wizard of the new event and "Select
 //! folder..." of the dialogs that create files), and the "Folder" group of those dialogs.
 
-use egui::{Key, ScrollArea, Ui};
+use egui::{Key, Modifiers, ScrollArea, Ui};
 use pp_app_core::dialogs::support::OutputChoice;
 use pp_ui::controlos::{EstiloBotao, botao, botao_opcao, campo_texto, item_lista};
 use std::path::PathBuf;
@@ -51,15 +51,16 @@ impl SeletorPasta {
     /// Draws the chooser; `Some(Some(folder))` when a folder was chosen, `Some(None)` for Cancel.
     pub fn desenhar(&mut self, ui: &mut Ui, pedido: &str) -> Option<Option<String>> {
         let mut fim = None;
+        let largura = super::largura_disponivel(ui).min(520.0);
         ui.add(egui::Label::new(pedido).wrap());
         ui.horizontal(|ui| {
-            if botao(ui, "Up", EstiloBotao::Normal).clicked()
+            if botao(ui, crate::t("FolderChooser_upButton_Text", "Up"), EstiloBotao::Normal).clicked()
                 && let Some(pai) = self.pasta.parent()
             {
                 self.pasta = pai.to_path_buf();
                 self.ler();
             }
-            if campo_texto(ui, "pastaTexto", &mut self.texto, 440.0, "").lost_focus()
+            if campo_texto(ui, "pastaTexto", &mut self.texto, largura - 80.0, "").lost_focus()
                 && ui.input(|i| i.key_pressed(Key::Enter))
             {
                 let p = PathBuf::from(&self.texto);
@@ -69,10 +70,13 @@ impl SeletorPasta {
                 }
             }
         });
-        ScrollArea::vertical().id_salt("subpastas").max_width(520.0).max_height(170.0).min_scrolled_height(170.0).show(
-            ui,
-            |ui| {
-                ui.set_width(520.0);
+        ScrollArea::vertical()
+            .id_salt("subpastas")
+            .max_width(largura)
+            .max_height(170.0)
+            .min_scrolled_height(170.0)
+            .show(ui, |ui| {
+                ui.set_width(largura);
                 let mut entrar = None;
                 for (k, nome) in self.subpastas.iter().enumerate() {
                     let r = item_lista(ui, self.escolhida == Some(k), nome, 0.0);
@@ -87,10 +91,11 @@ impl SeletorPasta {
                     self.pasta = self.pasta.join(nome);
                     self.ler();
                 }
-            },
-        );
+            });
         ui.horizontal(|ui| {
-            if botao(ui, "Select this folder", EstiloBotao::Primario).clicked() {
+            if botao(ui, crate::t("FolderChooser_selectButton_Text", "Select this folder"), EstiloBotao::Primario)
+                .clicked()
+            {
                 let escolhida = match self.escolhida.and_then(|k| self.subpastas.get(k)) {
                     Some(n) => self.pasta.join(n),
                     None => self.pasta.clone(),
@@ -101,6 +106,10 @@ impl SeletorPasta {
                 fim = Some(None);
             }
         });
+        // Esc closes only the chooser: the key is taken here, so that the dialog under it does not close too.
+        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) && fim.is_none() {
+            fim = Some(None);
+        }
         fim
     }
 }

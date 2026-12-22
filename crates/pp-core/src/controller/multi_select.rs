@@ -8,7 +8,7 @@
 //! while that first item is still the selection, so that any other selection (a description line, Escape, a click
 //! without Shift) ends the multiple selection by itself.
 
-use super::smart_guides::{Snapper, bounds_of, drag_highlights};
+use super::smart_guides::{DragThreshold, Snapper, bounds_of, drag_highlights};
 use super::{CommandMode, Controller, ControllerResult, DragAction, Pane, command_name_text};
 use crate::change_event;
 use crate::course_layout::CourseLayout;
@@ -251,12 +251,21 @@ pub struct DragItemsMode {
     start: PointF,
     /// The guides met.
     snapper: Snapper,
+    /// The distance before which nothing moves.
+    threshold: DragThreshold,
 }
 
 impl DragItemsMode {
     /// Starts dragging items from a location.
     pub fn new(ids: Vec<Id<Special>>, objects: Vec<CourseObj>, start: PointF) -> DragItemsMode {
-        DragItemsMode { ids, start_objects: objects.clone(), objects, start, snapper: Snapper::default() }
+        DragItemsMode {
+            ids,
+            start_objects: objects.clone(),
+            objects,
+            start,
+            snapper: Snapper::default(),
+            threshold: DragThreshold::default(),
+        }
     }
 }
 
@@ -301,6 +310,9 @@ impl CommandMode for DragItemsMode {
         pixel_size: f32,
         display_update_needed: &mut bool,
     ) {
+        if !self.threshold.passed(self.start, location, pixel_size) {
+            return;
+        }
         let delta = (location.x - self.start.x, location.y - self.start.y);
         let (dx, dy) = match bounds_of(&self.start_objects) {
             Some(bounds) => self.snapper.snap_move(controller, &self.ids.clone(), bounds, delta, pixel_size),
@@ -319,14 +331,16 @@ impl CommandMode for DragItemsMode {
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
-        _pixel_size: f32,
+        pixel_size: f32,
     ) -> bool {
-        // The shift of the guides met by the last move.
-        let location = self.snapper.shifted(location);
-        let (dx, dy) = (location.x - self.start.x, location.y - self.start.y);
         let ids = self.ids.clone();
-        let result = controller.move_specials_delta(&ids, dx, dy);
-        super::modes::report(controller, result);
+        if self.threshold.passed(self.start, location, pixel_size) {
+            // The shift of the guides met by the last move.
+            let location = self.snapper.shifted(location);
+            let (dx, dy) = (location.x - self.start.x, location.y - self.start.y);
+            let result = controller.move_specials_delta(&ids, dx, dy);
+            super::modes::report(controller, result);
+        }
         controller.default_command_mode();
         // The items stay selected together.
         let result = controller.select_specials(&ids);

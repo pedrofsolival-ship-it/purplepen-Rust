@@ -11,7 +11,8 @@ use crate::dialogos::ServicoDialogos;
 use egui::Ui;
 use pp_app_core::dialogs::PrintDescriptionsDialogViewModel;
 use pp_core::services::DialogService;
-use pp_ui::controlos::{EstiloBotao, botao};
+use pp_ui::controlos::{EstiloBotao, anotar, botao};
+use pp_ui::numero::campo_decimal;
 use std::sync::Arc;
 
 /// The view; `Some(ok)` when the dialog closes.
@@ -129,9 +130,8 @@ pub fn desenhar(
                         ui.end_row();
                         ui.label(crate::t("PrintDescriptions_lineSizeLabel_Text", "Line size:"));
                         ui.horizontal(|ui| {
-                            ui.add(
-                                egui::DragValue::new(&mut vm.box_size).range(1.0..=50.0).speed(0.1).fixed_decimals(1),
-                            );
+                            let r = ui.add(campo_decimal(&mut vm.box_size, 1).range(1.0..=50.0).speed(0.1));
+                            anotar(ui, "campo:boxSizeUpDown", r.rect);
                             ui.label(crate::t("ChangeText_labelFontSizeMm_Text", "mm"));
                         });
                         ui.end_row();

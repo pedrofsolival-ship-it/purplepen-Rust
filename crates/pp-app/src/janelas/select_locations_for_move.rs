@@ -57,13 +57,39 @@ pub fn desenhar(
     }
     let v = vm.view();
     cabecalho(ui, crate::t("CommandNameText_MoveAllControls", "Move All Controls"), 400.0);
-    passo(ui, v.stage == DialogStage::SelectFirstControl, "Select first control or registration mark to move");
-    passo(ui, v.stage == DialogStage::MoveFirstControl, "Choose new location for first control/mark");
+    passo(
+        ui,
+        v.stage == DialogStage::SelectFirstControl,
+        crate::t("SelectLocationsForMove_labelFirstControl_Text", "Select first control or registration mark to move"),
+    );
+    passo(
+        ui,
+        v.stage == DialogStage::MoveFirstControl,
+        crate::t("SelectLocationsForMove_labelFirstNewLocation_Text", "Choose new location for first control/mark"),
+    );
     if v.show_second_control_rows {
-        passo(ui, v.stage == DialogStage::SelectSecondControl, "Select second control or registration mark to move");
-        passo(ui, v.stage == DialogStage::MoveSecondControl, "Choose new location for second control/mark");
+        passo(
+            ui,
+            v.stage == DialogStage::SelectSecondControl,
+            crate::t(
+                "SelectLocationsForMove_labelSecondControl_Text",
+                "Select second control or registration mark to move",
+            ),
+        );
+        passo(
+            ui,
+            v.stage == DialogStage::MoveSecondControl,
+            crate::t(
+                "SelectLocationsForMove_labelSecondNewLocation_Text",
+                "Choose new location for second control/mark",
+            ),
+        );
     }
-    passo(ui, v.stage == DialogStage::Confirm, "Confirm new locations");
+    passo(
+        ui,
+        v.stage == DialogStage::Confirm,
+        crate::t("SelectLocationsForMove_labelConfirmLocations_Text", "Confirm new locations"),
+    );
     if v.show_offsets {
         ui.add_space(8.0);
         egui::Grid::new("deslocamentos").num_columns(4).spacing([8.0, 4.0]).show(ui, |ui| {

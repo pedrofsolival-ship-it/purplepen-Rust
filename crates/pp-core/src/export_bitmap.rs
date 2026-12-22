@@ -23,11 +23,13 @@ pub struct ExportBitmap {
 
 impl ExportBitmap {
     /// An export of a map display (a clone, since it is changed): anti-aliasing on, full intensity, not
-    /// printing (`new ExportBitmap(mapDisplay)`).
+    /// printing (`new ExportBitmap(mapDisplay)`). The route choice lines of the screen (not in the C#) are never
+    /// exported.
     pub fn new(mut map_display: MapDisplay) -> ExportBitmap {
         map_display.set_anti_alias(true);
         map_display.set_map_intensity(1.0);
         map_display.set_printing(false);
+        map_display.set_route_overlay(None);
         ExportBitmap { map_display }
     }
 

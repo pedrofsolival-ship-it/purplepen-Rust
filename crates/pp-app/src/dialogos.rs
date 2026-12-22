@@ -282,6 +282,11 @@ impl ServicoDialogos {
         !bloquear(&self.pedidos).is_empty()
     }
 
+    /// A modal dialog drawn by the program is waiting (the file dialogs are windows of the system).
+    pub fn ha_pedido_desenhado(&self) -> bool {
+        bloquear(&self.pedidos).iter().any(|p| !matches!(p.nome, "FileOpenSingleViewModel" | "FileSaveViewModel"))
+    }
+
     /// The names of the waiting modal dialogs (tests).
     pub fn nomes_pendentes(&self) -> Vec<&'static str> {
         bloquear(&self.pedidos).iter().map(|p| p.nome).collect()
@@ -395,9 +400,25 @@ pub struct AnfitriaoDialogos {
 /// The space kept free around a dialog, inside the main window, logical pixels.
 const MARGEM_DIALOGO: f32 = 8.0;
 
-/// The texts of the buttons (English, phase 6 translates them).
-const OK: &str = "OK";
-const CANCELAR: &str = "Cancel";
+/// The width of the text of a message box, logical pixels, when the window is wide enough.
+const LARGURA_MENSAGEM: f32 = 460.0;
+
+/// The text of the OK button (`OKButton`).
+#[allow(non_snake_case)]
+fn OK() -> &'static str {
+    crate::t("OKButton", "OK")
+}
+
+/// The text of the Cancel button (`CancelButton`).
+#[allow(non_snake_case)]
+fn CANCELAR() -> &'static str {
+    crate::t("CancelButton", "Cancel")
+}
+
+/// The text of a key ([`crate::t`]) without its access key marker: "_Next >" gives "Next >".
+pub fn sem_tecla(chave: &str, ingles: &'static str) -> String {
+    pp_app_core::main_window_commands::remove_access_key_marker(Some(crate::t(chave, ingles)))
+}
 
 impl AnfitriaoDialogos {
     /// Draws the dialogs of the service; true when a modal dialog is open (the main window is then disabled).
@@ -476,8 +497,10 @@ impl AnfitriaoDialogos {
                     }
                 }
             });
-            // (outside `data_mut`: the context is locked inside it)
-            if !cabe && largo != rolar_x {
+            // The footer goes to its place in the next frame, which must not wait for an input of the user (outside
+            // `data_mut`: the context is locked inside it).
+            let mudou = anterior.is_none_or(|a| a.min.distance(fixo.min) > 0.5);
+            if !cabe && (largo != rolar_x || mudou) {
                 ui.ctx().request_repaint();
             }
         });
@@ -693,10 +716,10 @@ fn provisorio(ui: &mut Ui, nome: &str) -> Option<bool> {
 pub fn botoes_ok_cancelar(ui: &mut Ui) -> Option<bool> {
     let mut fim = None;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        if pp_ui::controlos::botao(ui, CANCELAR, pp_ui::controlos::EstiloBotao::Normal).clicked() {
+        if pp_ui::controlos::botao(ui, CANCELAR(), pp_ui::controlos::EstiloBotao::Normal).clicked() {
             fim = Some(false);
         }
-        if pp_ui::controlos::botao(ui, OK, pp_ui::controlos::EstiloBotao::Primario).clicked() {
+        if pp_ui::controlos::botao(ui, OK(), pp_ui::controlos::EstiloBotao::Primario).clicked() {
             fim = Some(true);
         }
     });
@@ -710,10 +733,11 @@ pub fn botoes_ok_cancelar(ui: &mut Ui) -> Option<bool> {
 /// button, Esc chooses Cancel (or No, or OK for a box with only OK).
 fn caixa_mensagem(ui: &mut Ui, m: &mut MessageBoxDialogViewModel) -> Option<bool> {
     use pp_ui::icones::Icone;
-    ui.set_max_width(460.0);
-    ui.label(RichText::new(m.title.clone().unwrap_or_else(|| "Purple Pen".to_string())).strong());
+    ui.set_max_width(janelas::largura_disponivel(ui).min(LARGURA_MENSAGEM));
+    let titulo = RichText::new(m.title.clone().unwrap_or_else(|| "Purple Pen".to_string())).strong();
+    ui.add(egui::Label::new(titulo).wrap());
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_top(|ui| {
         let icone = match m.icon {
             MessageBoxIcon::Information => Some(Icone::Informacao),
             MessageBoxIcon::Warning => Some(Icone::Aviso),
@@ -724,29 +748,37 @@ fn caixa_mensagem(ui: &mut Ui, m: &mut MessageBoxDialogViewModel) -> Option<bool
         if let Some(icone) = icone {
             pp_ui::icones::mostrar(ui, icone, 32.0, true);
         }
-        ui.label(m.message.replace("\r\n", "\n"));
+        // A horizontal layout does not wrap its texts by itself: the dialog would grow out of the window.
+        ui.add(egui::Label::new(m.message.replace("\r\n", "\n")).wrap());
     });
     ui.add_space(10.0);
-    let botoes: &[(MessageBoxButton, &str)] = match m.buttons {
-        MessageBoxButtons::Ok => &[(MessageBoxButton::Ok, "OK")],
-        MessageBoxButtons::OkCancel => &[(MessageBoxButton::Ok, "OK"), (MessageBoxButton::Cancel, "Cancel")],
-        MessageBoxButtons::YesNo => &[(MessageBoxButton::Yes, "Yes"), (MessageBoxButton::No, "No")],
-        MessageBoxButtons::YesNoCancel => {
-            &[(MessageBoxButton::Yes, "Yes"), (MessageBoxButton::No, "No"), (MessageBoxButton::Cancel, "Cancel")]
-        }
+    let ok = (MessageBoxButton::Ok, OK());
+    let cancelar = (MessageBoxButton::Cancel, CANCELAR());
+    let sim = (MessageBoxButton::Yes, crate::t("YesButton", "Yes"));
+    let nao = (MessageBoxButton::No, crate::t("NoButton", "No"));
+    let botoes = match m.buttons {
+        MessageBoxButtons::Ok => vec![ok],
+        MessageBoxButtons::OkCancel => vec![ok, cancelar],
+        MessageBoxButtons::YesNo => vec![sim, nao],
+        MessageBoxButtons::YesNoCancel => vec![sim, nao, cancelar],
     };
     let mut escolhido = None;
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        for (botao, texto) in botoes.iter().rev() {
-            let estilo = if *botao == m.default_button {
-                pp_ui::controlos::EstiloBotao::Primario
-            } else {
-                pp_ui::controlos::EstiloBotao::Normal
-            };
-            if pp_ui::controlos::botao(ui, texto, estilo).clicked() {
-                escolhido = Some(*botao);
-            }
-        }
+    // When the message is taller than the window it scrolls, with the buttons fixed at the bottom of the dialog.
+    janelas::rodape_livre(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                for (botao, texto) in botoes.iter().rev() {
+                    let estilo = if *botao == m.default_button {
+                        pp_ui::controlos::EstiloBotao::Primario
+                    } else {
+                        pp_ui::controlos::EstiloBotao::Normal
+                    };
+                    if pp_ui::controlos::botao(ui, texto, estilo).clicked() {
+                        escolhido = Some(*botao);
+                    }
+                }
+            });
+        });
     });
     if escolhido.is_none() {
         if ui.input(|i| i.key_pressed(Key::Enter)) {
@@ -776,7 +808,7 @@ fn progresso(ui: &mut Ui, p: &mut OperationInProgressDialogViewModel) -> Option<
         None => ui.add(egui::ProgressBar::new(0.0).animate(true)),
     };
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        pp_ui::controlos::botao(ui, CANCELAR, pp_ui::controlos::EstiloBotao::Normal).clicked().then_some(false)
+        pp_ui::controlos::botao(ui, CANCELAR(), pp_ui::controlos::EstiloBotao::Normal).clicked().then_some(false)
     })
     .inner
 }
@@ -785,8 +817,9 @@ fn progresso(ui: &mut Ui, p: &mut OperationInProgressDialogViewModel) -> Option<
 fn titulo_nao_modal(nome: &'static str) -> &'static str {
     match nome {
         "SetPrintAreaDialogViewModel" => crate::t("SetPrintAreaDialog_Text", "Set Print Area"),
-        "PdfConversionInProgressDialogViewModel" => "Reading PDF",
-        "OperationInProgressDialogViewModel" => "Operation In Progress",
+        "PdfConversionInProgressDialogViewModel" => crate::t("PdfConversionInProgress_Text", "Reading PDF"),
+        "OperationInProgressDialogViewModel" => crate::t("OperationInProgress_Text", "Operation In Progress"),
+        "SelectLocationsForMoveDialogViewModel" => crate::t("CommandNameText_MoveAllControls", "Move All Controls"),
         other => other,
     }
 }
