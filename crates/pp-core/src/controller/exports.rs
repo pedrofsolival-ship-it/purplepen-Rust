@@ -71,7 +71,10 @@ use std::sync::Arc;
 
 /// The text of the progress window while the pages of a printing are drawn (batch 5.6; `{0}` the page, `{1}` the
 /// number of pages).
-pub const PRINTING_PAGE: &str = "Printing page {0} of {1}...";
+#[allow(non_snake_case)]
+pub fn PRINTING_PAGE() -> &'static str {
+    crate::textos::misc("PrintingPage", "Printing page {0} (of {1})")
+}
 
 impl Controller {
     /// Posts the message box of an export error (already formatted by the export controller) and returns false.
@@ -205,7 +208,7 @@ impl Controller {
         if !document_printing.print_using_pdf() {
             return match document_printing.get_printing_target(color_model) {
                 Ok(mut target) => {
-                    let mut target = ProgressPrintTarget::new(target.as_mut(), progress, PRINTING_PAGE);
+                    let mut target = ProgressPrintTarget::new(target.as_mut(), progress, PRINTING_PAGE());
                     print(self, &mut target)
                 }
                 Err(e) => {
@@ -242,7 +245,7 @@ impl Controller {
                 }
             };
             let mut target = PdfPrintTarget::new(&pdf_path, color_model == ColorModel::CMYK, pdf_writer);
-            let mut target = ProgressPrintTarget::new(&mut target, &mut *progress, PRINTING_PAGE);
+            let mut target = ProgressPrintTarget::new(&mut target, &mut *progress, PRINTING_PAGE());
             if !print(self, &mut target) {
                 return false;
             }

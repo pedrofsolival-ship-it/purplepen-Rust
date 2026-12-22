@@ -16,7 +16,9 @@ pub fn desenhar(
     _est: &mut Estado,
     _srv: &Arc<ServicoDialogos>,
 ) -> Option<bool> {
-    cabecalho(ui, "Change Printer", 400.0);
+    // The text of the button that opens the dialog, without its ellipsis.
+    let titulo = crate::t("PrintCourses_printerChange_Text", "Change Printer...").trim_end_matches(['.', '\u{2026}']);
+    cabecalho(ui, titulo, 400.0);
     ui.label(crate::t("PrintCourses_printerLabel_Text", "Printer:"));
     ui.add_space(4.0);
     let mut duplo = false;

@@ -6,6 +6,13 @@ use egui::Ui;
 use pp_app_core::dialogs::AddTextLineDialogViewModel;
 use std::sync::Arc;
 
+/// A text with the name of the object in place of `{0}` (written "(0)" in some translations); after the text in the
+/// languages whose text has no `{0}`.
+fn com_objeto(texto: &str, objeto: &str) -> String {
+    let texto = texto.replace("(0)", "{0}");
+    if texto.contains("{0}") { texto.replace("{0}", objeto) } else { format!("{texto} {objeto}") }
+}
+
 /// The view; `Some(ok)` when the dialog closes. Enter adds a line to the text, so only OK closes it.
 pub fn desenhar(
     ui: &mut Ui,
@@ -26,8 +33,8 @@ pub fn desenhar(
     ui.add_space(8.0);
     egui::Grid::new("grelhaPosicao").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
         ui.label(crate::t("AddTextLine_positionLabel_Text", "Position:"));
-        let acima = format!("Above {}", vm.object_name);
-        let abaixo = format!("Below {}", vm.object_name);
+        let acima = com_objeto(crate::t("AddTextLine_comboBoxPosition_Items", "Above {0}"), &vm.object_name);
+        let abaixo = com_objeto(crate::t("AddTextLine_comboBoxPosition_Items1", "Below {0}"), &vm.object_name);
         let mut i = vm.position_index.clamp(0, 1) as usize;
         if combo(ui, "comboBoxPosition", 200.0, &mut i, &[&acima, &abaixo]) {
             vm.position_index = i as i32;
@@ -35,7 +42,8 @@ pub fn desenhar(
         ui.end_row();
         ui.label(crate::t("AddTextLine_coursesLabel_Text", "Courses:"));
         ui.add_enabled_ui(vm.is_courses_enabled(), |ui| {
-            let todos = format!("All courses with {}", vm.object_name);
+            let todos =
+                com_objeto(crate::t("AddTextLine_comboBoxCourses_Items1", "All courses with {0}"), &vm.object_name);
             let mut i = vm.courses_index.clamp(0, 1) as usize;
             if combo(
                 ui,

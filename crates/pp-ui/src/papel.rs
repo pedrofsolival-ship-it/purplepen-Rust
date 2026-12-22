@@ -3,7 +3,8 @@
 //! box, followed by "User Defined" (the width and the height can only be edited with it).
 
 use crate::controlos::{anotar, botao_opcao};
-use egui::{DragValue, Id, Ui};
+use crate::numero::campo_decimal;
+use egui::{Id, Ui};
 use pp_core::printing_abstractions::printing_standards;
 use pp_core::util::get_paper_size_text;
 
@@ -46,10 +47,7 @@ pub fn distancia_do_valor(valor: f64, metrico: bool) -> i32 {
 fn numero(ui: &mut Ui, sal: &str, centesimos: &mut i32, metrico: bool, ativo: bool) -> bool {
     let (decimais, passo, maximo) = if metrico { (1, 1.0, 5000.0) } else { (2, 0.05, 100.0) };
     let mut v = valor_da_distancia(*centesimos, metrico);
-    let r = ui.add_enabled(
-        ativo,
-        DragValue::new(&mut v).range(0.0..=maximo).speed(passo * 0.25).fixed_decimals(decimais).min_decimals(decimais),
-    );
+    let r = ui.add_enabled(ativo, campo_decimal(&mut v, decimais).range(0.0..=maximo).speed(passo * 0.25));
     anotar(ui, &format!("campo:{sal}"), r.rect);
     if r.changed() {
         *centesimos = distancia_do_valor(v, metrico);

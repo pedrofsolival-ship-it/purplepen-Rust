@@ -20,6 +20,7 @@
 use crate::falhas::{self, Falha, Falhas};
 use pp_app_core::main_window::MainWindowViewModel;
 use pp_app_core::main_window_commands::{COMMANDS, MenuState};
+use pp_core::controller::ControllerError;
 use pp_core::selection_describer::TextPart;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -72,6 +73,20 @@ fn tratar(falhas: &mut Falhas, vm: &mut MainWindowViewModel, falha: &Falha) {
     let _ = falhas::apanhar(|| falhas::libertar(vm));
 }
 
+/// The context of the errors of the idle update in [`comunicar_erro`].
+const ATUALIZACAO: &str = "idle update";
+
+/// Reports an error returned on the worker by a command or by the idle update: a line on the error output and a message
+/// box (which the worker does not wait for; the same error of the idle update is shown once) and, the first time, the
+/// log of the failures.
+pub fn comunicar_erro(vm: &mut MainWindowViewModel, contexto: &str, erro: &ControllerError) {
+    eprintln!("Purple Pen: {contexto} failed: {erro}");
+    if vm.report_error(erro, contexto != ATUALIZACAO) {
+        let mensagem = erro.to_string();
+        falhas::registar(&Falha { texto: format!("{contexto}: {mensagem}"), mensagem, local: contexto.to_string() });
+    }
+}
+
 impl Nucleo {
     /// Starts the worker of a view model; `repintar` is called after every task.
     pub fn new(vm: MainWindowViewModel, repintar: Repintar) -> Nucleo {
@@ -97,7 +112,7 @@ impl Nucleo {
                         // The idle update of C# (ApplicationIdle) after each input.
                         match falhas::apanhar(|| guarda.update_state_on_idle()) {
                             Ok(Ok(_)) => {}
-                            Ok(Err(e)) => eprintln!("Purple Pen: idle update failed: {e}"),
+                            Ok(Err(e)) => comunicar_erro(&mut guarda, ATUALIZACAO, &e),
                             Err(falha) => tratar(&mut registo, &mut guarda, &falha),
                         }
                     }

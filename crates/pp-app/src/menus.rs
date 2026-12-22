@@ -8,7 +8,10 @@
 //! `CanExecute` and its visibility come from `pp_app_core::main_window_commands::COMMANDS`).
 
 use crate::nucleo::Instantaneo;
-use egui::{Color32, Context, Image, Key, KeyboardShortcut, Modifiers, TextureHandle, TextureOptions, Ui, Vec2};
+use egui::{
+    Color32, Context, Event, Image, InputState, Key, KeyboardShortcut, Modifiers, TextureHandle, TextureOptions, Ui,
+    Vec2, ViewportCommand,
+};
 use pp_app_core::main_window_commands::remove_access_key_marker;
 use pp_skia::skia_safe as sk;
 use std::collections::HashMap;
@@ -458,21 +461,80 @@ pub fn atalho(gesto: &str) -> Option<KeyboardShortcut> {
 }
 
 /// The key bindings of the window (`Window.KeyBindings`): the commands of the shortcuts pressed in this frame, when no
-/// text field has the keyboard. The shortcuts with more modifiers are tried first (Ctrl+Shift+B before Ctrl+B).
-pub fn teclas(ctx: &Context, inst: &Instantaneo, acoes: &mut Vec<Acao>) {
-    if ctx.egui_wants_keyboard_input() || !inst.livre {
+/// text field has the keyboard. The modifiers must be exactly those of the shortcut, so that Ctrl+Shift+B does not run
+/// the command of Ctrl+B when its own is disabled. While a menu or a popup is open (`menu_aberto`), Esc belongs to it
+/// (`MainWindow_EscapeKeyDown`); Enter belongs to a button with the focus, which it presses.
+pub fn teclas(ctx: &Context, inst: &Instantaneo, acoes: &mut Vec<Acao>, menu_aberto: bool) {
+    if ctx.text_edit_focused() || !inst.livre {
         return;
     }
-    let mut lista: Vec<(KeyboardShortcut, &'static str)> =
-        TECLAS.iter().filter_map(|(g, c)| atalho(g).map(|a| (a, *c))).collect();
-    lista.sort_by_key(|(a, _)| {
-        std::cmp::Reverse(
-            a.modifiers.ctrl as u8 + a.modifiers.shift as u8 + a.modifiers.alt as u8 + a.modifiers.command as u8,
-        )
-    });
-    for (a, comando) in lista {
-        if inst.pode(comando) && ctx.input_mut(|i| i.consume_shortcut(&a)) {
+    let com_foco = ctx.memory(|m| m.focused().is_some());
+    for (gesto, comando) in TECLAS {
+        let Some(a) = atalho(gesto) else { continue };
+        if (menu_aberto && a.logical_key == Key::Escape) || (com_foco && a.logical_key == Key::Enter) {
+            continue;
+        }
+        if ctx.input_mut(|i| consumir(i, &a)) && inst.pode(comando) {
             acoes.push(Acao::Comando(comando, None));
         }
     }
+}
+
+/// Takes a shortcut pressed in this frame, with exactly its modifiers. The keys of copying and pasting arrive as events
+/// of the clipboard (see [`converter_teclas_area_transferencia`]).
+fn consumir(i: &mut InputState, a: &KeyboardShortcut) -> bool {
+    let ctrl = a.modifiers == Modifiers::COMMAND;
+    let mut premido = false;
+    i.events.retain(|e| {
+        let este = match e {
+            Event::Key { key, pressed: true, modifiers, .. } => {
+                *key == a.logical_key && modifiers.matches_exact(a.modifiers)
+            }
+            Event::Copy => ctrl && a.logical_key == Key::C,
+            Event::Paste(_) | Event::PasteImage(_) => ctrl && a.logical_key == Key::V,
+            _ => false,
+        };
+        premido |= este;
+        !este
+    });
+    premido
+}
+
+/// With a button or another widget that is not a text field in focus (after Tab), the arrow keys scroll the map and do
+/// not move the focus as well (`com_setas`); in a menu they move it.
+pub fn setas_no_foco(ctx: &Context, com_setas: bool) {
+    if ctx.text_edit_focused() {
+        return;
+    }
+    let filtro = egui::EventFilter { horizontal_arrows: com_setas, vertical_arrows: com_setas, ..Default::default() };
+    ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.set_focus_lock_filter(id, filtro);
+        }
+    });
+}
+
+/// Turns the keys of the clipboard into its events, as egui-winit does by itself unless `clipboard_shortcuts` is off.
+/// It sends nothing for Ctrl+V when the clipboard of the system is empty, and an item of the event may still be pasted:
+/// here Ctrl+V always gives an event, with the text of the clipboard only when a text field has the focus (it comes in
+/// the next frame).
+pub fn converter_teclas_area_transferencia(ctx: &Context, eventos: &mut Vec<Event>) {
+    let windows = cfg!(target_os = "windows");
+    eventos.retain_mut(|e| {
+        let Event::Key { key, pressed: true, modifiers: m, .. } = e else { return true };
+        let key = *key;
+        if key == Key::Cut || (m.command_only() && key == Key::X) || (windows && m.shift && key == Key::Delete) {
+            *e = Event::Cut;
+        } else if key == Key::Copy || (m.command_only() && key == Key::C) || (windows && m.ctrl && key == Key::Insert) {
+            *e = Event::Copy;
+        } else if key == Key::Paste || (m.command_only() && key == Key::V) || (windows && m.shift && key == Key::Insert)
+        {
+            if ctx.text_edit_focused() {
+                ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+                return false;
+            }
+            *e = Event::Paste(String::new());
+        }
+        true
+    });
 }

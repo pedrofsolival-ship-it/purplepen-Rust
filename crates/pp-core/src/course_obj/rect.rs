@@ -632,8 +632,10 @@ impl RectObj {
                 let center = rect_center(self.rect);
                 if options.render_images_as_templates {
                     let dpi = (25.4 * i.image_bitmap.pixel_width() as f32) / self.rect.width;
-                    let mut templates =
-                        vec![TemplateInfo::new(Some(i.image_name.clone()), center, dpi, rotation, true)];
+                    // Above the map (`drawAboveMap`): below it, the areas of the map would hide the image.
+                    let mut template = TemplateInfo::new(Some(i.image_name.clone()), center, dpi, rotation, true);
+                    template.draw_above_map = true;
+                    let mut templates = vec![template];
                     templates.extend(map.templates());
                     map.set_templates(Some(templates));
                 } else {

@@ -8,7 +8,13 @@ use pp_ui::controlos::{EstiloBotao, botao, botao_ajuda, caixa_marcar, item_lista
 use std::sync::Arc;
 
 /// `MissingFonts_labelWarning_Text`.
-const AVISO: &str = "Map file \"{0}\" uses fonts that are not installed on your computer. Text using these fonts will be drawn and printed with a default font, which may cause text to appear differently than the map designer intended. \r\n\r\nTo fix this problem, find and install the fonts listed below with the Windows control panel, then start Purple Pen again.\r\n";
+#[allow(non_snake_case)]
+fn AVISO() -> &'static str {
+    crate::t(
+        "MissingFonts_labelWarning_Text",
+        "Map file \"{0}\" uses fonts that are not installed on your computer. Text using these fonts will be drawn and printed with a default font, which may cause text to appear differently than the map designer intended. \r\n\r\nTo fix this problem, find and install the fonts listed below with the Windows control panel, then start Purple Pen again.\r\n",
+    )
+}
 
 /// The view; the only button is OK.
 pub fn desenhar(
@@ -22,7 +28,7 @@ pub fn desenhar(
         pp_ui::icones::mostrar(ui, pp_ui::icones::Icone::Aviso, 32.0, true);
         ui.vertical(|ui| {
             ui.set_width(420.0);
-            ui.add(egui::Label::new(AVISO.replace("{0}", &vm.map_name).replace("\r\n", "\n")).wrap());
+            ui.add(egui::Label::new(AVISO().replace("{0}", &vm.map_name).replace("\r\n", "\n")).wrap());
         });
     });
     ui.add_space(6.0);

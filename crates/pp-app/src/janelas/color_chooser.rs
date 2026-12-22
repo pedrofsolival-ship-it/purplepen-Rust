@@ -2,13 +2,14 @@
 
 use super::{Estado, cabecalho, rodape};
 use crate::dialogos::ServicoDialogos;
-use egui::{DragValue, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Sense, Stroke, StrokeKind, Ui, vec2};
 use pp_app_core::dialogs::ColorChooserDialogViewModel;
 use pp_ui::controlos::anotar;
+use pp_ui::numero::campo_decimal;
 use std::sync::Arc;
 
 fn numero(ui: &mut Ui, sal: &str, valor: &mut f64) {
-    let r = ui.add(DragValue::new(valor).range(0.0..=100.0).speed(0.25).fixed_decimals(1).min_decimals(1));
+    let r = ui.add(campo_decimal(valor, 1).range(0.0..=100.0).speed(0.25));
     anotar(ui, &format!("campo:{sal}"), r.rect);
 }
 

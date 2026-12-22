@@ -6,7 +6,7 @@
 
 use super::pasta::SeletorPasta;
 use super::{Estado, combo_editavel, lancar, metrico, receber};
-use crate::dialogos::ServicoDialogos;
+use crate::dialogos::{ServicoDialogos, sem_tecla};
 use egui::{Align, Key, Layout, RichText, Ui};
 use pp_app_core::dialogs::support::float_to_string;
 use pp_app_core::dialogs::{NewEventWizardViewModel, WizardPage};
@@ -23,20 +23,31 @@ struct Local {
 /// `NewEventWizardViewModel` title of each page (`labelTitle_Text`).
 fn titulo(pagina: WizardPage) -> &'static str {
     match pagina {
-        WizardPage::Title => "Event Title",
-        WizardPage::MapFile => "Map File",
-        WizardPage::BitmapScale => "Bitmap Resolution",
-        WizardPage::PrintScale => "Print Scale",
-        WizardPage::PaperSize => "Paper Size",
-        WizardPage::Directory => "Event File Location",
-        WizardPage::Standards => "IOF Standards",
-        WizardPage::Numbering => "Control Numbering",
-        WizardPage::Final => "Create Event",
+        WizardPage::Title => crate::t("NewEventTitle_labelTitle_Text", "Event Title"),
+        WizardPage::MapFile => crate::t("NewEventMapFile_labelTitle_Text", "Map File"),
+        WizardPage::BitmapScale => crate::t("NewEventBitmapScale_labelTitle_Text", "Bitmap Resolution"),
+        WizardPage::PrintScale => crate::t("NewEventPrintScale_labelTitle_Text", "Print Scale"),
+        WizardPage::PaperSize => crate::t("NewEventPaperSize_labelTitle_Text", "Paper Size"),
+        WizardPage::Directory => crate::t("NewEventDirectory_labelTitle_Text", "Event File Location"),
+        WizardPage::Standards => crate::t("NewEventStandards_labelTitle_Text", "IOF Standards"),
+        WizardPage::Numbering => crate::t("NewEventNumbering_labelTitle_Text", "Control Numbering"),
+        WizardPage::Final => crate::t("NewEventFinal_labelTitle_Text", "Create Event"),
     }
 }
 
 fn paragrafo(ui: &mut Ui, texto: &str) {
     ui.add(egui::Label::new(texto.replace("\r\n", "\n")).wrap());
+}
+
+/// An error of a page, after its icon: it wraps (a horizontal layout does not wrap its texts by itself, and a message
+/// with a long path made the wizard wider than the window).
+fn mensagem_de_erro(ui: &mut Ui, mensagem: &str) {
+    ui.add_space(10.0);
+    ui.horizontal_top(|ui| {
+        pp_ui::icones::mostrar(ui, pp_ui::icones::Icone::Erro, 24.0, true);
+        let texto = RichText::new(mensagem.replace("\r\n", "\n")).color(ui.visuals().error_fg_color);
+        ui.add(egui::Label::new(texto).wrap());
+    });
 }
 
 /// The view; `Some(true)` when the event was created (Finish), `Some(false)` for Cancel.
@@ -72,8 +83,10 @@ pub fn desenhar(
         }
     }
     let ocupado = est.ocupado();
-    ui.set_min_size(egui::vec2(560.0, 380.0));
-    ui.set_max_width(560.0);
+    // Narrower than in C# (560 pixels) only when the window is.
+    let largura = super::largura_disponivel(ui).min(560.0);
+    ui.set_min_size(egui::vec2(largura, 380.0));
+    ui.set_max_width(largura);
     // The title of the page.
     ui.label(RichText::new(titulo(vm.current_page)).size(18.0).strong());
     ui.separator();
@@ -105,25 +118,32 @@ pub fn desenhar(
     ui.add_space(6.0);
     let mut seguinte = false;
     let mut cancelar = false;
-    ui.horizontal(|ui| {
-        if botao_ajuda(ui).clicked() {
-            crate::servicos::abrir_url("http://help.purple-pen.org/CreatingNewEvent.htm");
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add_enabled_ui(!ocupado && !a_escolher_pasta, |ui| {
-                if botao(ui, crate::t("CancelButton", "Cancel"), EstiloBotao::Normal).clicked() {
-                    cancelar = true;
-                }
-                ui.add_enabled_ui(vm.can_proceed(), |ui| {
-                    let texto = if vm.is_last_page() { "Finish" } else { "Next >" };
-                    if botao(ui, texto, EstiloBotao::Primario).clicked() {
-                        seguinte = true;
+    super::rodape_livre(ui, |ui| {
+        ui.horizontal(|ui| {
+            if botao_ajuda(ui).clicked() {
+                crate::servicos::abrir_url("http://help.purple-pen.org/CreatingNewEvent.htm");
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_enabled_ui(!ocupado && !a_escolher_pasta, |ui| {
+                    if botao(ui, crate::t("CancelButton", "Cancel"), EstiloBotao::Normal).clicked() {
+                        cancelar = true;
                     }
-                });
-                ui.add_enabled_ui(vm.can_go_back(), |ui| {
-                    if botao(ui, "< Back", EstiloBotao::Normal).clicked() {
-                        vm.back();
-                    }
+                    ui.add_enabled_ui(vm.can_proceed(), |ui| {
+                        let texto = if vm.is_last_page() {
+                            sem_tecla("NewEventWizard_finishButton_Text", "_Finish")
+                        } else {
+                            sem_tecla("NewEventWizard_nextButton_Text", "_Next >")
+                        };
+                        if botao(ui, &texto, EstiloBotao::Primario).clicked() {
+                            seguinte = true;
+                        }
+                    });
+                    ui.add_enabled_ui(vm.can_go_back(), |ui| {
+                        let texto = sem_tecla("NewEventWizard_backButton_Text", "< _Back");
+                        if botao(ui, &texto, EstiloBotao::Normal).clicked() {
+                            vm.back();
+                        }
+                    });
                 });
             });
         });
@@ -149,26 +169,35 @@ pub fn desenhar(
 fn titulo_do_evento(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {
     paragrafo(
         ui,
-        "The event title will be displayed on the first line of every control description sheet. It is also used as \
-         the file name for storing your event on disk.\r\n\r\nTo fit on the description sheet, it should be less than 25 \
-         characters in length. Examples of good event titles are \"US Champs Day 1\" or \"Riverview Park, 4/12/06\".",
+        crate::t(
+            "NewEventTitle_newEventTitleLabel_Text",
+            "The event title will be displayed on the first line of every control description sheet. It is also used \
+             as the file name for storing your event on disk.\n\nTo fit on the description sheet, it should be less \
+             than 25 characters in length. Examples of good event titles are \"US Champs Day 1\" or \"Riverview Park, \
+             4/12/06\".",
+        ),
     );
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.label(crate::t("NewEventTitle_eventTitleLabel_Text", "Event Title:"));
-        campo_texto(ui, "titleText", &mut vm.title_text, 320.0, "");
+        let largura = ui.available_width().clamp(80.0, 320.0);
+        campo_texto(ui, "titleText", &mut vm.title_text, largura, "");
     });
 }
 
 fn ficheiro_do_mapa(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Estado, srv: &Arc<ServicoDialogos>) {
     paragrafo(
         ui,
-        "In order to design your courses, you must select the map file you will be using. Typically this is an OCAD or \
-         OpenOrienteering Mapper file (although PDFs and image files like JPEGs can be used instead). Click the \
-         \"Choose...\" button to select a map file.",
+        crate::t(
+            "NewEventMapFile_newEventMapFileLabel_Text",
+            "In order to design your courses, you must select the map file you will be using. Typically this is an \
+             OCAD or OpenOrienteering Mapper file (although PDFs and image files like JPEGs can be used instead). \
+             Click the \"Choose...\" button to select a map file.",
+        ),
     );
     ui.add_space(8.0);
-    if botao(ui, "Choose map file...", EstiloBotao::Normal).clicked() {
+    let escolher = sem_tecla("NewEventMapFile_chooseMapFileButton_Text", "_Choose map file...");
+    if botao(ui, &escolher, EstiloBotao::Normal).clicked() {
         lancar(est, srv, vm, |copia, servico| {
             copia.choose_map_file(servico, &MapFileValidator::new(crate::servicos::servicos_mapa()));
         });
@@ -176,26 +205,24 @@ fn ficheiro_do_mapa(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Est
     if vm.show_map_info() {
         ui.add_space(10.0);
         super::grupo(ui, crate::t("NewEventMapFile_mapFileDisplay_Text", "Selected Map File"), |ui| {
-            campo_leitura(ui, &vm.map_file_name, 500.0);
+            let largura = ui.available_width().min(500.0);
+            campo_leitura(ui, &vm.map_file_name, largura);
         });
         ui.add_space(6.0);
         ui.horizontal_top(|ui| {
             pp_ui::icones::mostrar(ui, pp_ui::icones::Icone::Informacao, 24.0, true);
             ui.add(
-                egui::Label::new(
+                egui::Label::new(crate::t(
+                    "NewEventMapFile_infoMessage_Text",
                     "The map file was successfully loaded. If you send your Purple Pen file to someone else, they must \
                      have the map file also.",
-                )
+                ))
                 .wrap(),
             );
         });
     }
     if vm.has_map_error() {
-        ui.add_space(10.0);
-        ui.horizontal_top(|ui| {
-            pp_ui::icones::mostrar(ui, pp_ui::icones::Icone::Erro, 24.0, true);
-            ui.label(RichText::new(vm.map_error_message.replace("\r\n", "\n")).color(ui.visuals().error_fg_color));
-        });
+        mensagem_de_erro(ui, &vm.map_error_message);
     }
 }
 
@@ -203,16 +230,22 @@ fn escala_da_imagem(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {
     if vm.show_dpi_row() {
         paragrafo(
             ui,
-            "When using an image file as a map, you must specify the resolution of the image and the map scale. \
-             \r\n\r\nThe resolution of the image indicates how may pixels or dots are in the image for each inch on the \
-             paper map; usually termed dots per inch or \"dpi\".\r\n\r\nThe scale of the map indicates the relationship \
-             between the paper map and the real world.\r\n",
+            crate::t(
+                "NewEventBitmapScale_bitmapScaleLabel_Text",
+                "When using an image file as a map, you must specify the resolution of the image and the map scale. \
+                 \n\nThe resolution of the image indicates how may pixels or dots are in the image for each inch on \
+                 the paper map; usually termed dots per inch or \"dpi\".\n\nThe scale of the map indicates the \
+                 relationship between the paper map and the real world.\n",
+            ),
         );
     } else {
         paragrafo(
             ui,
-            "When using an PDF file as a map, you must specify the map scale. \r\n\r\nThe scale of the map indicates the \
-             relationship between the paper map and the real world.\r\n",
+            crate::t(
+                "NewEventBitmapScale_pdfScaleLabel_Text",
+                "When using an PDF file as a map, you must specify the map scale. \n\nThe scale of the map indicates \
+                 the relationship between the paper map and the real world.\n",
+            ),
         );
     }
     ui.add_space(6.0);
@@ -225,7 +258,7 @@ fn escala_da_imagem(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {
     }
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        ui.label("Map scale:");
+        ui.label(crate::t("NewEventBitmapScale_mapScaleLabel_Text", "Map scale:"));
         ui.label(crate::t("NewEventBitmapScale_oneToPrefixLabel_Text", "1:"));
         campo_texto(ui, "scaleText", &mut vm.scale_text, 100.0, "");
     });
@@ -234,14 +267,18 @@ fn escala_da_imagem(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {
 fn escala_de_impressao(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {
     paragrafo(
         ui,
-        "What scale will you be using to print your courses? In most cases, you will want to use the existing scale of the map.\r\n\r\n",
+        crate::t(
+            "NewEventPrintScale_newEventPrintScaleLabel_Text",
+            "What scale will you be using to print your courses? In most cases, you will want to use the existing \
+             scale of the map.\n\n",
+        ),
     );
     egui::Grid::new("grelhaEscalaImpressao").num_columns(3).spacing([8.0, 8.0]).show(ui, |ui| {
-        ui.label("Map scale:");
+        ui.label(crate::t("NewEventPrintScale_mapScaleLabel_Text", "Map scale:"));
         ui.label(crate::t("NewEventBitmapScale_oneToPrefixLabel_Text", "1:"));
         ui.label(vm.map_scale_display());
         ui.end_row();
-        ui.label("Default printing scale:");
+        ui.label(sem_tecla("NewEventPrintScale_defaultPrintScaleLabel_Text", "Default _printing scale:"));
         ui.label(crate::t("NewEventBitmapScale_oneToPrefixLabel_Text", "1:"));
         let itens: Vec<String> = vm.print_scales.iter().map(|e| float_to_string(*e)).collect();
         combo_editavel(ui, "printScaleCombo", &mut vm.print_scale_text, &itens, 120.0);
@@ -324,7 +361,8 @@ fn diretoria(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Estado) {
     if vm.show_directory_name() {
         ui.add_space(8.0);
         super::grupo(ui, crate::t("NewEventDirectory_directoryDisplay_Text", "Selected Folder"), |ui| {
-            campo_leitura(ui, &vm.directory_name, 500.0);
+            let largura = ui.available_width().min(500.0);
+            campo_leitura(ui, &vm.directory_name, largura);
         });
     }
 }
@@ -333,7 +371,9 @@ fn diretoria(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Estado) {
 fn pasta(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Estado) {
     let mut fim = None;
     if let Some(s) = est.local::<Local>().pastas.as_mut() {
-        fim = s.desenhar(ui, "Choose the folder for the event file:");
+        let pedido =
+            crate::t("NewEventDirectory_folderBrowserDialog_Description", "Select the folder for your event file");
+        fim = s.desenhar(ui, pedido);
     }
     if let Some(r) = fim {
         if let Some(p) = r {
@@ -459,7 +499,8 @@ fn final_(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {
         ),
     );
     ui.add_space(6.0);
-    campo_leitura(ui, &vm.final_event_path, 520.0);
+    let largura = ui.available_width().min(520.0);
+    campo_leitura(ui, &vm.final_event_path, largura);
     ui.add_space(8.0);
     paragrafo(
         ui,
@@ -469,10 +510,6 @@ fn final_(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {
         ),
     );
     if vm.has_final_error {
-        ui.add_space(10.0);
-        ui.horizontal_top(|ui| {
-            pp_ui::icones::mostrar(ui, pp_ui::icones::Icone::Erro, 24.0, true);
-            ui.label(RichText::new(vm.final_error_message.replace("\r\n", "\n")).color(ui.visuals().error_fg_color));
-        });
+        mensagem_de_erro(ui, &vm.final_error_message);
     }
 }

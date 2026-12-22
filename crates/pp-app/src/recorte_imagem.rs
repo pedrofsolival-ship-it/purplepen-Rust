@@ -47,6 +47,11 @@ pub fn abrir(ctx: &Context, item: IdObjeto<Special>, imagem: &Arc<EmbeddedImage>
     ctx.data_mut(|d| d.insert_temp(id_estado(), estado));
 }
 
+/// The window is open.
+pub fn aberto(ctx: &Context) -> bool {
+    ctx.data(|d| d.get_temp::<Estado>(id_estado())).is_some()
+}
+
 /// Decodes a picture for the window: straight RGBA, made smaller when a side is above [`LADO_TEXTURA`]; with the size
 /// of the picture itself.
 fn descodificar(bytes: &[u8]) -> Option<(egui::ColorImage, [i32; 2])> {
@@ -118,7 +123,7 @@ pub fn desenhar(
         ui.add_space(8.0);
         quadro(ui, &textura, tamanho, &mut estado);
         ui.add_space(8.0);
-        campos(ui, &mut estado.corte);
+        let a_escrever = campos(ui, &mut estado.corte);
         let (px, exato) = pixeis(estado.corte, tamanho);
         ui.add_space(4.0);
         ui.label(
@@ -141,7 +146,8 @@ pub fn desenhar(
                 estado.corte = [0.0; 4];
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let aplicar = ui.add_enabled_ui(cortado, |ui| {
+                // Also while a value is being typed: the click on the button applies it.
+                let aplicar = ui.add_enabled_ui(cortado || a_escrever, |ui| {
                     botao(ui, crate::t("ImageCrop_apply", "Crop"), EstiloBotao::Primario).clicked()
                 });
                 if aplicar.inner {
@@ -173,8 +179,10 @@ pub fn desenhar(
     acao
 }
 
-/// The fields of the part taken away on each side, in percent.
-fn campos(ui: &mut Ui, corte: &mut [f32; 4]) {
+/// The fields of the part taken away on each side, in percent; true while a value is being typed (it is applied when
+/// the field is left).
+fn campos(ui: &mut Ui, corte: &mut [f32; 4]) -> bool {
+    let mut a_escrever = false;
     let nomes = [
         crate::t("ImageCrop_left", "Left"),
         crate::t("ImageCrop_top", "Top"),
@@ -191,15 +199,17 @@ fn campos(ui: &mut Ui, corte: &mut [f32; 4]) {
                 let mut v = corte[i] * 100.0;
                 let r = ui.add_sized(
                     [80.0, 20.0],
-                    egui::DragValue::new(&mut v).range(0.0..=maximo).speed(0.2).fixed_decimals(1).suffix(" %"),
+                    pp_ui::numero::campo_decimal(&mut v, 1).range(0.0..=maximo).speed(0.2).suffix(" %"),
                 );
                 if r.changed() {
                     corte[i] = (v / 100.0).clamp(0.0, maximo / 100.0);
                 }
+                a_escrever |= r.has_focus();
             }
             ui.end_row();
         }
     });
+    a_escrever
 }
 
 /// The picture with the frame of the part kept over it: the part taken away is dimmed.

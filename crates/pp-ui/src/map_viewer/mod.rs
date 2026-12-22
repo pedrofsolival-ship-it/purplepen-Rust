@@ -180,6 +180,8 @@ pub struct MapViewer {
     drag_badge: Option<String>,
     /// A button went down inside the viewer and is held (the implicit pointer capture of Avalonia).
     captured: bool,
+    /// A press of the left button dropped because the program was busy: the Shift and Alt keys it had.
+    missed_press: Option<(bool, bool)>,
     /// The pointer is inside the drawing area.
     inside: bool,
     /// The zoom last given to the main window (`ZoomFactor`, two-way with `MapZoomFactor`).
@@ -224,6 +226,7 @@ impl MapViewer {
             tooltip_text: None,
             drag_badge: None,
             captured: false,
+            missed_press: None,
             inside: false,
             synced_zoom: None,
             thumb_drag: None,
@@ -450,9 +453,19 @@ impl MapViewer {
                 i.pointer.button_down(PointerButton::Middle),
             )
         });
+        let modifiers = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+        // A press that came while the program was busy, with the button still down: it is raised now, so that the drag
+        // that follows is not lost.
+        if let Some(at_press) = self.missed_press.take_if(|_| router.view_model.is_some()) {
+            router.modifiers = Some(at_press);
+            let dropped = router.dropped;
+            self.mouse.repeat_left_down(&mut self.pan_zoom, router);
+            self.missed_press = (router.dropped > dropped).then_some(at_press);
+        }
+        router.modifiers = Some(modifiers);
         for event in &events {
             match event {
-                egui::Event::PointerButton { pos, button, pressed, .. } => {
+                egui::Event::PointerButton { pos, button, pressed, modifiers: at_event } => {
                     let button = match button {
                         PointerButton::Primary => MouseButton::Left,
                         PointerButton::Secondary => MouseButton::Right,
@@ -465,7 +478,14 @@ impl MapViewer {
                         }
                         self.captured = true;
                         let p = Self::local(rect, *pos);
+                        let at_press = (at_event.shift, at_event.alt);
+                        router.modifiers = Some(at_press);
+                        let dropped = router.dropped;
                         self.mouse.pointer_pressed(&mut self.pan_zoom, router, button, p, now);
+                        router.modifiers = Some(modifiers);
+                        if button == MouseButton::Left {
+                            self.missed_press = (router.dropped > dropped).then_some(at_press);
+                        }
                     } else {
                         if self.thumb_drag.take().is_some() || !self.captured {
                             continue;
@@ -512,10 +532,12 @@ impl MapViewer {
                     } else {
                         self.pan_zoom.wheel(pt, (dx, dy), trackpad, zoom_modifier, None);
                     }
+                    self.mouse.disable_hover_timer();
                 }
                 egui::Event::Zoom(factor) => {
                     if let Some(pos) = hover_pos {
                         self.pan_zoom.magnify(Self::local(rect, pos), f64::from(*factor) - 1.0);
+                        self.mouse.disable_hover_timer();
                     }
                 }
                 _ => {}
@@ -527,6 +549,9 @@ impl MapViewer {
             self.mouse.cancel_all_drags(&self.pan_zoom, router);
         }
         self.mouse.tick(now, &self.pan_zoom, router);
+        if !self.mouse.left_button_down() {
+            self.missed_press = None;
+        }
 
         let outcome = self.mouse.take_outcome();
         if outcome.hide_tooltip {

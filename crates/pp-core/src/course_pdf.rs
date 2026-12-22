@@ -13,6 +13,8 @@
 //!   goes to the [`ProgressSink`] given to [`CoursePdf::create_pdfs`] (batch 5.6); cancelling is an error of kind
 //!   [`crate::export_driver::ExportErrorKind::Cancelled`];
 //! - removing the base map sets the map file of the display to none with an empty name (C#: `null`);
+//! - the page of a PDF map is clipped to the crop of the map (not in the C#) of the course, so a course with a crop
+//!   never copies the page directly;
 //! - errors are returned as [`ExportError`] where C# throws; a page is finished with `end_page` even when its
 //!   drawing fails (C#: the exception leaves the page unfinished), and the error of the drawing is returned.
 
@@ -26,7 +28,8 @@ use crate::event_db::variation::VariationChoices;
 use crate::event_db::{Course, CourseAppearance, CourseDesignator, MapType};
 use crate::export_driver::{ExportController, ExportError, export_err};
 use crate::geometry::{
-    RectangleF, SizeF, create_inverted_rectangle_transform, inches_from_mm, similar_rectangles, transform_distance,
+    PointF, RectangleF, SizeF, create_inverted_rectangle_transform, inches_from_mm, similar_rectangles,
+    transform_distance, transform_points,
 };
 use crate::map_display::{ColorModel, MapDisplay};
 use crate::map_util::find_purple;
@@ -356,7 +359,10 @@ impl<'c> CoursePdf<'c> {
                     page.print_rectangle.height / 100.0,
                 );
 
-                let target = if scale_ratio == 1.0
+                let clip_polygon = self.map_crop_in_inches(page)?;
+
+                let target = if clip_polygon.is_none()
+                    && scale_ratio == 1.0
                     && similar_rectangles(
                         crop_rectangle_in_inches,
                         RectangleF::new(0.0, 0.0, paper_size.width, paper_size.height),
@@ -364,8 +370,8 @@ impl<'c> CoursePdf<'c> {
                     )
                     && similar_rectangles(page.map_rectangle, self.map_bounds, 0.01)
                 {
-                    // If we're doing a PDF at scale 1, no cropping, and the print area is the same as the page
-                    // size, we just copy the page directly.
+                    // If we're doing a PDF at scale 1, no cropping (of the page or of the map), and the print area is
+                    // the same as the page size, we just copy the page directly.
                     pdf_document_writer.begin_copied_page(&source, 0).map_err(export_err)?
                 } else {
                     pdf_document_writer
@@ -375,6 +381,7 @@ impl<'c> CoursePdf<'c> {
                             paper_size,
                             source_portion_in_inches,
                             crop_rectangle_in_inches,
+                            clip_polygon.as_deref(),
                         )
                         .map_err(export_err)?
                 };
@@ -395,6 +402,19 @@ impl<'c> CoursePdf<'c> {
 
         // A file error keeps its kind (for example a file locked by another program).
         pdf_document_writer.save().map_err(ExportError::from)
+    }
+
+    /// The polygon of the crop of the map that applies to the course of a page (not in the C#), in inches from the top
+    /// left corner of the page; `None` without a crop.
+    fn map_crop_in_inches(&self, page: &CoursePage) -> Result<Option<Vec<PointF>>, ExportError> {
+        let crop =
+            query_event::get_map_crop(self.controller.event_db(), &page.course_designator).map_err(export_err)?;
+        // The same transform as draw_page uses, which gives hundredths of an inch.
+        let transform = create_inverted_rectangle_transform(page.map_rectangle, page.print_rectangle);
+        Ok(crop.as_ref().and_then(|c| c.clip_polygon()).map(|polygon| {
+            let points = transform_points(polygon, &transform);
+            points.into_iter().map(|p| PointF::new(p.x / 100.0, p.y / 100.0)).collect()
+        }))
     }
 
     /// Lays out the pages of a set of courses (`LayoutPages`).

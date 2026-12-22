@@ -33,8 +33,8 @@
 
 //! `SelectionDescriber.cs` (phase 5, batch 5.2a): the text description of the selection for the selection panel
 //! and of a course object for the tooltips of the map. The texts are those of the neutral language
-//! ([`crate::selection_description_text`]); the numbers use the invariant culture (the C# uses the culture of
-//! the user interface, en-US in the tests).
+//! ([`crate::selection_description_text`]); the numbers use the decimal separator of the program
+//! ([`crate::util::display_decimal_separator`]; the C# uses the current culture, en-US in the tests).
 
 use crate::controller::ControllerError;
 use crate::course_obj::CourseObj;
@@ -96,7 +96,7 @@ enum DescKind {
 
 /// `{0:##0.0}` (and `{0:#0.0}`) of a float: at least one integer digit, one decimal.
 fn one_decimal_f32(value: f32) -> String {
-    custom_format::format_f32(value, 1, 1)
+    util::display_number(&custom_format::format_f32(value, 1, 1))
 }
 
 /// `{0:#,###}` of a double: no decimals, groups of three digits with commas, nothing for zero.
@@ -116,7 +116,7 @@ fn grouped_no_decimals(value: f64) -> String {
         }
         grouped.push(c);
     }
-    format!("{sign}{grouped}")
+    util::display_number(&format!("{sign}{grouped}"))
 }
 
 /// Describes the selection, for the selection panel (`DescribeSelection`).
@@ -676,7 +676,8 @@ fn describe_special(
         };
         let height = pp_graphics::geometry::distance(p0, p1) / f64::from(scale_ratio);
         list.push(TextPart::new(TextFormat::Header, format!("{}  ", sdt::LINE_HEIGHT())));
-        list.push(TextPart::new(TextFormat::SameLine, format!("{} mm", custom_format::format_f64(height, 1, 1))));
+        let height = util::display_number(&custom_format::format_f64(height, 1, 1));
+        list.push(TextPart::new(TextFormat::SameLine, format!("{height} mm")));
     }
 
     // Which courses is it used in?

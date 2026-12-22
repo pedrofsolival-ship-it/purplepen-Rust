@@ -136,8 +136,15 @@ impl TeamVariationsDialogViewModel {
         let Some(file) = save_vm.selected_file else {
             return;
         };
-        let export_file_type =
-            if save_vm.file_filter_index == 2 { VariationExportFileType::Csv } else { VariationExportFileType::Xml };
+        // The extension of the file says its type (the file dialog of the system does not tell which filter was chosen);
+        // the filter decides for any other extension.
+        let extension = Path::new(&file).extension().map(|e| e.to_string_lossy().to_lowercase());
+        let export_file_type = match extension.as_deref() {
+            Some("csv") => VariationExportFileType::Csv,
+            Some("xml") => VariationExportFileType::Xml,
+            _ if save_vm.file_filter_index == 2 => VariationExportFileType::Csv,
+            _ => VariationExportFileType::Xml,
+        };
         lock_controller(&shared).export_relay_variations_report(&self.relay_settings(), export_file_type, &file);
     }
 }

@@ -49,6 +49,21 @@ pub fn corresponde(nome: &str, padroes: &[String]) -> bool {
     })
 }
 
+/// The filter (from 0) of a file chosen to save: the only one that names the extension of the file, or `atual` when no
+/// filter or more than one does. The file dialog of the system (`rfd`) does not tell which filter the user chose.
+pub fn filtro_do_ficheiro(filtros: &[(String, Vec<String>)], caminho: &Path, atual: usize) -> usize {
+    let nome = caminho.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut iguais = filtros
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, padroes))| !padroes.iter().any(|p| p == "*" || p == "*.*") && corresponde(&nome, padroes))
+        .map(|(i, _)| i);
+    match (iguais.next(), iguais.next()) {
+        (Some(i), None) => i,
+        _ => atual,
+    }
+}
+
 /// The folder of the last event, or the current folder.
 fn pasta_inicial() -> PathBuf {
     UserSettings::current()
@@ -166,6 +181,7 @@ impl SeletorFicheiros {
             if caminho.extension().is_none() && !self.extensao.is_empty() {
                 caminho.set_extension(&self.extensao);
             }
+            self.filtro = filtro_do_ficheiro(&self.filtros, &caminho, self.filtro);
             self.escolher(&caminho);
         } else {
             let Some(caminho) = dialogo.pick_file() else { return Some(false) };

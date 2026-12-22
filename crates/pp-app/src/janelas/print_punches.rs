@@ -9,7 +9,8 @@ use crate::dialogos::ServicoDialogos;
 use egui::Ui;
 use pp_app_core::dialogs::PrintPunchesDialogViewModel;
 use pp_core::services::DialogService;
-use pp_ui::controlos::{EstiloBotao, botao};
+use pp_ui::controlos::{EstiloBotao, anotar, botao};
+use pp_ui::numero::campo_decimal;
 use std::sync::Arc;
 
 /// The view; `Some(ok)` when the dialog closes.
@@ -89,7 +90,15 @@ pub fn desenhar(
                 grupo_cheio(ui, crate::t("AddCourse_groupBox1_Text", "Appearance"), |ui| {
                     ui.horizontal(|ui| {
                         ui.label(crate::t("PrintPunches_punchBoxSizeLabel_Text", "Punch box size:"));
-                        ui.add(egui::DragValue::new(&mut vm.box_size).range(1.0..=100.0).fixed_decimals(0));
+                        // `FormatString="0.#"` and `Increment="0.5"` of the C#.
+                        let campo = campo_decimal(&mut vm.box_size, 1)
+                            .custom_formatter(|v, _| {
+                                pp_core::util::display_number(format!("{v:.1}").trim_end_matches(".0"))
+                            })
+                            .range(1.0..=100.0)
+                            .speed(0.5);
+                        let r = ui.add(campo);
+                        anotar(ui, "campo:boxSizeUpDown", r.rect);
                         ui.label(crate::t("ChangeText_labelFontSizeMm_Text", "mm"));
                     });
                     ui.add_space(6.0);

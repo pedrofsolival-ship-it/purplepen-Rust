@@ -16,12 +16,15 @@ use crate::metricas::{self, Medicao};
 use crate::nucleo::Repintar;
 use crate::recuperacao::{self, Opcoes};
 use crate::servicos::{self, Configuracao, Tema};
-use egui::{Context, Ui, ViewportCommand};
+use egui::{Context, Pos2, Rect, Ui, Vec2, ViewportCommand, vec2};
 use pp_app_core::dialogs::InitialScreenAction;
 use pp_app_core::lock_controller;
 use pp_app_core::main_window::MainWindowViewModel;
 use std::sync::Arc;
 use std::time::Instant;
+
+/// The height, in points, left for the taskbar when the window is placed.
+const BARRA_TAREFAS: f32 = 40.0;
 
 /// What the window shows.
 pub enum Ecra {
@@ -51,6 +54,8 @@ pub struct PurplePenApp {
     /// The automatic update from the GitHub releases.
     atualizacao: Atualizacao,
     verificacao_inicial_feita: bool,
+    /// The window of the initial screen was made larger for a dialog (see `ajustar_ecra_inicial`).
+    inicial_ampliado: bool,
 }
 
 /// Loads the event of an action (the end of `StartWithCommandLineFile` and of `InitialScreenViewModel.Ok`); runs on
@@ -104,11 +109,14 @@ impl PurplePenApp {
             dialogo_inicial_enviado: false,
             atualizacao: Atualizacao::default(),
             verificacao_inicial_feita: false,
+            inicial_ampliado: false,
         };
         let repintar = app.repintar();
         app.dialogos.definir_repintar(Arc::clone(&repintar));
         servicos::Idioma::global().definir_repintar(Arc::clone(&repintar));
         app.tema.definir_repintar(repintar);
+        // Ctrl+Plus and Ctrl+Minus are not keys of the program: egui would change the scale of the interface.
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
         match opcoes {
             Opcoes { ficheiro: Some(original), recuperacao: Some(recovery) } => {
                 app.abrir(InitialScreenAction::OpenRecovery { recovery, original });
@@ -134,19 +142,69 @@ impl PurplePenApp {
                 let janela = JanelaPrincipal::new(vm, self.repintar(), mapa);
                 janela.nucleo.enviar(Box::new(move |vm| carregar(vm, acao)));
                 self.ecra = Ecra::Principal(Box::new(janela));
+                self.inicial_ampliado = false;
+                self.ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(janela_principal::TAMANHO_MINIMO));
                 self.ctx.send_viewport_cmd(ViewportCommand::Resizable(true));
-                self.ctx.send_viewport_cmd(ViewportCommand::InnerSize(janela_principal::TAMANHO));
+                self.redimensionar(janela_principal::TAMANHO);
             }
             Err(e) => eprintln!("Purple Pen: cannot create the main window: {e}"),
         }
+    }
+
+    /// Changes the size of the window around its center, inside the screen: the size alone changes from the top left
+    /// corner, and the main window opened from the (centered) initial screen would end outside a small screen.
+    fn redimensionar(&self, tamanho: Vec2) {
+        let (monitor, exterior, interior) =
+            self.ctx.input(|i| (i.viewport().monitor_size, i.viewport().outer_rect, i.viewport().inner_rect));
+        let (Some(monitor), Some(exterior), Some(interior)) = (monitor, exterior, interior) else {
+            // (the window of a file of the command line is created with its size, in the center)
+            self.ctx.send_viewport_cmd(ViewportCommand::InnerSize(tamanho));
+            return;
+        };
+        let moldura = (exterior.size() - interior.size()).max(Vec2::ZERO);
+        let livre = monitor - vec2(0.0, BARRA_TAREFAS);
+        let tamanho = tamanho.min((livre - moldura).max(Vec2::ZERO));
+        let ocupado = tamanho + moldura;
+        let mut canto = exterior.center() - ocupado / 2.0;
+        // Only the size of the monitor is known, not its place: on another monitor the window keeps its center.
+        if Rect::from_min_size(Pos2::ZERO, monitor).contains(exterior.center()) {
+            canto = canto.min((livre - ocupado).to_pos2()).max(Pos2::ZERO);
+        }
+        self.ctx.send_viewport_cmd(ViewportCommand::OuterPosition(canto));
+        self.ctx.send_viewport_cmd(ViewportCommand::InnerSize(tamanho));
     }
 
     /// Shows the initial screen instead of the main window.
     pub fn mostrar_ecra_inicial(&mut self) {
         self.ecra = Ecra::Inicial(Box::new(EcraInicial::new(&self.cfg)));
         self.ctx.send_viewport_cmd(ViewportCommand::Title(ecra_inicial::TITULO().to_string()));
-        self.ctx.send_viewport_cmd(ViewportCommand::InnerSize(ecra_inicial::TAMANHO));
+        self.repor_janela_inicial();
+    }
+
+    /// The small window of fixed size of the initial screen; the minimum size and the maximized state of the main
+    /// window would keep it larger.
+    fn repor_janela_inicial(&mut self) {
+        self.inicial_ampliado = false;
+        self.ctx.send_viewport_cmd(ViewportCommand::Maximized(false));
+        self.ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(ecra_inicial::TAMANHO));
+        self.redimensionar(ecra_inicial::TAMANHO);
         self.ctx.send_viewport_cmd(ViewportCommand::Resizable(false));
+    }
+
+    /// The dialogs are drawn inside the window, and the one of the initial screen is too small for them: it is larger,
+    /// and can be resized, while a dialog is open over the screen.
+    fn ajustar_ecra_inicial(&mut self) {
+        let Ecra::Inicial(e) = &self.ecra else { return };
+        let ocupado = e.ocupado();
+        let aberto = self.dialogos.ha_pedido_desenhado();
+        if aberto && !self.inicial_ampliado {
+            self.inicial_ampliado = true;
+            self.ctx.send_viewport_cmd(ViewportCommand::Resizable(true));
+            self.redimensionar(ecra_inicial::TAMANHO_COM_DIALOGO);
+        } else if !aberto && self.inicial_ampliado && !ocupado {
+            // (while `OkCommand` runs, the main window or another dialog may come next)
+            self.repor_janela_inicial();
+        }
     }
 
     /// The interface side of the dialogs (for the tests).
@@ -195,6 +253,9 @@ impl PurplePenApp {
                 abrir = e.desenhar(ui, &self.dialogos, &mapa);
             }
             Ecra::Principal(j) => {
+                let nomes = self.dialogos.nomes_pendentes();
+                j.dialogo_do_sistema =
+                    nomes.iter().any(|n| matches!(*n, "FileOpenSingleViewModel" | "FileSaveViewModel"));
                 saida = j.desenhar(ui, modal);
                 if self.medicao.imagem(&ctx, &mut j.mapa) {
                     saida = Saida::Fechar;
@@ -293,5 +354,6 @@ impl PurplePenApp {
             }
             Saida::EcraInicial => self.mostrar_ecra_inicial(),
         }
+        self.ajustar_ecra_inicial();
     }
 }

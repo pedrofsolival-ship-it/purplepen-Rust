@@ -300,8 +300,7 @@ fn campos_geometria(ui: &mut Ui, g: &ItemGeometry) -> Option<AcaoPainel> {
         |ui: &mut Ui, i: usize, chave_texto: &str, ingles: &'static str, ativo: bool, r: &mut RascunhoGeometria| {
             ui.label(crate::t(chave_texto, ingles)).on_hover_text(dica);
             let (velocidade, decimais, sufixo) = if i == 4 { (1.0, 1, "°") } else { (0.1, 2, " mm") };
-            let valor =
-                egui::DragValue::new(&mut r.valores[i]).speed(velocidade).fixed_decimals(decimais).suffix(sufixo);
+            let valor = pp_ui::numero::campo_decimal(&mut r.valores[i], decimais).speed(velocidade).suffix(sufixo);
             let resp = ui.add_enabled_ui(ativo, |ui| ui.add_sized([92.0, 20.0], valor)).inner;
             if resp.changed() && r.proporcoes && g.can_change_width && g.can_change_height {
                 if i == 2 {
