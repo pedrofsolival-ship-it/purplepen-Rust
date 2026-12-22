@@ -475,3 +475,73 @@ fn uma_pressao_com_o_programa_ocupado_nao_se_perde() {
     c.assentar();
     assert_ne!(onde(&c), antes, "the control was dragged");
 }
+
+/// Alt and the letter of a menu open it; the letter of an entry runs it and closes the menu.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_e_a_letra_abrem_o_menu_e_a_letra_escolhe_a_entrada() {
+    let mut c = corredor("pp-app-testes-interacao-alt");
+    c.novo_retangulo();
+    let antes = c.itens();
+    c.tecla(Key::E, Modifiers::ALT);
+    assert!(egui::Popup::is_any_open(&c.ctx), "Alt+E opens the Edit menu");
+    assert_eq!(c.itens(), antes);
+    c.tecla(Key::U, Modifiers::NONE);
+    assert_eq!(c.itens(), antes - 1, "U is Undo");
+    assert!(!egui::Popup::is_any_open(&c.ctx), "the menu closed");
+    c.tecla(Key::R, Modifiers::NONE);
+    assert_eq!(c.itens(), antes - 1, "without a menu the letter does nothing");
+}
+
+/// The letter of a submenu opens it, and the next letter is looked for in it.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_letra_de_um_submenu_abre_o() {
+    let mut c = corredor("pp-app-testes-interacao-submenu");
+    let ligado = |c: &Corredor| c.janela().inst.menu.quality_low_checked;
+    assert!(!ligado(&c));
+    c.tecla(Key::V, Modifiers::ALT);
+    c.tecla(Key::Q, Modifiers::NONE);
+    assert!(egui::Popup::is_any_open(&c.ctx), "the submenu keeps the menu open");
+    c.tecla(Key::L, Modifiers::NONE);
+    assert!(ligado(&c), "L is Low in the submenu");
+    assert!(!egui::Popup::is_any_open(&c.ctx));
+}
+
+/// Alt pressed and released gives the keyboard to the menu bar; Esc or Alt again takes it back. Alt used for something
+/// else (a drag without guides, a shortcut) does not.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_sozinho_vai_para_a_barra_dos_menus() {
+    use pp_app::teclas_menu::na_barra;
+    let mut c = corredor("pp-app-testes-interacao-alt-so");
+    let alt = |c: &mut Corredor, meio: Vec<Event>| {
+        c.imagem(vec![Event::ModifiersChanged(Modifiers::ALT)]);
+        c.imagem(meio);
+        c.imagem(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        c.assentar();
+    };
+    alt(&mut c, Vec::new());
+    assert!(na_barra(&c.ctx));
+    let origem = c.origem();
+    c.tecla(Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(c.origem(), origem, "the arrow keys go through the menus");
+    c.tecla(Key::Escape, Modifiers::NONE);
+    assert!(!na_barra(&c.ctx), "Esc leaves the bar");
+    alt(&mut c, Vec::new());
+    alt(&mut c, Vec::new());
+    assert!(!na_barra(&c.ctx), "Alt again leaves the bar");
+    alt(&mut c, Vec::new());
+    c.tecla(Key::F, Modifiers::NONE);
+    assert!(egui::Popup::is_any_open(&c.ctx), "in the bar the letter needs no Alt");
+    c.tecla(Key::Escape, Modifiers::NONE);
+
+    let p = c.janela().rects["mapa"].center();
+    c.mover(p);
+    c.imagem(vec![Event::ModifiersChanged(Modifiers::ALT)]);
+    c.botao(p, true, Modifiers::ALT);
+    c.botao(p, false, Modifiers::ALT);
+    c.imagem(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+    c.assentar();
+    assert!(!na_barra(&c.ctx), "a click with Alt is not for the menus");
+}

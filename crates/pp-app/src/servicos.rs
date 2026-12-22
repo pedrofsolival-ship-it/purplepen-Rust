@@ -378,16 +378,84 @@ pub fn escolher_idioma(sistema: &str) -> Option<String> {
 }
 
 /// The culture of the program (the current culture of C#): the paper sizes, millimetres or inches, and the
-/// decimal separator of the reports. A language with its region keeps it (`pt-PT`); otherwise the region of the
-/// system, when the system has the same language (`en_GB.UTF-8` gives `en-GB`); otherwise English is `en-US`
-/// and any other language its own region (`pt` gives `pt-PT`, `de` gives `de-DE`).
+/// decimal separator of the reports. The language is the one of the interface; the region is the country set in the
+/// system ([`regiao_do_sistema`]), as the C# asks `RegionInfo.CurrentRegion`, so that the program in English on a
+/// computer in Portugal uses A4 and millimetres. Without it, the region comes from the languages ([`cultura_de`]).
 pub fn cultura() -> String {
-    // The language of the system is read once: on Windows it is a query of the registry.
-    static SISTEMA: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    cultura_de(&textos::idioma_atual(), SISTEMA.get_or_init(idioma_do_sistema).as_deref())
+    // The language and the country of the system are read once: on Windows they are queries of the registry.
+    static SISTEMA: std::sync::OnceLock<(Option<String>, Option<String>)> = std::sync::OnceLock::new();
+    let (lingua, regiao) = SISTEMA.get_or_init(|| (idioma_do_sistema(), regiao_do_sistema()));
+    cultura_com_regiao(&textos::idioma_atual(), lingua.as_deref(), regiao.as_deref())
 }
 
-/// [`cultura`] for a language of the interface and a language of the system.
+/// [`cultura`] for a language of the interface, a language of the system and a country of the system (`PT`).
+pub fn cultura_com_regiao(idioma: &str, sistema: Option<&str>, regiao: Option<&str>) -> String {
+    let cultura = cultura_de(idioma, sistema);
+    match regiao {
+        Some(regiao) => format!("{}-{regiao}", cultura.split('-').next().unwrap_or("en")),
+        None => cultura,
+    }
+}
+
+/// The country set in the system, as a code of two letters: on Windows the country or region of the settings (or the
+/// one of the regional format), on macOS the region, elsewhere the variables `LC_ALL`, `LC_MEASUREMENT` and `LANG`.
+fn regiao_do_sistema() -> Option<String> {
+    #[cfg(windows)]
+    {
+        for (chave, valor) in
+            [("HKCU\\Control Panel\\International\\Geo", "Name"), ("HKCU\\Control Panel\\International", "LocaleName")]
+        {
+            let texto = consultar_registo(chave, valor).unwrap_or_default();
+            if let Some(regiao) = texto.split("REG_SZ").nth(1).and_then(|r| regiao_de(r.lines().next()?)) {
+                return Some(regiao);
+            }
+        }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let saida = std::process::Command::new("/usr/bin/defaults").args(["read", "-g", "AppleLocale"]).output().ok();
+        if let Some(regiao) = saida.and_then(|s| regiao_de(&String::from_utf8_lossy(&s.stdout))) {
+            return Some(regiao);
+        }
+    }
+    #[cfg(not(windows))]
+    ["LC_ALL", "LC_MEASUREMENT", "LANG"]
+        .iter()
+        .filter_map(|v| std::env::var(v).ok())
+        .find(|v| !v.is_empty())
+        .and_then(|v| regiao_de(&v))
+}
+
+/// The country of a name of the system: `PT`, `pt-PT`, `en_PT.UTF-8`, `zh-Hans-CN`; `None` when it has none.
+pub fn regiao_de(nome: &str) -> Option<String> {
+    let nome = nome.trim().split(['.', '@']).next()?;
+    let pais = |p: &&str| p.len() == 2 && p.bytes().all(|b| b.is_ascii_alphabetic());
+    let partes: Vec<&str> = nome.split(['-', '_']).collect();
+    // Alone, two capital letters are a country, and two small ones a language.
+    let achado = match partes.as_slice() {
+        [so] => Some(*so).filter(|p| p.bytes().all(|b| b.is_ascii_uppercase())).filter(pais),
+        [_, resto @ ..] => resto.iter().copied().find(pais),
+        [] => None,
+    };
+    achado.map(str::to_ascii_uppercase)
+}
+
+/// The output of `reg query` for a value, with no console window.
+#[cfg(windows)]
+fn consultar_registo(chave: &str, valor: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let saida = std::process::Command::new("reg")
+        .args(["query", chave, "/v", valor])
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .output()
+        .ok()?;
+    Some(String::from_utf8_lossy(&saida.stdout).into_owned())
+}
+
+/// The culture of a language of the interface when the country of the system is not known. A language with its region
+/// keeps it (`pt-PT`); otherwise the region of the language of the system, when it is the same language (`en_GB.UTF-8`
+/// gives `en-GB`); otherwise English is `en-US` and any other language its own region (`pt` gives `pt-PT`).
 pub fn cultura_de(idioma: &str, sistema: Option<&str>) -> String {
     let idioma = idioma.replace('_', "-");
     if idioma.contains('-') {
@@ -411,17 +479,11 @@ pub fn cultura_de(idioma: &str, sistema: Option<&str>) -> String {
 fn idioma_do_sistema() -> Option<String> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
         for (chave, valor) in [
             ("HKCU\\Control Panel\\Desktop", "PreferredUILanguages"),
             ("HKCU\\Control Panel\\Desktop\\MuiCached", "MachinePreferredUILanguages"),
         ] {
-            let saida = std::process::Command::new("reg")
-                .args(["query", chave, "/v", valor])
-                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-                .output()
-                .ok()?;
-            let texto = String::from_utf8_lossy(&saida.stdout).into_owned();
+            let texto = consultar_registo(chave, valor)?;
             if let Some(linha) = texto.lines().find(|l| l.contains("REG_MULTI_SZ")) {
                 let valores = linha.split("REG_MULTI_SZ").nth(1).unwrap_or("").trim();
                 let primeiro = valores.split("\\0").next().unwrap_or("").trim();

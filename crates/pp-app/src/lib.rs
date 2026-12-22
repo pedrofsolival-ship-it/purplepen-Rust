@@ -55,6 +55,7 @@ pub mod relatorio_erro;
 pub mod seletor_ficheiros;
 pub mod seletor_percursos;
 pub mod servicos;
+pub mod teclas_menu;
 
 /// The eframe program: the application in a window.
 pub struct Programa(pub app::PurplePenApp);

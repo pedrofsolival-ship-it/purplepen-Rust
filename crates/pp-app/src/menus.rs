@@ -8,6 +8,7 @@
 //! `CanExecute` and its visibility come from `pp_app_core::main_window_commands::COMMANDS`).
 
 use crate::nucleo::Instantaneo;
+use crate::teclas_menu::Teclas;
 use egui::{
     Color32, Context, Event, Image, InputState, Key, KeyboardShortcut, Modifiers, TextureHandle, TextureOptions, Ui,
     Vec2, ViewportCommand,
@@ -186,11 +187,16 @@ pub fn ligacao(nome: &str, i: &Instantaneo, ocultos: bool) -> Option<bool> {
 
 /// The text of a title, without the access key markers.
 pub fn texto(titulo: Titulo, i: &Instantaneo) -> String {
+    remove_access_key_marker(Some(texto_marcado(titulo, i)))
+}
+
+/// The text of a title, with the marker of its access key.
+fn texto_marcado(titulo: Titulo, i: &Instantaneo) -> &str {
     match titulo {
         // The text of the key in the current language (batch 6.1); the English literal when the key is missing.
-        Titulo::Texto(t, chave) => remove_access_key_marker(Some(pp_core::textos::ui(chave, t))),
-        Titulo::Ligacao(n) => remove_access_key_marker(i.textos.get(n).map(String::as_str)),
-        Titulo::Nenhum => String::new(),
+        Titulo::Texto(t, chave) => pp_core::textos::ui(chave, t),
+        Titulo::Ligacao(n) => i.textos.get(n).map_or("", String::as_str),
+        Titulo::Nenhum => "",
     }
 }
 
@@ -311,6 +317,10 @@ impl ContextoMenus<'_> {
     fn verdadeiro(&self, ligacao_opcional: Option<&str>) -> bool {
         ligacao_opcional.is_none_or(|n| ligacao(n, self.inst, self.ocultos).unwrap_or(true))
     }
+
+    fn item_ativo(&self, item: &Item) -> bool {
+        self.inst.pode(item.comando) && self.verdadeiro(item.ativa)
+    }
 }
 
 /// The space kept free below a menu that scrolls, logical pixels.
@@ -331,7 +341,9 @@ pub fn desenhar_entradas(ui: &mut Ui, entradas: &[Entrada], cx: &mut ContextoMen
 
 /// Draws the entries of a menu, one under the other.
 fn desenhar_entradas_sem_rolagem(ui: &mut Ui, entradas: &[Entrada], cx: &mut ContextoMenus<'_>) {
-    for entrada in entradas {
+    let menu = ui.scope_id();
+    let teclas = Teclas::do_menu(ui, &titulos_das_teclas(entradas, cx));
+    for (n, entrada) in entradas.iter().enumerate() {
         match entrada {
             Entrada::Separador { visivel } => {
                 if cx.verdadeiro(*visivel) {
@@ -343,44 +355,79 @@ fn desenhar_entradas_sem_rolagem(ui: &mut Ui, entradas: &[Entrada], cx: &mut Con
                     continue;
                 }
                 let ativa = cx.verdadeiro(*ativa);
+                let rotulo = teclas.rotulo(ui, texto_marcado(*titulo, cx.inst));
                 ui.add_enabled_ui(ativa, |ui| {
-                    ui.menu_button(texto(*titulo, cx.inst), |ui| desenhar_entradas(ui, filhos, cx));
+                    teclas.escolher(ui, menu, n, |ui| {
+                        ui.menu_button(rotulo, |ui| desenhar_entradas(ui, filhos, cx));
+                    });
                 });
             }
             Entrada::Item(item) => {
                 if !cx.verdadeiro(item.visivel) || !cx.inst.visivel(item.comando) {
                     continue;
                 }
-                let ativa = cx.inst.pode(item.comando) && cx.verdadeiro(item.ativa);
+                let ativa = cx.item_ativo(item);
                 let marcada = item.marcada.is_some_and(|m| ligacao(m, cx.inst, cx.ocultos).unwrap_or(false));
+                let rotulo = teclas.rotulo(ui, texto_marcado(item.titulo, cx.inst));
                 let mut botao = if marcada {
-                    egui::Button::new(("\u{2714}", texto(item.titulo, cx.inst)))
+                    egui::Button::new(("\u{2714}", rotulo))
                 } else if let Some(img) = item.icone.and_then(|i| cx.icones.imagem(ui, i, ativa, cx.inst)) {
-                    egui::Button::image_and_text(img, texto(item.titulo, cx.inst))
+                    egui::Button::image_and_text(img, rotulo)
                 } else {
-                    egui::Button::new(("    ", texto(item.titulo, cx.inst)))
+                    egui::Button::new(("    ", rotulo))
                 };
                 if let Some(atalho) = item.atalho {
                     botao = botao.shortcut_text(atalho);
                 }
-                if ui.add_enabled(ativa, botao).clicked() {
+                let (r, pela_tecla) = teclas.escolher(ui, menu, n, |ui| ui.add_enabled(ativa, botao));
+                if r.clicked() {
                     cx.acoes.push(Acao::Comando(item.comando, item.parametro));
+                }
+                if pela_tecla {
+                    // A click closes the menus by itself, a key does not.
+                    egui::Popup::close_all(ui.ctx());
+                    r.surrender_focus();
                 }
             }
         }
     }
 }
 
+/// The captions of the entries that an access key can choose: drawn and enabled; `None` for the others.
+fn titulos_das_teclas(entradas: &[Entrada], cx: &ContextoMenus<'_>) -> Vec<Option<String>> {
+    entradas
+        .iter()
+        .map(|entrada| {
+            let (titulo, pode) = match entrada {
+                Entrada::Separador { .. } => return None,
+                Entrada::Sub { titulo, visivel, ativa, .. } => {
+                    (*titulo, cx.verdadeiro(*visivel) && cx.verdadeiro(*ativa))
+                }
+                Entrada::Item(item) => (
+                    item.titulo,
+                    cx.verdadeiro(item.visivel) && cx.inst.visivel(item.comando) && cx.item_ativo(item),
+                ),
+            };
+            pode.then(|| texto_marcado(titulo, cx.inst).to_string())
+        })
+        .collect()
+}
+
 /// Draws the main menu bar.
 pub fn desenhar_menu(ui: &mut Ui, cx: &mut ContextoMenus<'_>) {
     egui::MenuBar::new().ui(ui, |ui| {
-        for entrada in MENU_PRINCIPAL {
+        let barra = ui.scope_id();
+        let teclas = Teclas::da_barra(ui.ctx(), &titulos_das_teclas(MENU_PRINCIPAL, cx), cx.inst.livre);
+        for (n, entrada) in MENU_PRINCIPAL.iter().enumerate() {
             if let Entrada::Sub { titulo, visivel, filhos, .. } = entrada {
                 if !cx.verdadeiro(*visivel) {
                     continue;
                 }
+                let rotulo = teclas.rotulo(ui, texto_marcado(*titulo, cx.inst));
                 ui.add_enabled_ui(cx.inst.livre, |ui| {
-                    ui.menu_button(texto(*titulo, cx.inst), |ui| desenhar_entradas(ui, filhos, cx));
+                    teclas.escolher(ui, barra, n, |ui| {
+                        ui.menu_button(rotulo, |ui| desenhar_entradas(ui, filhos, cx));
+                    });
                 });
             }
         }

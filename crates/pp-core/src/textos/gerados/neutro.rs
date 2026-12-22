@@ -1403,7 +1403,7 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "MainFrame_dotGridTesterToolStripMenuItem_Text", "Dot Grid Tester"),
     ("UIText", "MainFrame_dumpOCADFileMenu_Text", "Dump OCAD File"),
     ("UIText", "MainFrame_duplicateCourseMenu_Text", "D_uplicate Course..."),
-    ("UIText", "MainFrame_duplicateMenu_Text", "D_uplicate"),
+    ("UIText", "MainFrame_duplicateMenu_Text", "Dupl_icate"),
     ("UIText", "MainFrame_editMenu_Text", "_Edit"),
     ("UIText", "MainFrame_ellipseToolStripMenuItem_Text", "Ellipse"),
     ("UIText", "MainFrame_endFlaggingMenu_Text", "End of Leg Flagged"),

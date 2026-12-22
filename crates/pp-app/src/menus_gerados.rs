@@ -377,7 +377,7 @@ pub const SUB_5: &[Entrada] = &[
         ativa: None,
     }),
     Entrada::Item(Item {
-        titulo: Titulo::Texto("D_uplicate", "MainFrame_duplicateMenu_Text"),
+        titulo: Titulo::Texto("Dupl_icate", "MainFrame_duplicateMenu_Text"),
         comando: "DuplicateCommand",
         parametro: None,
         atalho: Some("Ctrl+D"),

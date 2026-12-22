@@ -394,7 +394,8 @@ impl JanelaPrincipal {
 
             // The arrow keys scroll the map (`MainWindow_KeyDown`), except in a text field and in a menu
             // (`IsArrowKeyControl`).
-            let com_setas = inst.livre && !menu_aberto && !recorte_aberto && !ctx.text_edit_focused();
+            let na_barra = crate::teclas_menu::na_barra(&ctx);
+            let com_setas = inst.livre && !menu_aberto && !na_barra && !recorte_aberto && !ctx.text_edit_focused();
             menus::setas_no_foco(&ctx, com_setas);
             if com_setas {
                 let setas = ctx.input(|i| {
