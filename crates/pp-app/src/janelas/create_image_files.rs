@@ -1,18 +1,13 @@
 //! `CreateImageFilesDialog`: the courses and the format of the image files (PNG, JPEG or GIF), the resolution, the world
 //! file, the color model, what to include, the prefix of the names and the folder.
 
-use super::pasta::{PastaAberta, grupo_pasta};
+use super::pasta::grupo_pasta;
 use super::{Estado, cabecalho, combo, combo_editavel, grupo_cheio, percursos, rodape};
 use crate::dialogos::ServicoDialogos;
 use egui::Ui;
 use pp_app_core::dialogs::CreateImageFilesDialogViewModel;
 use pp_ui::controlos::campo_texto;
 use std::sync::Arc;
-
-#[derive(Default)]
-struct Local {
-    pasta: PastaAberta,
-}
 
 /// The view; `Some(ok)` when the dialog closes.
 pub fn desenhar(
@@ -22,15 +17,15 @@ pub fn desenhar(
     srv: &Arc<ServicoDialogos>,
 ) -> Option<bool> {
     cabecalho(ui, crate::t("CreateImageFiles_Text", "Create Image Files"), 596.0);
-    if est.local::<Local>().pasta.aberta() {
-        est.local::<Local>().pasta.desenhar(
+    if est.pasta.aberta() {
+        est.pasta.desenhar(
             ui,
-            crate::t("CreateImageFiles_folderBrowserDialog_Description", "Select a folder for the OCAD files"),
+            crate::t("CreateImageFiles_folderBrowserDialog_Description", "Select a folder for the image files"),
             &mut vm.output.output_directory,
         );
         return None;
     }
-    let mut pasta = std::mem::take(&mut est.local::<Local>().pasta);
+    let mut pasta = std::mem::take(&mut est.pasta);
     let controlador = vm.controller.clone();
     let formatos = CreateImageFilesDialogViewModel::available_file_formats();
     let dpis: Vec<String> = CreateImageFilesDialogViewModel::dpi_options().iter().map(|s| (*s).to_string()).collect();
@@ -111,6 +106,6 @@ pub fn desenhar(
             grupo_pasta(ui, &mut vm.output, &mut pasta);
         });
     });
-    est.local::<Local>().pasta = pasta;
+    est.pasta = pasta;
     rodape(ui, "FileCreateImageFiles.htm", crate::t("CreateImageFiles_createButton_Text", "Create"), true)
 }

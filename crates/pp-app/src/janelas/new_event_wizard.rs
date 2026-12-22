@@ -1,10 +1,9 @@
 //! `NewEventWizard` and its nine pages (`Wizard/NewEvent*Page.axaml`): title, map file, bitmap or PDF scale, print scale,
 //! paper size, folder of the event file, standards, numbering of the controls and the final page. The shell has the title
 //! of the page, the page, and the buttons Back, Next (Finish on the last page) and Cancel. "Choose map file..." opens a
-//! file chooser and validates the file, so it runs on a helper thread ([`super::lancar`]); "Choose Folder..." is a small
-//! chooser of folders drawn in the place of the page (the folder picker of C# belongs to the platform).
+//! file chooser and validates the file, so it runs on a helper thread ([`super::lancar`]); "Choose Folder..." opens the
+//! folder dialog of the system ([`super::pasta`]).
 
-use super::pasta::SeletorPasta;
 use super::{Estado, combo_editavel, lancar, metrico, receber};
 use crate::dialogos::{ServicoDialogos, sem_tecla};
 use egui::{Align, Key, Layout, RichText, Ui};
@@ -14,11 +13,6 @@ use pp_core::core_map_util::MapFileValidator;
 use pp_ui::controlos::{EstiloBotao, botao, botao_ajuda, botao_opcao, caixa_marcar, campo_leitura, campo_texto};
 use pp_ui::papel::{Papel, desenhar as papel};
 use std::sync::Arc;
-
-#[derive(Default)]
-struct Local {
-    pastas: Option<SeletorPasta>,
-}
 
 /// `NewEventWizardViewModel` title of each page (`labelTitle_Text`).
 fn titulo(pagina: WizardPage) -> &'static str {
@@ -92,7 +86,7 @@ pub fn desenhar(
     ui.separator();
     ui.add_space(4.0);
     let pagina = vm.current_page;
-    let a_escolher_pasta = est.local::<Local>().pastas.is_some();
+    let a_escolher_pasta = est.pasta.aberta();
     egui::Frame::NONE.show(ui, |ui| {
         ui.set_min_height(240.0);
         ui.add_enabled_ui(!ocupado, |ui| {
@@ -355,7 +349,7 @@ fn diretoria(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Estado) {
     ui.add_enabled_ui(vm.use_other_folder, |ui| {
         if botao(ui, crate::t("NewEventDirectory_chooseFolder_Text", "Choose Folder..."), EstiloBotao::Normal).clicked()
         {
-            est.local::<Local>().pastas = Some(SeletorPasta::novo(&vm.directory_name));
+            est.pasta.abrir(ui.ctx(), &vm.directory_name);
         }
     });
     if vm.show_directory_name() {
@@ -367,20 +361,10 @@ fn diretoria(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Estado) {
     }
 }
 
-/// The folder chooser, drawn in the place of the page.
+/// The folder chooser, drawn in the place of the page (or the dialog of the system, over it).
 fn pasta(ui: &mut Ui, vm: &mut NewEventWizardViewModel, est: &mut Estado) {
-    let mut fim = None;
-    if let Some(s) = est.local::<Local>().pastas.as_mut() {
-        let pedido =
-            crate::t("NewEventDirectory_folderBrowserDialog_Description", "Select the folder for your event file");
-        fim = s.desenhar(ui, pedido);
-    }
-    if let Some(r) = fim {
-        if let Some(p) = r {
-            vm.directory_name = p;
-        }
-        est.local::<Local>().pastas = None;
-    }
+    let pedido = crate::t("NewEventDirectory_folderBrowserDialog_Description", "Select the folder for your event file");
+    est.pasta.desenhar(ui, pedido, &mut vm.directory_name);
 }
 
 fn normas(ui: &mut Ui, vm: &mut NewEventWizardViewModel) {

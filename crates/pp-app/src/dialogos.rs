@@ -694,10 +694,15 @@ fn desenhar_vista(
             }
             Some(fim && escolhido.is_some())
         }
-        EstadoUi::Janela(janela) => match janelas::desenhar(ui, vm, janela, servico) {
-            Some(fim) => fim,
-            None => provisorio(ui, nome),
-        },
+        EstadoUi::Janela(janela) => {
+            janela.pasta.usar_sistema(pai.is_some());
+            let fim = janelas::desenhar(ui, vm, janela, servico);
+            janela.pasta.abrir_sistema(ui.ctx(), pai);
+            match fim {
+                Some(fim) => fim,
+                None => provisorio(ui, nome),
+            }
+        }
     }
 }
 

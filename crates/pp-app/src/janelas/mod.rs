@@ -102,6 +102,8 @@ pub struct Estado {
     pub percursos: Option<Box<SeletorPercursos>>,
     /// The result of a view model sent to a helper thread (see [`lancar`]).
     pub tarefa: Option<Receiver<Box<dyn Any + Send>>>,
+    /// The folder chooser of the dialogs that ask for a folder.
+    pub pasta: pasta::PastaAberta,
     /// The state that only one dialog uses (see [`Estado::local`]).
     pub extra: Option<Box<dyn Any + Send>>,
     /// The picture of the sample of the dialogs that draw one, with the key that it was drawn for.
