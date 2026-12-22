@@ -70,6 +70,7 @@ const fn assert_send_sync() {
     check::<dialogs::CreateKmlFilesDialogViewModel>();
     check::<dialogs::CreateGpxDialogViewModel>();
     check::<dialogs::CreateRouteGadgetDialogViewModel>();
+    check::<dialogs::CreateLiveloxDialogViewModel>();
     check::<dialogs::CreatePdfCoursesDialogViewModel>();
     check::<dialogs::PrintCoursesDialogViewModel>();
     check::<dialogs::PrintDescriptionsDialogViewModel>();

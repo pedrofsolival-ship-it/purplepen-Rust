@@ -15,15 +15,15 @@ use crate::dialogs::{
     AllControlsPropertiesDialogViewModel, AutoNumberingDialogViewModel, ChangeAllCodesDialogViewModel,
     ChangeCourseOrderDialogViewModel, ChangeSpecialCoursesDialogViewModel, CourseAppearanceDialogViewModel,
     CourseLoadDialogViewModel, CreateGpxDialogViewModel, CreateImageFilesDialogViewModel,
-    CreateKmlFilesDialogViewModel, CreateOcadFilesDialogViewModel, CreatePdfCoursesDialogViewModel,
-    CreateRouteGadgetDialogViewModel, CustomSymbolTextDialogViewModel, EventFileDialogViewModel,
-    FileOpenSingleViewModel, FileSaveViewModel, LinePropertiesDialogViewModel, MapIssueChoiceDialogViewModel,
-    MissingFontsDialogViewModel, MoveAllControlsDialogViewModel, NewEventWizardViewModel,
-    NonPrintableObjectsDialogViewModel, OverwritingFilesDialogViewModel, PrintCoursesDialogViewModel,
-    PrintDescriptionsDialogViewModel, PrintPunchesDialogViewModel, PunchPatternDialogViewModel, ReportDialogViewModel,
-    SelectLocationsForMoveDialogViewModel, SetPrintAreaDialogViewModel, SwitchLanguageDialogViewModel,
-    TeamVariationsDialogViewModel, TextPropertiesDialogViewModel, UnusedControlsDialogViewModel,
-    ViewAdditionalCoursesDialogViewModel,
+    CreateKmlFilesDialogViewModel, CreateLiveloxDialogViewModel, CreateOcadFilesDialogViewModel,
+    CreatePdfCoursesDialogViewModel, CreateRouteGadgetDialogViewModel, CustomSymbolTextDialogViewModel,
+    EventFileDialogViewModel, FileOpenSingleViewModel, FileSaveViewModel, LinePropertiesDialogViewModel,
+    MapIssueChoiceDialogViewModel, MissingFontsDialogViewModel, MoveAllControlsDialogViewModel,
+    NewEventWizardViewModel, NonPrintableObjectsDialogViewModel, OverwritingFilesDialogViewModel,
+    PrintCoursesDialogViewModel, PrintDescriptionsDialogViewModel, PrintPunchesDialogViewModel,
+    PunchPatternDialogViewModel, ReportDialogViewModel, SelectLocationsForMoveDialogViewModel,
+    SetPrintAreaDialogViewModel, SwitchLanguageDialogViewModel, TeamVariationsDialogViewModel,
+    TextPropertiesDialogViewModel, UnusedControlsDialogViewModel, ViewAdditionalCoursesDialogViewModel,
 };
 use crate::main_window::MainWindowViewModel;
 use crate::ui_text;
@@ -443,6 +443,7 @@ pub const COMMANDS: &[CommandInfo] = &[
     cmd!("CreateKmlFilesCommand", "create_kml_files"),
     cmd!("CreateOcadFilesCommand", "create_ocad_files"),
     cmd!("CreatePunchcardPdfCommand", "create_punchcard_pdf"),
+    cmd!("CreateLiveloxFilesCommand", "create_livelox_files"),
     cmd!("CreateRouteGadgetFilesCommand", "create_route_gadget_files"),
     cmd!("CreateXmlCommand", "create_xml"),
     cmd!("CustomizeCourseAppearanceCommand", "customize_course_appearance"),
@@ -658,6 +659,7 @@ impl MainWindowViewModel {
             "create_kml_files" => self.create_kml_files()?,
             "create_ocad_files" => self.create_ocad_files()?,
             "create_punchcard_pdf" => self.create_punchcard_pdf()?,
+            "create_livelox_files" => self.create_livelox_files()?,
             "create_route_gadget_files" => self.create_route_gadget_files(),
             "create_xml" => self.create_xml()?,
             "customize_course_appearance" => self.customize_course_appearance()?,
@@ -2768,6 +2770,40 @@ impl MainWindowViewModel {
             lock_controller(&shared).create_route_gadget_files(&chosen);
             break;
         }
+    }
+
+    /// Creates the files for Livelox: the image of the map, the courses in IOF XML and a PDF of each course.
+    pub fn create_livelox_files(&mut self) -> ControllerResult<()> {
+        let Some(shared) = self.shared() else {
+            return Ok(());
+        };
+        let (file_name, map_scale) = {
+            let c = lock_controller(&shared);
+            (c.file_name().map(str::to_string), c.map_scale())
+        };
+        let settings = match &self.livelox_creation_settings_previous {
+            Some(previous) => previous.clone(),
+            None => pp_core::dialog_settings::LiveloxCreationSettings {
+                file_directory: true,
+                map_directory: false,
+                output_directory: directory_name(file_name.as_deref()).unwrap_or_default(),
+                file_base_name: format!("{}-Livelox", file_stem_of(file_name.as_deref())),
+                resolution: pp_core::export_livelox::default_resolution(map_scale),
+            },
+        };
+        let mut vm = CreateLiveloxDialogViewModel::default();
+        vm.set_settings(&settings);
+        while self.show(&mut vm) {
+            let chosen = vm.settings();
+            let overwriting = lock_controller(&shared).overwriting_livelox_files(&chosen)?;
+            if !self.confirm_overwriting(overwriting) {
+                continue;
+            }
+            self.livelox_creation_settings_previous = Some(chosen.clone());
+            lock_controller(&shared).create_livelox_files(&chosen);
+            break;
+        }
+        Ok(())
     }
 
     /// `CreateXml`.

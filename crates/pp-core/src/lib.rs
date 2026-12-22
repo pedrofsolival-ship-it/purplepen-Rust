@@ -93,6 +93,7 @@ pub mod event_db;
 pub mod export_bitmap;
 pub mod export_driver;
 pub mod export_kml;
+pub mod export_livelox;
 pub mod export_route_gadget;
 pub mod export_xml;
 pub mod geometry;

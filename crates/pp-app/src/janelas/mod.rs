@@ -25,6 +25,7 @@ pub mod crash;
 pub mod create_gpx;
 pub mod create_image_files;
 pub mod create_kml_files;
+pub mod create_livelox;
 pub mod create_ocad_files;
 pub mod create_pdf_courses;
 pub mod create_route_gadget;
@@ -569,6 +570,7 @@ fn vistas_ordenadas(ui: &mut Ui, vm: &mut dyn Any, est: &mut Estado, srv: &Arc<S
         CreateOcadFilesDialogViewModel => create_ocad_files::desenhar,
         CreateGpxDialogViewModel => create_gpx::desenhar,
         CreateKmlFilesDialogViewModel => create_kml_files::desenhar,
+        CreateLiveloxDialogViewModel => create_livelox::desenhar,
         CreateRouteGadgetDialogViewModel => create_route_gadget::desenhar,
         OverwritingFilesDialogViewModel => overwriting_files::desenhar,
         PdfConversionInProgressDialogViewModel => pdf_conversion_in_progress::desenhar,
