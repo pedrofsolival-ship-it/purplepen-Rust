@@ -1,7 +1,7 @@
 //! The dialog that creates the files for Livelox (new in Rust): the name of the files, the resolution of the image of the
 //! map and the folder. It follows the dialog of the RouteGadget files ([`super::create_route_gadget`]).
 
-use super::pasta::{PastaAberta, grupo_pasta};
+use super::pasta::grupo_pasta;
 use super::{Estado, cabecalho, grupo_cheio, rodape};
 use crate::dialogos::ServicoDialogos;
 use egui::{RichText, Ui};
@@ -13,11 +13,6 @@ use std::sync::Arc;
 /// The page of Livelox for the organisers of events.
 const DOCUMENTACAO: &str = "https://www.livelox.com/Documentation/EventOrganisers";
 
-#[derive(Default)]
-struct Local {
-    pasta: PastaAberta,
-}
-
 /// The view; `Some(ok)` when the dialog closes.
 pub fn desenhar(
     ui: &mut Ui,
@@ -26,8 +21,8 @@ pub fn desenhar(
     _srv: &Arc<ServicoDialogos>,
 ) -> Option<bool> {
     cabecalho(ui, crate::t("CreateLivelox_Text", "Create Livelox Files"), 516.0);
-    if est.local::<Local>().pasta.aberta() {
-        est.local::<Local>().pasta.desenhar(
+    if est.pasta.aberta() {
+        est.pasta.desenhar(
             ui,
             crate::t("CreateLivelox_folderBrowserDialog_Description", "Select a folder for the Livelox files"),
             &mut vm.output.output_directory,
@@ -45,7 +40,7 @@ pub fn desenhar(
         crate::servicos::abrir_url(DOCUMENTACAO);
     }
     ui.add_space(8.0);
-    let mut pasta = std::mem::take(&mut est.local::<Local>().pasta);
+    let mut pasta = std::mem::take(&mut est.pasta);
     super::colunas(ui, |colunas| {
         colunas[0].vertical(|ui| {
             grupo_cheio(ui, crate::t("ChangeText_fileNameMenuItem_Text", "File Name"), |ui| {
@@ -78,6 +73,34 @@ pub fn desenhar(
         });
         grupo_pasta(&mut colunas[1], &mut vm.output, &mut pasta);
     });
-    est.local::<Local>().pasta = pasta;
+    est.pasta = pasta;
     rodape(ui, "", crate::t("CreateImageFiles_createButton_Text", "Create"), vm.can_create())
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// The dialog uses the chooser of [`Estado`], the only one that the host gives the dialog of the system: with it open,
+    /// the controls of the dialog are not drawn.
+    #[test]
+    fn usa_o_seletor_de_pastas_do_estado() {
+        let srv = Arc::new(ServicoDialogos::new());
+        for aberto in [false, true] {
+            let ctx = egui::Context::default();
+            pp_ui::aplicar(&ctx, pp_ui::Modo::Claro);
+            pp_ui::controlos::observar(&ctx, true);
+            let mut est = Estado::default();
+            if aberto {
+                est.pasta.abrir(&ctx, "");
+            }
+            let mut vm = CreateLiveloxDialogViewModel::default();
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                desenhar(ui, &mut vm, &mut est, &srv);
+            })
+            .textures_delta
+            .clear();
+            assert_eq!(pp_ui::controlos::rect_de(&ctx, "campo:fileNameTextBox").is_none(), aberto);
+        }
+    }
 }
