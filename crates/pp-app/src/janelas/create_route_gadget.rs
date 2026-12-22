@@ -1,18 +1,13 @@
 //! `CreateRouteGadgetDialog`: the name of the two RouteGadget files (the image and the IOF XML), the version of the XML and
 //! the folder.
 
-use super::pasta::{PastaAberta, grupo_pasta};
+use super::pasta::grupo_pasta;
 use super::{Estado, cabecalho, combo, grupo_cheio, rodape};
 use crate::dialogos::ServicoDialogos;
 use egui::{RichText, Ui};
 use pp_app_core::dialogs::CreateRouteGadgetDialogViewModel;
 use pp_ui::controlos::campo_texto;
 use std::sync::Arc;
-
-#[derive(Default)]
-struct Local {
-    pasta: PastaAberta,
-}
 
 /// The view; `Some(ok)` when the dialog closes.
 pub fn desenhar(
@@ -22,10 +17,10 @@ pub fn desenhar(
     _srv: &Arc<ServicoDialogos>,
 ) -> Option<bool> {
     cabecalho(ui, crate::t("CreateRouteGadget_Text", "Create RouteGadget Files"), 516.0);
-    if est.local::<Local>().pasta.aberta() {
-        est.local::<Local>().pasta.desenhar(
+    if est.pasta.aberta() {
+        est.pasta.desenhar(
             ui,
-            crate::t("CreateImageFiles_folderBrowserDialog_Description", "Select a folder for the OCAD files"),
+            crate::t("CreateRouteGadget_folderBrowserDialog_Description", "Select a folder for the RouteGadget files"),
             &mut vm.output.output_directory,
         );
         return None;
@@ -43,7 +38,7 @@ pub fn desenhar(
         crate::servicos::abrir_url("http://help.purple-pen.org/FileCreateRouteGadget.htm");
     }
     ui.add_space(8.0);
-    let mut pasta = std::mem::take(&mut est.local::<Local>().pasta);
+    let mut pasta = std::mem::take(&mut est.pasta);
     super::colunas(ui, |colunas| {
         colunas[0].vertical(|ui| {
             grupo_cheio(ui, crate::t("ChangeText_fileNameMenuItem_Text", "File Name"), |ui| {
@@ -78,6 +73,6 @@ pub fn desenhar(
         });
         grupo_pasta(&mut colunas[1], &mut vm.output, &mut pasta);
     });
-    est.local::<Local>().pasta = pasta;
+    est.pasta = pasta;
     rodape(ui, "FileCreateRouteGadget.htm", crate::t("CreateImageFiles_createButton_Text", "Create"), true)
 }

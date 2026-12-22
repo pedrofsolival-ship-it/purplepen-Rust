@@ -2,18 +2,13 @@
 //! course, or one per part or variation), the prefix and the folder. "Preview..." runs on a helper thread
 //! ([`super::pre_visualizar`]).
 
-use super::pasta::{PastaAberta, grupo_pasta};
+use super::pasta::grupo_pasta;
 use super::{Estado, cabecalho, combo, grupo_cheio, percursos, pre_visualizar, rodape_extra, trazer_de_volta};
 use crate::dialogos::ServicoDialogos;
 use egui::Ui;
 use pp_app_core::dialogs::CreatePdfCoursesDialogViewModel;
 use pp_ui::controlos::{EstiloBotao, botao, caixa_marcar, campo_texto};
 use std::sync::Arc;
-
-#[derive(Default)]
-struct Local {
-    pasta: PastaAberta,
-}
 
 /// The view; `Some(ok)` when the dialog closes.
 pub fn desenhar(
@@ -24,8 +19,8 @@ pub fn desenhar(
 ) -> Option<bool> {
     cabecalho(ui, crate::t("CreatePdfCourses_Text", "Create PDF Files"), 616.0);
     trazer_de_volta(ui, est, vm);
-    if est.local::<Local>().pasta.aberta() {
-        est.local::<Local>().pasta.desenhar(
+    if est.pasta.aberta() {
+        est.pasta.desenhar(
             ui,
             crate::t("CreatePdfCourses_folderBrowserDialog_Description", "Select a folder for the PDF files"),
             &mut vm.output.output_directory,
@@ -33,7 +28,7 @@ pub fn desenhar(
         return None;
     }
     let livre = !est.ocupado();
-    let mut pasta = std::mem::take(&mut est.local::<Local>().pasta);
+    let mut pasta = std::mem::take(&mut est.pasta);
     let controlador = vm.controller.clone();
     ui.add_enabled_ui(livre, |ui| {
         super::colunas(ui, |colunas| {
@@ -133,7 +128,7 @@ pub fn desenhar(
             });
         });
     });
-    est.local::<Local>().pasta = pasta;
+    est.pasta = pasta;
     let mut pre_visualizacao = false;
     let mut fim = rodape_extra(
         ui,

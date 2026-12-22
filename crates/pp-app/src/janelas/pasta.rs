@@ -1,6 +1,9 @@
-//! The folder chooser of the program (the `OpenFolderPickerAsync` of the platform in C#): a small list of folders drawn in
-//! the place of the dialog that asks for the folder ("Choose Folder..." of the wizard of the new event and "Select
-//! folder..." of the dialogs that create files), and the "Folder" group of those dialogs.
+//! The folder chooser of the program (the `OpenFolderPickerAsync` of the platform in C#), asked by "Choose Folder..." of
+//! the wizard of the new event and "Select folder..." of the dialogs that create files, and the "Folder" group of those
+//! dialogs.
+//!
+//! The program asks the dialog of the system (`rfd`). Without a window of the program (the tests), a small list of
+//! folders drawn with egui takes the place of the dialog that asks for the folder.
 
 use egui::{Key, Modifiers, ScrollArea, Ui};
 use pp_app_core::dialogs::support::OutputChoice;
@@ -114,25 +117,64 @@ impl SeletorPasta {
     }
 }
 
-/// The chooser of a dialog, while it is open (part of the state of the dialogs that create files).
+/// The folder chooser of a dialog (part of [`super::Estado`]).
 #[derive(Default)]
-pub struct PastaAberta(Option<SeletorPasta>);
+pub struct PastaAberta {
+    seletor: Option<SeletorPasta>,
+    /// The host of the dialogs has the window of the program: the dialog of the system is used.
+    sistema: bool,
+    /// The title of the dialog of the system that the view asked for in this frame.
+    pedido: Option<String>,
+    /// The answer of the dialog of the system, for the view to take in the next frame.
+    resposta: Option<Option<String>>,
+}
 
 impl PastaAberta {
-    /// The chooser is drawn in the place of the dialog.
+    /// The chooser is open.
     pub fn aberta(&self) -> bool {
-        self.0.is_some()
+        self.seletor.is_some()
     }
 
-    /// Draws the chooser, if open, and writes the folder chosen in `destino`.
+    /// Opens a chooser that starts in `inicial` (see [`SeletorPasta::novo`]).
+    pub fn abrir(&mut self, ctx: &egui::Context, inicial: &str) {
+        self.seletor = Some(SeletorPasta::novo(inicial));
+        self.resposta = None;
+        // The chooser appears in the next frame, which must not wait for an input of the user.
+        ctx.request_repaint();
+    }
+
+    /// Draws the chooser, if open, and writes the folder chosen in `destino`. With the dialog of the system nothing is
+    /// drawn: the host opens it after the frame ([`PastaAberta::abrir_sistema`]).
     pub fn desenhar(&mut self, ui: &mut Ui, pedido: &str, destino: &mut String) {
-        let Some(s) = self.0.as_mut() else { return };
-        if let Some(r) = s.desenhar(ui, pedido) {
+        let Some(s) = self.seletor.as_mut() else { return };
+        let fim = if self.sistema {
+            let resposta = self.resposta.take();
+            if resposta.is_none() {
+                self.pedido = Some(pedido.to_string());
+            }
+            resposta
+        } else {
+            s.desenhar(ui, pedido)
+        };
+        if let Some(r) = fim {
             if let Some(p) = r {
                 *destino = p;
             }
-            self.0 = None;
+            self.seletor = None;
         }
+    }
+
+    /// The host has the window of the program or not (before the view is drawn).
+    pub fn usar_sistema(&mut self, sistema: bool) {
+        self.sistema = sistema;
+    }
+
+    /// Opens the folder dialog of the system, if the view asked for it, and waits for the answer.
+    pub fn abrir_sistema(&mut self, ctx: &egui::Context, pai: Option<&eframe::Frame>) {
+        let (Some(titulo), Some(s), Some(pai)) = (self.pedido.take(), self.seletor.as_ref(), pai) else { return };
+        let escolhida = rfd::FileDialog::new().set_parent(pai).set_title(titulo).set_directory(&s.pasta).pick_folder();
+        self.resposta = Some(escolhida.map(|p| p.to_string_lossy().into_owned()));
+        ctx.request_repaint();
     }
 }
 
@@ -174,8 +216,35 @@ pub fn grupo_pasta(ui: &mut Ui, saida: &mut OutputChoice, aberta: &mut PastaAber
                 crate::t("CreateImageFiles_selectOtherDirectoryButton_Text", "Select folder..."),
                 EstiloBotao::Normal,
             ) {
-                aberta.0 = Some(SeletorPasta::novo(&saida.output_directory));
+                aberta.abrir(ui.ctx(), &saida.output_directory);
             }
         }
     });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// With the dialog of the system nothing is drawn: the title is asked to the host, and its answer goes to the field
+    /// in the next frame (a cancel leaves the field as it was).
+    #[test]
+    fn a_resposta_do_dialogo_do_sistema_vai_para_o_destino() {
+        for (resposta, esperado) in [(Some("escolhida".to_string()), "escolhida"), (None, "anterior")] {
+            let mut aberta = PastaAberta::default();
+            aberta.usar_sistema(true);
+            let mut destino = "anterior".to_string();
+            let mut saida = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+                aberta.abrir(ui.ctx(), "");
+                aberta.desenhar(ui, "Pedido", &mut destino);
+                assert_eq!(aberta.pedido.as_deref(), Some("Pedido"));
+                assert!(aberta.aberta());
+                aberta.resposta = Some(resposta.clone());
+                aberta.desenhar(ui, "Pedido", &mut destino);
+                assert!(!aberta.aberta());
+            });
+            saida.textures_delta.clear();
+            assert_eq!(destino, esperado);
+        }
+    }
 }

@@ -1,7 +1,7 @@
 //! `CreateKmlFilesDialog`: the courses and the files of the KML export (one file for all the courses, or one per course),
 //! the prefix of the names and the folder.
 
-use super::pasta::{PastaAberta, grupo_pasta};
+use super::pasta::grupo_pasta;
 use super::{Estado, cabecalho, combo, grupo_cheio, percursos, rodape};
 use crate::dialogos::ServicoDialogos;
 use egui::Ui;
@@ -9,11 +9,6 @@ use pp_app_core::dialogs::CreateKmlFilesDialogViewModel;
 use pp_core::export_kml::KmlFileCreation;
 use pp_ui::controlos::campo_texto;
 use std::sync::Arc;
-
-#[derive(Default)]
-struct Local {
-    pasta: PastaAberta,
-}
 
 /// The view; `Some(ok)` when the dialog closes.
 pub fn desenhar(
@@ -23,15 +18,15 @@ pub fn desenhar(
     srv: &Arc<ServicoDialogos>,
 ) -> Option<bool> {
     cabecalho(ui, crate::t("CreateKmlFiles_Text", "Create KML File"), 576.0);
-    if est.local::<Local>().pasta.aberta() {
-        est.local::<Local>().pasta.desenhar(
+    if est.pasta.aberta() {
+        est.pasta.desenhar(
             ui,
-            crate::t("CreateImageFiles_folderBrowserDialog_Description", "Select a folder for the OCAD files"),
+            crate::t("CreateKmlFiles_folderBrowserDialog_Description", "Select a folder for the KML files"),
             &mut vm.output.output_directory,
         );
         return None;
     }
-    let mut pasta = std::mem::take(&mut est.local::<Local>().pasta);
+    let mut pasta = std::mem::take(&mut est.pasta);
     let controlador = vm.controller.clone();
     super::colunas(ui, |colunas| {
         percursos(&mut colunas[0], est, srv, controlador.as_ref(), &mut vm.courses, true);
@@ -63,6 +58,6 @@ pub fn desenhar(
             grupo_pasta(ui, &mut vm.output, &mut pasta);
         });
     });
-    est.local::<Local>().pasta = pasta;
+    est.pasta = pasta;
     rodape(ui, "FileCreateKmlFiles.htm", crate::t("CreateImageFiles_createButton_Text", "Create"), true)
 }
