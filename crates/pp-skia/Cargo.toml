@@ -13,8 +13,10 @@ skia-safe = { workspace = true }
 # workspace for the phase 3 pilot; no new package).
 tiny-skia.workspace = true
 rustybuzz.workspace = true
-# Decision D27 (2026-11-20): GIF writing and WebP reading and writing (features "gif" and "webp").
-image = { workspace = true, features = ["gif", "webp"] }
+# Decision D27 (2026-11-20): GIF writing and WebP reading and writing (features "gif" and "webp"). The feature "tiff"
+# reads the compressed TIFF files, and the `tiff` crate under it those with a palette (already in Cargo.lock).
+image = { workspace = true, features = ["gif", "webp", "tiff"] }
+tiff = "=0.11.3"
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -14,8 +14,10 @@
 //!   `YResolution` and `ResolutionUnit` (default inch); GIF and WebP always 96. A file whose format is not one of
 //!   PNG, JPEG, GIF, BMP, TIFF and WebP is an error, as ImageSharp's `UnknownImageFormatException`.
 //! - **Pixels** are decoded by Skia into N32 premultiplied pixels, as in C#. Skia cannot decode TIFF; C# then
-//!   decodes with ImageSharp. Here the fallback reads uncompressed, chunky, 8-bit gray, gray with alpha, RGB and
-//!   RGBA TIFF files (any other TIFF is a [`GraphicsError::NotSupported`] error); WebP, which the SkiaSharp of the
+//!   decodes with ImageSharp. Here the fallback of this module reads uncompressed, chunky, 8-bit gray, gray with
+//!   alpha, RGB and RGBA TIFF files; the other ones (LZW, Deflate, PackBits, JPEG and fax compression, separate
+//!   planes, 1 and 16 bits, CMYK) are read by the `image` crate, and those with a palette by the `tiff` crate under
+//!   it. What none of them reads is a [`GraphicsError::NotSupported`] error. WebP, which the SkiaSharp of the
 //!   C# code decodes but this Skia build cannot, is decoded by the `image` crate (decision D27).
 //! - **Writing** converts the pixels to straight (unpremultiplied) RGBA, as C#, then: PNG with Skia's encoder plus
 //!   a `pHYs` chunk (pixels per meter, rounded); JPEG with Skia's encoder at the quality, the alpha ignored on the
@@ -291,6 +293,12 @@ impl<'a> TiffReader<'a> {
         Some(entries)
     }
 
+    /// Where the value field of a tag of the first IFD is in the file.
+    fn value_position(&self, tag: u16) -> Option<usize> {
+        let index = self.ifd0()?.iter().position(|e| e.tag == tag)?;
+        Some(self.u32(4)? as usize + 2 + 12 * index + 8)
+    }
+
     /// The value of an entry as a u32 slice element (SHORT or LONG), index `i`.
     fn int_value(&self, entry: &IfdEntry, i: usize) -> Option<u32> {
         let size = if entry.kind == 3 { 2 } else { 4 };
@@ -474,11 +482,12 @@ pub fn crop_image_file(data: &[u8], x: i32, y: i32, width: i32, height: i32) -> 
     Some(out)
 }
 
-/// `ReadBitmapViaImageSharp`: the formats Skia cannot decode. Only uncompressed TIFF is supported here.
+/// `ReadBitmapViaImageSharp`: the formats Skia cannot decode.
 fn decode_fallback(data: &[u8], format: GraphicsBitmapFormat) -> GraphicsResult<sk::Image> {
     match format {
         GraphicsBitmapFormat::Tiff => {
-            let (width, height, rgba, premultiplied) = read_tiff(data)?;
+            let (width, height, rgba, premultiplied) =
+                read_tiff(data).or_else(|e| read_other_tiff(data).unwrap_or(Err(e)))?;
             let alpha = if premultiplied { sk::AlphaType::Premul } else { sk::AlphaType::Unpremul };
             let src_info = sk::ImageInfo::new((width, height), sk::ColorType::RGBA8888, alpha, None);
             let row_bytes = src_info.min_row_bytes();
@@ -540,7 +549,7 @@ fn read_tiff(data: &[u8]) -> GraphicsResult<(i32, i32, Vec<u8>, bool)> {
     let planar = int(284, Some(1))?;
     let rows_per_strip = int(278, Some(height))?.max(1);
     if compression != 1 {
-        return Err(unsupported("compressed data (only uncompressed TIFF is read; see pp_skia::bitmap_io)"));
+        return Err(unsupported("compression"));
     }
     if planar != 1 || !(1..=4).contains(&samples) || photometric > 2 {
         return Err(unsupported("layout"));
@@ -581,6 +590,85 @@ fn read_tiff(data: &[u8]) -> GraphicsResult<(i32, i32, Vec<u8>, bool)> {
     let w = i32::try_from(width).map_err(|_| unsupported("width"))?;
     let h = i32::try_from(height).map_err(|_| unsupported("height"))?;
     Ok((w, h, rgba, extra == 1))
+}
+
+/// The largest decoded TIFF, in bytes: a scanned map of 30000 x 20000 pixels in RGB fits.
+const MAX_TIFF_BYTES: u64 = 2 << 30;
+
+/// Reads a TIFF that [`read_tiff`] does not: with a palette ([`read_palette_tiff`]), else with the `image` crate.
+/// `None` when the tags cannot be read (the error of [`read_tiff`] says why).
+fn read_other_tiff(data: &[u8]) -> Option<GraphicsResult<(i32, i32, Vec<u8>, bool)>> {
+    let reader = TiffReader::new(data)?;
+    let entries = reader.ifd0()?;
+    let find = |tag: u16| entries.iter().find(|e| e.tag == tag);
+    let photometric = reader.int_value(find(262)?, 0)?;
+    let associated = find(338).and_then(|e| reader.int_value(e, 0)) == Some(1);
+    let failed = |e: &dyn std::fmt::Display| GraphicsError::NotSupported(format!("TIFF not supported: {e}"));
+    if photometric == 3 {
+        return Some(read_palette_tiff(data).map_err(|e| failed(&e)));
+    }
+    let decode = || -> image::ImageResult<(u32, u32, Vec<u8>)> {
+        use image::ImageDecoder;
+        let mut decoder = image::codecs::tiff::TiffDecoder::new(std::io::Cursor::new(data))?;
+        let mut limits = image::Limits::default();
+        limits.max_alloc = Some(MAX_TIFF_BYTES);
+        decoder.set_limits(limits)?;
+        let rgba = image::DynamicImage::from_decoder(decoder)?.into_rgba8();
+        Ok((rgba.width(), rgba.height(), rgba.into_raw()))
+    };
+    Some(decode().map_err(|e| failed(&e)).and_then(|(w, h, rgba)| {
+        let size = |v: u32| i32::try_from(v).map_err(|e| failed(&e));
+        Ok((size(w)?, size(h)?, rgba, associated))
+    }))
+}
+
+/// Reads a TIFF with a palette (1, 2, 4 or 8 bits per pixel, any compression): the usual form of a scanned map with
+/// few colours. The decoder of the `tiff` crate refuses palettes, so it is given the file as a gray one (the tag
+/// `PhotometricInterpretation` changed to 1), which gives the indices, and the colours are looked up here.
+fn read_palette_tiff(data: &[u8]) -> Result<(i32, i32, Vec<u8>, bool), String> {
+    use tiff::decoder::{Decoder, DecodingResult, Limits};
+    use tiff::tags::Tag;
+    let text = |e: tiff::TiffError| e.to_string();
+    let reader = TiffReader::new(data).ok_or("bad header")?;
+    let at = reader.value_position(262).ok_or("bad tag value")?;
+    let mut gray = data.to_vec();
+    let one = if reader.little { [1, 0] } else { [0, 1] };
+    gray.get_mut(at..at + 2).ok_or("bad tag value")?.copy_from_slice(&one);
+
+    let mut limits = Limits::default();
+    limits.decoding_buffer_size = MAX_TIFF_BYTES as usize;
+    let mut decoder = Decoder::new(std::io::Cursor::new(gray)).map_err(text)?.with_limits(limits);
+    let (width, height) = decoder.dimensions().map_err(text)?;
+    let tiff::ColorType::Gray(bits @ (1 | 2 | 4 | 8)) = decoder.colortype().map_err(text)? else {
+        return Err("bits per sample of the palette".to_string());
+    };
+    let map = decoder.get_tag_u16_vec(Tag::ColorMap).map_err(text)?;
+    let colors = 1usize << bits;
+    if map.len() < 3 * colors {
+        return Err("short palette".to_string());
+    }
+    let DecodingResult::U8(indices) = decoder.read_image().map_err(text)? else {
+        return Err("palette samples".to_string());
+    };
+    // The palette holds 16-bit values; some programs write 8-bit ones.
+    let shift = if map.iter().any(|v| *v > 255) { 8 } else { 0 };
+    let color = |i: usize| [0, 1, 2].map(|c| (map[c * colors + i] >> shift) as u8);
+    let (w, h, bits) = (width as usize, height as usize, usize::from(bits));
+    let row_bytes = (w * bits).div_ceil(8);
+    if indices.len() < row_bytes * h {
+        return Err("truncated image data".to_string());
+    }
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for row in indices.chunks_exact(row_bytes.max(1)).take(h) {
+        for x in 0..w {
+            let bit = x * bits;
+            let index = usize::from(row[bit / 8] >> (8 - bits - bit % 8)) & (colors - 1);
+            let [r, g, b] = color(index);
+            rgba.extend_from_slice(&[r, g, b, 255]);
+        }
+    }
+    let size = |v: u32| i32::try_from(v).map_err(|e| e.to_string());
+    Ok((size(width)?, size(height)?, rgba, false))
 }
 
 /// `WriteBitmapToStream`.

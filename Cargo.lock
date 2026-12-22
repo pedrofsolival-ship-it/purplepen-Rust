@@ -2593,6 +2593,7 @@ dependencies = [
  "rustybuzz",
  "serde_json",
  "skia-safe",
+ "tiff",
  "tiny-skia",
 ]
 
