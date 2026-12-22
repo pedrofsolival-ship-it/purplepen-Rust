@@ -513,3 +513,33 @@ fn visualizador(
     pintor.rect_stroke(folha_ecra, 0.0, Stroke::new(1.0, CONTORNO), StrokeKind::Outside);
     pintor.rect_stroke(vp, 3.0, Stroke::new(1.0, borda), StrokeKind::Inside);
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use pp_core::printing_abstractions::{PrintingPaperSize, PrintingTarget};
+    use pp_core::recording_print_target::RecordingPrintTarget;
+    use pp_core::swop_color_converter::SwopColorConverter;
+    use pp_graphics::graphics_target::GraphicsKey;
+    use pp_skia::bitmap::SkiaBitmapGraphicsLoader;
+
+    /// The preview shows the colors of the map on the screen (SWOP), not those of the OCAD formula, which are lighter.
+    #[test]
+    fn the_preview_has_the_colors_of_the_map_on_the_screen() {
+        let cyan = CmykColor::from_cmyk(1.0, 0.0, 0.0, 0.0);
+        let mut target = RecordingPrintTarget::with_pdf_dpi(Arc::new(SkiaBitmapGraphicsLoader));
+        target
+            .print_page(1, &PrintingPaperSize::custom(100.0, 100.0), &mut |g| {
+                let brush = GraphicsKey::new();
+                g.create_solid_brush(brush, cyan)?;
+                g.fill_rectangle(brush, RectangleF::new(0.0, 0.0, 100.0, 100.0))?;
+                Ok(())
+            })
+            .unwrap();
+        let page = &target.pages()[0];
+        let image = desenhar_pagina(page, papel(page), 20, 20).unwrap();
+        let screen = SwopColorConverter::instance().cmyk_to_rgb_color(cyan);
+        assert_eq!(image[(10, 10)], Color32::from_rgb(screen.r, screen.g, screen.b));
+    }
+}
