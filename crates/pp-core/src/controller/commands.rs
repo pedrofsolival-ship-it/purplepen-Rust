@@ -557,11 +557,11 @@ impl Controller {
             return Ok(());
         }
         let rect = self.get_print_area_rectangle_of_kind(print_area_kind, print_area)?;
-        let restrict = print_area.restrict_to_page_size;
+        // The size can be changed with the mouse even when it is fixed to the paper: the paper then follows it.
         self.with_rectangle_select(|mode| {
             mode.set_rectangle(rect);
             mode.set_allow_dragging(true);
-            mode.set_allow_resize(!restrict);
+            mode.set_allow_resize(true);
         });
         self.force_change_update(false);
         Ok(())
@@ -570,6 +570,24 @@ impl Controller {
     /// The rectangle of the print area mode; empty in other modes (`SetPrintAreaCurrentRectangle`).
     pub fn set_print_area_current_rectangle(&mut self) -> RectangleF {
         self.with_rectangle_select(|mode| mode.rectangle()).unwrap_or_default()
+    }
+
+    /// The rectangle of the print area mode, if its size was changed with the mouse since the last call.
+    pub fn take_print_area_resized(&mut self) -> Option<RectangleF> {
+        self.with_rectangle_select(|mode| mode.take_resized()).flatten()
+    }
+
+    /// The paper (width, height, landscape) whose printable area, inside the margins, is a rectangle of the map, at
+    /// the print scale of a kind of print area.
+    pub fn paper_size_for_rectangle(
+        &mut self,
+        print_area_kind: PrintAreaKind,
+        rectangle: RectangleF,
+        margins: i32,
+    ) -> ControllerResult<(i32, i32, bool)> {
+        let designator = self.course_designator_from_print_area_kind(print_area_kind)?;
+        self.check_map_display_file();
+        Ok(self.doc.paper_size_for_rectangle(&designator, rectangle, margins)?)
     }
 
     /// Ends the print area mode and sets the print area (`EndSetPrintArea`). The rectangle is always stored,

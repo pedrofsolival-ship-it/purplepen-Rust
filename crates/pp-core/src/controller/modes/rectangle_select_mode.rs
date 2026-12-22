@@ -2,6 +2,9 @@
 
 //! `RectangleSelectMode.cs`: the mode that changes a rectangle on the map (the print area), by dragging it or the
 //! handles on its edges, and the highlight of that rectangle. The mode has no user interface to exit itself.
+//!
+//! Unlike C#, a drag that begins outside the rectangle draws a new one, and the mode remembers that the size was
+//! changed with the mouse ([`RectangleSelect::take_resized`]).
 
 use crate::controller::{CommandMode, Controller, DragAction, Pane, RectangleSelect};
 use crate::course_obj::{
@@ -135,6 +138,10 @@ pub struct RectangleSelectMode {
     start_drag: PointF,
     /// The highlight when the drag began (`dragStartCourseObj`).
     drag_start_course_obj: SelectingRectangleCourseObj,
+    /// A new rectangle is being drawn.
+    drawing_new: bool,
+    /// The size was changed with the mouse and has not been taken yet.
+    resized: bool,
     /// The handle being dragged (`handleDrag`).
     handle_drag: PointF,
     /// The cursor of the drag of a handle (`cursorDrag`).
@@ -167,6 +174,8 @@ impl RectangleSelectMode {
             dispose_on_end_mode,
             dragging_whole: false,
             dragging_handle: false,
+            drawing_new: false,
+            resized: false,
             start_drag: PointF::default(),
             handle_drag: PointF::default(),
             cursor_drag: MousePointerShape::DEFAULT,
@@ -203,6 +212,20 @@ impl RectangleSelectMode {
                 self.handle_drag.y + location.y - self.start_drag.y,
             );
             self.selecting_course_obj.move_handle(self.handle_drag, new_handle_location);
+        } else if self.drawing_new {
+            self.selecting_course_obj.rect =
+                rect_from_points(self.start_drag.x, self.start_drag.y, location.x, location.y);
+        }
+    }
+
+    /// Ends a resize or a new rectangle: one with a side of 3 pixels or less is undone, and a change of size is
+    /// remembered.
+    fn end_sizing(&mut self, pixel_size: f32) {
+        let (old, new) = (self.drag_start_course_obj.rect, self.selecting_course_obj.rect);
+        if new.width <= pixel_size * 3.0 || new.height <= pixel_size * 3.0 {
+            self.selecting_course_obj = self.drag_start_course_obj.clone();
+        } else if (new.width, new.height) != (old.width, old.height) {
+            self.resized = true;
         }
     }
 }
@@ -214,6 +237,11 @@ impl RectangleSelect for RectangleSelectMode {
 
     fn set_rectangle(&mut self, rect: RectangleF) {
         self.selecting_course_obj.rect = rect;
+        self.resized = false;
+    }
+
+    fn take_resized(&mut self) -> Option<RectangleF> {
+        std::mem::take(&mut self.resized).then_some(self.selecting_course_obj.rect)
     }
 
     fn set_allow_dragging(&mut self, allow: bool) {
@@ -248,7 +276,9 @@ impl CommandMode for RectangleSelectMode {
 
     fn status_text(&mut self, controller: &mut Controller) -> String {
         let location = controller.get_current_location();
-        let text = if self.dragging_whole {
+        let text = if self.drawing_new {
+            status_bar_text::SIZING_RECTANGLE()
+        } else if self.dragging_whole {
             status_bar_text::DRAGGING_OBJECT()
         } else if self.dragging_handle {
             status_bar_text::SIZING_RECTANGLE()
@@ -280,6 +310,8 @@ impl CommandMode for RectangleSelectMode {
             handle_cursor
         } else if self.hit_test_draggable(location, pixel_size) {
             MousePointerShape::SIZE_ALL
+        } else if self.allow_resize {
+            MousePointerShape::CROSS
         } else {
             MousePointerShape::DEFAULT
         }
@@ -314,7 +346,46 @@ impl CommandMode for RectangleSelectMode {
             *display_update_needed = true;
             return DragAction::ImmediateDrag;
         }
+        // Outside the rectangle: a drag draws a new one; a click does nothing.
+        if self.allow_resize {
+            self.drawing_new = true;
+            self.start_drag = location;
+            self.drag_start_course_obj = self.selecting_course_obj.clone();
+            return DragAction::DelayedDrag;
+        }
         DragAction::None
+    }
+
+    fn left_button_up(
+        &mut self,
+        _controller: &mut Controller,
+        _pane: Pane,
+        _location: PointF,
+        _pixel_size: f32,
+        _display_update_needed: &mut bool,
+    ) {
+        self.drawing_new = false;
+    }
+
+    fn left_button_click(
+        &mut self,
+        _controller: &mut Controller,
+        _pane: Pane,
+        _location: PointF,
+        _pixel_size: f32,
+    ) -> bool {
+        self.drawing_new = false;
+        false
+    }
+
+    fn left_button_cancel_drag(&mut self, _controller: &mut Controller, _pane: Pane, display_update_needed: &mut bool) {
+        if self.dragging_whole || self.dragging_handle || self.drawing_new {
+            self.selecting_course_obj = self.drag_start_course_obj.clone();
+            *display_update_needed = true;
+        }
+        self.dragging_whole = false;
+        self.dragging_handle = false;
+        self.drawing_new = false;
     }
 
     fn left_button_drag(
@@ -336,9 +407,13 @@ impl CommandMode for RectangleSelectMode {
         _pane: Pane,
         location: PointF,
         _location_start: PointF,
-        _pixel_size: f32,
+        pixel_size: f32,
     ) -> bool {
         self.drag_to(location);
+        if self.dragging_handle || self.drawing_new {
+            self.end_sizing(pixel_size);
+        }
+        self.drawing_new = false;
         self.dragging_whole = false;
         self.dragging_handle = false;
         true
