@@ -398,6 +398,21 @@ fn depois_de_uma_falha_num_modo_o_mapa_volta_a_responder() {
     assert_eq!(c.selecao(), SelectionKind::Control, "a click selects the control");
 }
 
+/// A panic in a frame (the drawing or the mouse) opens the crash dialog and the window goes on; only a window that
+/// fails frame after frame is given up.
+#[test]
+fn uma_falha_num_quadro_nao_fecha_o_programa() {
+    let mut c = corredor("pp-app-testes-interacao-quadro");
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")), "the program goes on");
+    assert!(c.espera_dialogo(Duration::from_secs(10)), "the failure is told");
+    assert_eq!(c.app.dialogos.nomes_pendentes(), vec!["CrashDialogViewModel"]);
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")));
+    assert!(!c.app.proteger(|_| ()), "a good frame between two failures");
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")));
+    assert!(!c.app.proteger(|_| panic!("a failure of the test")));
+    assert!(c.app.proteger(|_| panic!("a failure of the test")), "the third one in a row");
+}
+
 /// With the window of the crop of an image open, Delete does not delete the image.
 #[test]
 fn o_recorte_de_uma_imagem_fica_com_as_teclas() {
@@ -474,4 +489,76 @@ fn uma_pressao_com_o_programa_ocupado_nao_se_perde() {
     c.botao(p + vec2(40.0, 0.0), false, Modifiers::NONE);
     c.assentar();
     assert_ne!(onde(&c), antes, "the control was dragged");
+}
+
+/// Alt and the letter of a menu open it; the letter of an entry runs it and closes the menu.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_e_a_letra_abrem_o_menu_e_a_letra_escolhe_a_entrada() {
+    let mut c = corredor("pp-app-testes-interacao-alt");
+    c.novo_retangulo();
+    let antes = c.itens();
+    c.tecla(Key::E, Modifiers::ALT);
+    assert!(egui::Popup::is_any_open(&c.ctx), "Alt+E opens the Edit menu");
+    assert_eq!(c.itens(), antes);
+    c.tecla(Key::U, Modifiers::NONE);
+    assert_eq!(c.itens(), antes - 1, "U is Undo");
+    assert!(!egui::Popup::is_any_open(&c.ctx), "the menu closed");
+    c.tecla(Key::R, Modifiers::NONE);
+    assert_eq!(c.itens(), antes - 1, "without a menu the letter does nothing");
+}
+
+/// The letter of a submenu opens it, and the next letter is looked for in it.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_letra_de_um_submenu_abre_o() {
+    let mut c = corredor("pp-app-testes-interacao-submenu");
+    // Two of them, since the choice is kept in the settings from the last run.
+    for (letra, nome) in [(Key::H, "High"), (Key::L, "Low")] {
+        c.tecla(Key::V, Modifiers::ALT);
+        c.tecla(Key::Q, Modifiers::NONE);
+        assert!(egui::Popup::is_any_open(&c.ctx), "the submenu keeps the menu open");
+        c.tecla(letra, Modifiers::NONE);
+        let menu = &c.janela().inst.menu;
+        assert_eq!((menu.quality_high_checked, menu.quality_low_checked), (nome == "High", nome == "Low"));
+        assert!(!egui::Popup::is_any_open(&c.ctx));
+    }
+}
+
+/// Alt pressed and released gives the keyboard to the menu bar; Esc or Alt again takes it back. Alt used for something
+/// else (a drag without guides, a shortcut) does not.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn alt_sozinho_vai_para_a_barra_dos_menus() {
+    use pp_app::teclas_menu::na_barra;
+    let mut c = corredor("pp-app-testes-interacao-alt-so");
+    let alt = |c: &mut Corredor, meio: Vec<Event>| {
+        c.imagem(vec![Event::ModifiersChanged(Modifiers::ALT)]);
+        c.imagem(meio);
+        c.imagem(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        c.assentar();
+    };
+    alt(&mut c, Vec::new());
+    assert!(na_barra(&c.ctx));
+    let origem = c.origem();
+    c.tecla(Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(c.origem(), origem, "the arrow keys go through the menus");
+    c.tecla(Key::Escape, Modifiers::NONE);
+    assert!(!na_barra(&c.ctx), "Esc leaves the bar");
+    alt(&mut c, Vec::new());
+    alt(&mut c, Vec::new());
+    assert!(!na_barra(&c.ctx), "Alt again leaves the bar");
+    alt(&mut c, Vec::new());
+    c.tecla(Key::F, Modifiers::NONE);
+    assert!(egui::Popup::is_any_open(&c.ctx), "in the bar the letter needs no Alt");
+    c.tecla(Key::Escape, Modifiers::NONE);
+
+    let p = c.janela().rects["mapa"].center();
+    c.mover(p);
+    c.imagem(vec![Event::ModifiersChanged(Modifiers::ALT)]);
+    c.botao(p, true, Modifiers::ALT);
+    c.botao(p, false, Modifiers::ALT);
+    c.imagem(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+    c.assentar();
+    assert!(!na_barra(&c.ctx), "a click with Alt is not for the menus");
 }

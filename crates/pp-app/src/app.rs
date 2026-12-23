@@ -11,20 +11,28 @@
 use crate::atualizacao::{self, Atualizacao};
 use crate::dialogos::{AnfitriaoDialogos, ServicoDialogos};
 use crate::ecra_inicial::{self, EcraInicial};
+use crate::falhas::{self, Falha};
 use crate::janela_principal::{self, JanelaPrincipal, Saida};
 use crate::metricas::{self, Medicao};
 use crate::nucleo::Repintar;
-use crate::recuperacao::{self, Opcoes};
+use crate::recuperacao::{self, Copia, Opcoes};
 use crate::servicos::{self, Configuracao, Tema};
 use egui::{Context, Pos2, Rect, Ui, Vec2, ViewportCommand, vec2};
 use pp_app_core::dialogs::InitialScreenAction;
 use pp_app_core::lock_controller;
 use pp_app_core::main_window::MainWindowViewModel;
+use pp_core::misc_text;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// The height, in points, left for the taskbar when the window is placed.
 const BARRA_TAREFAS: f32 = 40.0;
+
+/// The frames that fail one after the other before the program gives up its window.
+pub const MAXIMO_QUADROS_FALHADOS: u32 = 3;
+
+/// How long a window that can no longer be drawn waits for the copy of the unsaved work.
+const ESPERA_DA_COPIA: Duration = Duration::from_secs(5);
 
 /// What the window shows.
 pub enum Ecra {
@@ -56,6 +64,10 @@ pub struct PurplePenApp {
     verificacao_inicial_feita: bool,
     /// The window of the initial screen was made larger for a dialog (see `ajustar_ecra_inicial`).
     inicial_ampliado: bool,
+    /// The last frames that failed, one after the other.
+    quadros_falhados: u32,
+    /// A failure of a frame that the worker has not received yet.
+    falha_por_comunicar: Option<Falha>,
 }
 
 /// Loads the event of an action (the end of `StartWithCommandLineFile` and of `InitialScreenViewModel.Ok`); runs on
@@ -110,6 +122,8 @@ impl PurplePenApp {
             atualizacao: Atualizacao::default(),
             verificacao_inicial_feita: false,
             inicial_ampliado: false,
+            quadros_falhados: 0,
+            falha_por_comunicar: None,
         };
         let repintar = app.repintar();
         app.dialogos.definir_repintar(Arc::clone(&repintar));
@@ -231,6 +245,77 @@ impl PurplePenApp {
     /// Draws one frame.
     pub fn frame(&mut self, ui: &mut Ui) {
         self.frame_com_pai(ui, None);
+    }
+
+    /// Draws one frame of the program: a panic does not close it (see [`crate::falhas`]), unless the window fails
+    /// again and again.
+    pub fn frame_protegido(&mut self, ui: &mut Ui, pai: &eframe::Frame) {
+        if self.proteger(|app| app.frame_com_pai(ui, Some(pai))) {
+            self.fechar_sem_janela();
+        }
+    }
+
+    /// Runs a frame and catches its panic: the worker handles it as one of its own (the command half done is undone,
+    /// and the crash dialog opens). True when the last [`MAXIMO_QUADROS_FALHADOS`] frames failed, so that no dialog
+    /// can be shown.
+    pub fn proteger(&mut self, quadro: impl FnOnce(&mut PurplePenApp)) -> bool {
+        match falhas::apanhar(|| quadro(self)) {
+            Ok(()) => self.quadros_falhados = 0,
+            Err(falha) => {
+                falhas::registar(&falha);
+                self.quadros_falhados += 1;
+                self.falha_por_comunicar.get_or_insert(falha);
+                self.ctx.request_repaint();
+            }
+        }
+        // One failure at a time: while the worker is busy (perhaps with the dialog of the last one) the next waits.
+        if let Ecra::Principal(j) = &self.ecra
+            && !j.nucleo.ocupado()
+            && let Some(falha) = self.falha_por_comunicar.take()
+        {
+            j.nucleo.enviar_falha(falha);
+        }
+        self.quadros_falhados >= MAXIMO_QUADROS_FALHADOS
+    }
+
+    /// The copy of the unsaved work when the window can no longer be drawn: the one written for the crash dialog, or
+    /// a new one.
+    fn copia_sem_janela(&self) -> Option<Copia> {
+        let j = self.janela()?;
+        let inicio = Instant::now();
+        while inicio.elapsed() < ESPERA_DA_COPIA {
+            if let Some(copia) = falhas::copia_do_dialogo() {
+                return copia;
+            }
+            if let Some(vm) = j.nucleo.tentar() {
+                falhas::libertar(&vm);
+                let shared = vm.controller()?;
+                return recuperacao::gravar_copia(&lock_controller(shared), &recuperacao::pasta_raiz());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        None
+    }
+
+    /// Closes the program when its window can no longer be drawn: a message box of the system tells it and, when
+    /// there was unsaved work, offers to open the program again with it.
+    fn fechar_sem_janela(&self) -> ! {
+        let copia = self.copia_sem_janela();
+        let texto = match &copia {
+            Some(c) => misc_text::WINDOW_FAILED_WITH_COPY().replace("{0}", &c.ficheiro.to_string_lossy()),
+            None => misc_text::WINDOW_FAILED().to_string(),
+        };
+        let botoes = if copia.is_some() { rfd::MessageButtons::YesNo } else { rfd::MessageButtons::Ok };
+        let resposta = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("Purple Pen")
+            .set_description(texto)
+            .set_buttons(botoes)
+            .show();
+        if resposta == rfd::MessageDialogResult::Yes {
+            recuperacao::reiniciar(copia.as_ref().map(|c| c.original.as_str()), copia.as_ref());
+        }
+        std::process::exit(1);
     }
 
     /// Draws one frame; `pai` is the window of the program, the parent of the file dialogs of the system.

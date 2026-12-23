@@ -2541,6 +2541,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pp-impressao-windows"
+version = "0.4.8"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "pp-map"
 version = "0.4.8"
 dependencies = [
@@ -2567,6 +2574,7 @@ dependencies = [
  "pp-core",
  "pp-dotnet",
  "pp-graphics",
+ "pp-impressao-windows",
  "pp-map",
  "pp-skia",
  "subsetter",
@@ -2593,6 +2601,7 @@ dependencies = [
  "rustybuzz",
  "serde_json",
  "skia-safe",
+ "tiff",
  "tiny-skia",
 ]
 

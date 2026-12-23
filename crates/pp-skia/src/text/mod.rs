@@ -70,6 +70,11 @@ impl std::fmt::Debug for SkiaFont {
     }
 }
 
+/// Is a font family installed on the system? The fonts that this program registers for itself do not count.
+pub fn system_has_family(family_name: &str) -> bool {
+    sk::FontMgr::default().match_family(family_name).count() > 0
+}
+
 impl SkiaFont {
     /// `new SkiaFont(familyName, emHeight, effects)`: the cached typeface of the family with the weight and slant
     /// of the effects ([`ShapedTypeface::get`]; a missing family gives the default family). An error only when no

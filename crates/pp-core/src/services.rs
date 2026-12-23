@@ -110,6 +110,8 @@ pub struct Services {
     pub theme: Option<Arc<dyn ThemeService>>,
     /// The web browser (`WebsiteLauncher`).
     pub website_launcher: Option<Arc<dyn WebsiteLauncher>>,
+    /// Is a font family installed on the system, for the other programs too (new in Rust)? `None` when not known.
+    pub system_has_font: Option<fn(&str) -> bool>,
 }
 
 impl Services {
@@ -123,6 +125,7 @@ impl Services {
             ui_language: None,
             theme: None,
             website_launcher: None,
+            system_has_font: None,
         }
     }
 

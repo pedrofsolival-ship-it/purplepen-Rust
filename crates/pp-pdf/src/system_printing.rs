@@ -4,29 +4,24 @@
 //! of C#): it keeps the current printer, initially the default printer of the system, lists the printers and lets the
 //! user choose another one through a [`PrinterChooser`] given by the interface.
 //!
-//! How the pages reach the printer (a deviation to ratify, see the report of the batch): the code of the workspace
-//! is safe Rust (`unsafe_code = "forbid"`) and no new crate may be added, so the Win32 printing functions cannot be
-//! called from here. The printing goes through the Windows Forms printing of the .NET Framework that every Windows
-//! 10 and 11 has (`System.Drawing.Printing.PrintDocument`, the API of the C# `WindowsPrinter`), driven by a small
-//! PowerShell script ([`SCRIPT`], run with `powershell.exe -NoProfile -NonInteractive -Command`). The script and the
-//! program talk over the standard streams, one line at a time:
-//! - the script checks the printer and writes `DPI <n>` (the resolution of the printer), or `ERRO <type>|<message>`
-//!   (for a printer that does not exist, the `InvalidPrinterException` of .NET: "Settings to access printer 'foobar'
-//!   are not valid.", the message of the C# tests);
-//! - for each page it writes `PAGINA <n>`, and waits for `OK <height> <rows>,<rows>,...` or `CANCELAR` (the job is
-//!   cancelled: `PrintPageEventArgs.Cancel`, the spooler drops it). The page is rendered by this program at the
-//!   resolution of the printer, at most 720 dpi as in C#, in horizontal bands written to the files `faixa-0.bmp`,
-//!   `faixa-1.bmp`, ... of the work folder; the answer gives the height of the page in pixels and the rows of each
-//!   band, and the script draws the bands one after the other, each in its share of the paper (finding M12 of the
-//!   review of gate G5: neither process holds the whole page in memory any more);
-//! - at the end it writes `FIM`, `CANCELADO` or `ERRO <type>|<message>`.
+//! How the pages reach the printer of Windows: a thread of its own ([`PrinterThread`]) opens the printer and starts the
+//! document with the functions of Windows ([`pp_impressao_windows`]), and talks to the program through two channels:
+//! - it opens the printer and sends [`Event::Dpi`] (its resolution), or [`Event::End`] with the error (for a printer
+//!   that does not exist, "Settings to access printer 'foobar' are not valid.", the message of the C# tests);
+//! - for each page it sends [`Event::Page`], and waits for the page ([`BandedPage`]) or for nothing more (the job is
+//!   cancelled, the spooler drops it). The page is rendered by this program at the resolution of the printer, at most
+//!   720 dpi as in C#, in horizontal bands written to files of the work folder; the thread draws the bands one after
+//!   the other, each in its share of the paper (finding M12 of the review of gate G5: the whole page is never in
+//!   memory);
+//! - at the end it sends [`Event::End`].
 //!
-//! Batch 5.7-2b (review of gate G5): PowerShell is started by its full path (M7) without a console window (I2), and
-//! its lines are read on a thread of their own, so that "Cancel" and a limit of silence end the process at any moment,
-//! not only between pages (I3).
+//! A function of Windows may wait for a long time (a printer that does not answer, a window of the driver) and cannot be
+//! interrupted. "Cancel" and a limit of silence therefore leave the thread behind at any moment, not only between pages
+//! (finding I3): when its function returns, it finds the job cancelled and drops it.
 //!
-//! The script uses `StandardPrintController`: Windows Forms shows no status window of its own (C#: the
-//! `PrintControllerWithStatusDialog` of the `WindowsPrinter`); the progress window of the program takes its place.
+//! Until version 0.4.8 a PowerShell script did this through the Windows Forms printing, because the code of the
+//! workspace is safe Rust; the calls to Windows now have a small crate of their own, which also opens the window of the
+//! driver with the tray, the quality and the two sides ([`PrinterChoice::edit_settings`]).
 //!
 //! Each page has the paper size of the page of the PDF (the matching size of the printer, or a custom size, and the
 //! orientation, as `WindowsPrinter.WinformsPaperSize`), and is drawn from the corner of the paper (the hard margins
@@ -35,7 +30,7 @@
 //! The printer "Microsoft Print to PDF" asks for a file name; [`SystemPrinting::print_to_file`] gives it one instead
 //! (`PrinterSettings.PrintToFile`), for the tests: no test sends a job to another printer.
 
-// On Linux and macOS the script of PowerShell is not used (batch 6.3).
+// On Linux and macOS the thread of the printer is only used by the tests (batch 6.3: CUPS prints there).
 #![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 
 use crate::raster::{BandedPage, MAX_BAND_BYTES, rasterize_page_to_bmp_bands};
@@ -45,15 +40,19 @@ use pp_core::printing_abstractions::{
     DocumentPrinting, DrawPage, PrintResult, PrintingError, PrintingPaperSize, PrintingTarget,
 };
 use pp_core::progress::{NoProgress, ProgressSink, fraction};
+use std::collections::HashMap;
 #[cfg(not(windows))]
 use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+#[cfg(not(windows))]
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
+
+/// The settings of a printer chosen by the user in the window of its driver: the tray, the quality, the two sides...
+pub use pp_impressao_windows::Definicoes as PrinterSettings;
 
 /// The virtual printer of Windows that writes PDF files: the only printer that the tests print on.
 pub const PRINT_TO_PDF: &str = "Microsoft Print to PDF";
@@ -68,78 +67,6 @@ const DEFAULT_RASTER_DPI: f32 = 600.0;
 /// printer).
 pub const SENDING_PAGE: &str = "Sending page {0} of {1} to {2}...";
 
-/// The PowerShell script that prints (see the module). Only single quotes: it is passed as one argument.
-pub const SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName System.Drawing
-function Enviar([string]$linha) { [Console]::Out.WriteLine($linha); [Console]::Out.Flush() }
-try {
-  if ($env:PP_MODO -eq 'listar') {
-    foreach ($n in [System.Drawing.Printing.PrinterSettings]::InstalledPrinters) { Enviar ('IMPRESSORA ' + $n) }
-    Enviar ('OMISSAO ' + (New-Object System.Drawing.Printing.PrinterSettings).PrinterName)
-    Enviar 'FIM'
-    exit 0
-  }
-  $ps = New-Object System.Drawing.Printing.PrinterSettings
-  $ps.PrinterName = $env:PP_IMPRESSORA
-  if ($env:PP_SAIDA) { $ps.PrintToFile = $true; $ps.PrintFileName = $env:PP_SAIDA }
-  $g = $ps.CreateMeasurementGraphics()
-  Enviar ('DPI ' + [Math]::Max($g.DpiX, $g.DpiY))
-  $g.Dispose()
-  $tamanhos = @($env:PP_TAMANHOS -split ';' | ForEach-Object { ,@($_ -split ',' | ForEach-Object { [int]$_ }) })
-  $script:pagina = 0
-  $script:cancelado = $false
-  $doc = New-Object System.Drawing.Printing.PrintDocument
-  $doc.DocumentName = $env:PP_TITULO
-  $doc.PrinterSettings = $ps
-  $doc.add_QueryPageSettings({
-    param($s, $e)
-    $t = $tamanhos[$script:pagina]
-    $w = [Math]::Min($t[0], $t[1]); $h = [Math]::Max($t[0], $t[1])
-    $papel = $null
-    foreach ($p in $e.PageSettings.PrinterSettings.PaperSizes) { if ($p.Width -eq $w -and $p.Height -eq $h) { $papel = $p; break } }
-    if ($papel -eq $null) { $papel = New-Object System.Drawing.Printing.PaperSize('Custom', $w, $h) }
-    $e.PageSettings.PaperSize = $papel
-    $e.PageSettings.Landscape = ($t[0] -gt $t[1])
-  })
-  $doc.add_PrintPage({
-    param($s, $e)
-    $script:pagina++
-    Enviar ('PAGINA ' + $script:pagina)
-    $resposta = [Console]::In.ReadLine()
-    if ($resposta -eq $null -or -not $resposta.StartsWith('OK ')) { $script:cancelado = $true; $e.Cancel = $true; return }
-    $partes = $resposta.Substring(3).Split(' ')
-    $altura = [double]$partes[0]
-    $faixas = $partes[1].Split(',')
-    $t = $tamanhos[$script:pagina - 1]
-    $e.Graphics.TranslateTransform(-$e.PageSettings.HardMarginX, -$e.PageSettings.HardMarginY)
-    $e.Graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
-    $e.Graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
-    # Each band in its share of the paper; the bottom of a band and the top of the next are the same number.
-    $y = 0
-    for ($i = 0; $i -lt $faixas.Count; $i++) {
-      $linhas = [int]$faixas[$i]
-      $topo = [double]$t[1] * $y / $altura
-      $fundo = [double]$t[1] * ($y + $linhas) / $altura
-      $imagem = [System.Drawing.Image]::FromFile($env:PP_PASTA + '\faixa-' + $i + '.bmp')
-      try { $e.Graphics.DrawImage($imagem, (New-Object System.Drawing.RectangleF(0, $topo, $t[0], ($fundo - $topo)))) } finally { $imagem.Dispose() }
-      $y += $linhas
-    }
-    $e.HasMorePages = ($script:pagina -lt $tamanhos.Count)
-  })
-  # No status window of Windows Forms (PrintControllerWithStatusDialog): the program shows its own progress.
-  $doc.PrintController = New-Object System.Drawing.Printing.StandardPrintController
-  $doc.Print()
-  $doc.Dispose()
-  if ($script:cancelado) { Enviar 'CANCELADO' } else { Enviar 'FIM' }
-} catch {
-  $ex = $_.Exception
-  while ($ex.InnerException -ne $null -and $ex -is [System.Management.Automation.MethodInvocationException]) { $ex = $ex.InnerException }
-  Enviar ('ERRO ' + $ex.GetType().Name + '|' + ($ex.Message -replace '[\r\n]+', ' '))
-  exit 1
-}
-"#;
-
 /// The printers of the system (`PrinterSettings.InstalledPrinters`) and the default one.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct InstalledPrinters {
@@ -149,244 +76,140 @@ pub struct InstalledPrinters {
     pub default: Option<String>,
 }
 
-/// Asks the user for a printer: given the printers and the current one, the chosen printer or `None` when the user
-/// cancels. Called on a thread other than the one of the interface.
-pub type PrinterChooser = Arc<dyn Fn(&InstalledPrinters, &str) -> Option<String> + Send + Sync>;
+/// Opens the window of the driver of a printer for its settings (the tray, the quality, the two sides...), and waits for
+/// it; what the user chooses there is used by the next jobs of that printer. Call it on a thread other than the one of
+/// the interface.
+pub type SettingsEditor = Arc<dyn Fn(&str) -> PrintResult<()> + Send + Sync>;
 
-/// `CREATE_NO_WINDOW` (batch 5.7-2b, finding I2 of the review of gate G5): the PowerShell process gets a console of
-/// its own without a window. Without it, a program without a console (the release build, `windows_subsystem =
-/// "windows"`) would make Windows open a new, visible console for PowerShell at each start and each printing, and
-/// closing that console would kill the job; a program with a console would share its console with PowerShell.
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// What a [`PrinterChooser`] shows.
+#[derive(Clone)]
+pub struct PrinterChoice {
+    /// The printers.
+    pub printers: InstalledPrinters,
+    /// The current printer.
+    pub current: String,
+    /// Changes the settings of a printer; `None` where the system has no such window (Linux and macOS, where the
+    /// printing follows the settings of the printer in CUPS).
+    pub edit_settings: Option<SettingsEditor>,
+}
 
-/// How often the worker looks at the progress while it waits for the script (finding I3).
+/// Asks the user for a printer: the chosen printer, or `None` when the user cancels. Called on a thread other than the
+/// one of the interface.
+pub type PrinterChooser = Arc<dyn Fn(&PrinterChoice) -> Option<String> + Send + Sync>;
+
+/// How often the worker looks at the progress while it waits for the printer (finding I3).
 const POLL: Duration = Duration::from_millis(100);
 
-/// The longest silence of the script (no line written) before the job is given up and the process ended (finding I3:
-/// a printer that does not answer, a stopped spooler). Each line starts the count again.
+/// The longest silence of the printer before the job is given up (finding I3: a printer that does not answer, a stopped
+/// spooler). Each event starts the count again.
 const SILENCE_LIMIT: Duration = Duration::from_secs(120);
 
-/// The PowerShell of Windows by its full path (batch 5.7-2b, finding M7 of the review of gate G5): looked up by name,
-/// the folder of the program and the `PATH` would come before the system.
-pub fn powershell_path() -> PathBuf {
-    let root = ["SystemRoot", "windir"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .find(|r| !r.is_empty())
-        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    root.join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")
+/// What the thread of the printer tells (see the module).
+#[derive(Debug)]
+enum Event {
+    /// The printer is open: its resolution, in dots per inch.
+    Dpi(f32),
+    /// The document has begun, or its last page was drawn: the page needed now, from 0.
+    Page(usize),
+    /// The job ended.
+    End(PrintResult<()>),
 }
 
-/// A new PowerShell process running `script`, with the standard streams piped and no console window.
-fn powershell_command(script: &str) -> Command {
-    let mut command = Command::new(powershell_path());
-    command
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
+/// The side of the thread of the printer.
+struct PrinterLink {
+    events: Sender<Event>,
+    pages: Receiver<BandedPage>,
+    stopped: Arc<AtomicBool>,
 }
 
-/// A new PowerShell process running [`SCRIPT`].
-fn script_command() -> Command {
-    powershell_command(SCRIPT)
+impl PrinterLink {
+    /// Asks for a page and waits for it; the error when the job was cancelled.
+    fn page(&self, index: usize) -> PrintResult<BandedPage> {
+        let _ = self.events.send(Event::Page(index));
+        self.pages.recv().map_err(|_| PrintingError::Cancelled)
+    }
+
+    /// The error when the job was cancelled meanwhile.
+    fn check(&self) -> PrintResult<()> {
+        if self.stopped.load(Ordering::SeqCst) { Err(PrintingError::Cancelled) } else { Ok(()) }
+    }
 }
 
-/// What [`ScriptProcess::next`] found.
-enum Next {
-    /// A line of the script (without the byte order mark and the end of line).
-    Line(String),
-    /// Nothing yet.
-    Waiting,
-    /// The script closed its output (it ended or was ended).
-    Ended,
+/// A job on a thread of its own (finding I3): its events come through a channel, so that the worker can wait for them
+/// with a limit, look at the progress meanwhile, and leave the thread behind.
+struct PrinterThread {
+    events: Receiver<Event>,
+    pages: Option<Sender<BandedPage>>,
+    stopped: Arc<AtomicBool>,
+    /// When the last event came (or the thread started).
+    last_event: Instant,
 }
 
-/// A running script (finding I3): its lines are read on a thread of their own and come through a channel, so that the
-/// worker can wait for them with a limit, look at the progress meanwhile, and end the process.
-struct ScriptProcess {
-    child: Child,
-    input: Option<ChildStdin>,
-    lines: Receiver<String>,
-    /// When the last line came (or the process started).
-    last_line: Instant,
-    /// The error output of the script, read on a thread of its own, when it is piped (the list of the printers,
-    /// batch 6.0).
-    errors: Option<std::thread::JoinHandle<String>>,
-}
-
-impl ScriptProcess {
-    fn start(command: &mut Command) -> PrintResult<ScriptProcess> {
-        let mut child = command.spawn().map_err(not_available)?;
-        let input = child.stdin.take();
-        let Some(output) = child.stdout.take() else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(not_available("no output stream"));
-        };
-        let (send, lines) = channel();
-        let reader = std::thread::Builder::new().name("pp-impressao-saida".to_string()).spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                // A byte order mark may come before the first line (the UTF-8 output of the console).
-                let line = line.trim_start_matches('\u{feff}').trim_end().to_string();
-                if send.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        if let Err(e) = reader {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(not_available(e));
-        }
-        let errors = child.stderr.take().and_then(|mut stream| {
-            std::thread::Builder::new()
-                .name("pp-impressao-erros".to_string())
-                .spawn(move || {
-                    let mut bytes = Vec::new();
-                    let _ = std::io::Read::read_to_end(&mut stream, &mut bytes);
-                    String::from_utf8_lossy(&bytes).into_owned()
-                })
-                .ok()
-        });
-        Ok(ScriptProcess { child, input, lines, last_line: Instant::now(), errors })
+impl PrinterThread {
+    /// Runs `job` on a new thread; what it returns is its [`Event::End`].
+    fn start(job: impl FnOnce(&PrinterLink) -> PrintResult<()> + Send + 'static) -> PrintResult<PrinterThread> {
+        let (send_event, events) = channel();
+        let (send_page, pages) = channel();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let link = PrinterLink { events: send_event, pages, stopped: Arc::clone(&stopped) };
+        std::thread::Builder::new()
+            .name("pp-impressao".to_string())
+            .spawn(move || {
+                let result = job(&link);
+                let _ = link.events.send(Event::End(result));
+            })
+            .map_err(not_available)?;
+        Ok(PrinterThread { events, pages: Some(send_page), stopped, last_event: Instant::now() })
     }
 
-    /// The error output of the script, once it ended (empty when it is not piped).
-    fn error_text(&mut self) -> String {
-        self.errors.take().and_then(|t| t.join().ok()).unwrap_or_default()
-    }
-
-    /// The next line, waiting at most `wait`.
-    fn next(&mut self, wait: Duration) -> Next {
-        match self.lines.recv_timeout(wait) {
-            Ok(line) => {
-                self.last_line = Instant::now();
-                Next::Line(line)
-            }
-            Err(RecvTimeoutError::Timeout) => Next::Waiting,
-            Err(RecvTimeoutError::Disconnected) => Next::Ended,
-        }
-    }
-
-    /// How long the script has written nothing.
-    fn silence(&self) -> Duration {
-        self.last_line.elapsed()
-    }
-
-    /// Writes a line to the script; false when it cannot be written (the script ended).
-    fn answer(&mut self, line: &str) -> bool {
-        self.input.as_mut().is_some_and(|input| writeln!(input, "{line}").and_then(|()| input.flush()).is_ok())
-    }
-
-    /// Ends the process at once (the job is cancelled or given up) and waits for it: the window that its printer
-    /// may have opened goes with it.
+    /// Cancels the job: the thread ends as soon as the function of Windows it is in returns.
     fn stop(&mut self) {
-        self.input = None;
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-
-    /// Waits for the process, which has closed its output.
-    fn finish(&mut self) {
-        self.input = None;
-        let _ = self.child.wait();
+        self.stopped.store(true, Ordering::SeqCst);
+        self.pages = None;
     }
 }
 
-impl Drop for ScriptProcess {
+impl Drop for PrinterThread {
     fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            self.stop();
-        }
+        self.stop();
     }
 }
 
-/// The error of a script that wrote nothing for [`SILENCE_LIMIT`].
-fn silent_script(limit: Duration) -> PrintingError {
+/// The error of a printer that told nothing for [`SILENCE_LIMIT`].
+fn silent_printer(limit: Duration) -> PrintingError {
     PrintingError::Failed(format!(
         "The printer did not answer for {} seconds; the printing was stopped.",
         limit.as_secs()
     ))
 }
 
-/// The error of an `ERRO <type>|<message>` line of the script: an invalid printer keeps its kind.
-fn script_error(rest: &str) -> PrintingError {
-    let (kind, message) = rest.split_once('|').unwrap_or(("", rest));
-    if kind == "InvalidPrinterException" {
-        PrintingError::InvalidPrinter(message.to_string())
-    } else {
-        PrintingError::Failed(message.to_string())
+/// The error of a function of Windows: an invalid printer keeps its kind.
+fn windows_error(e: pp_impressao_windows::Erro) -> PrintingError {
+    match e {
+        pp_impressao_windows::Erro::ImpressoraInvalida(_) => PrintingError::InvalidPrinter(e.to_string()),
+        pp_impressao_windows::Erro::Cancelado => PrintingError::Cancelled,
+        pp_impressao_windows::Erro::Sistema(..) => PrintingError::Failed(e.to_string()),
     }
 }
 
-/// The error of a failure to run the script.
+/// The error of a printing that could not start.
 fn not_available(e: impl std::fmt::Display) -> PrintingError {
     PrintingError::Failed(format!("The printing of the system is not available: {e}"))
 }
 
-/// The printers of the system and the default one (`PrinterSettings.InstalledPrinters`). Starts a process: never call
-/// it on the thread of the interface.
+/// The printers of the system and the default one (`PrinterSettings.InstalledPrinters`). It may wait for
+/// the spooler or a process: never call it on the thread of the interface.
 pub fn installed_printers() -> PrintResult<InstalledPrinters> {
-    // CUPS on Linux and macOS, no PowerShell there (batch 6.3).
+    // CUPS on Linux and macOS (batch 6.3).
     #[cfg(not(windows))]
     {
         cups::installed_printers()
     }
     #[cfg(windows)]
     {
-        list_printers(script_command().env("PP_MODO", "listar"))
+        let (names, default) = pp_impressao_windows::impressoras().map_err(windows_error)?;
+        Ok(InstalledPrinters { names, default })
     }
-}
-
-/// Runs the listing of the printers with `command` (batch 6.0): the list is complete only when the script ends it with
-/// `FIM`. Before, a script that ended without a word (an exception before its `try`, a PowerShell that could not
-/// start its script) gave an empty list, and "Change Printer..." showed an empty dialog; now it is an error with the
-/// error output of the script.
-fn list_printers(command: &mut Command) -> PrintResult<InstalledPrinters> {
-    let mut script = ScriptProcess::start(command.stdin(Stdio::null()).stderr(Stdio::piped()))?;
-    let mut printers = InstalledPrinters::default();
-    let mut complete = false;
-    loop {
-        match script.next(POLL) {
-            Next::Line(line) => {
-                if line == "FIM" {
-                    complete = true;
-                } else if let Some(name) = line.strip_prefix("IMPRESSORA ") {
-                    printers.names.push(name.to_string());
-                } else if let Some(name) = line.strip_prefix("OMISSAO ") {
-                    printers.default = Some(name.to_string()).filter(|n| !n.is_empty());
-                } else if let Some(rest) = line.strip_prefix("ERRO ") {
-                    return Err(script_error(rest));
-                }
-            }
-            Next::Waiting if script.silence() > SILENCE_LIMIT => {
-                script.stop();
-                return Err(silent_script(SILENCE_LIMIT));
-            }
-            Next::Waiting => {}
-            Next::Ended => break,
-        }
-    }
-    script.finish();
-    if complete {
-        return Ok(printers);
-    }
-    let errors = script.error_text();
-    let errors = errors.split_whitespace().collect::<Vec<_>>().join(" ");
-    let status = script.child.try_wait().ok().flatten().map(|s| s.to_string()).unwrap_or_default();
-    Err(PrintingError::Failed(format!(
-        "The printers of the system could not be listed ({status}): {}",
-        if errors.is_empty() { "PowerShell gave no answer." } else { errors.as_str() }
-    )))
 }
 
 /// The printing of Linux and macOS through CUPS (`lpstat` and `lp`), batch 6.3. Tested on Linux with a virtual
@@ -551,13 +374,15 @@ pub struct PrintJob<'a> {
     pub title: &'a str,
     /// The file written by the printer instead of asking for one (`PrinterSettings.PrintToFile`).
     pub output_file: Option<&'a Path>,
+    /// The settings chosen by the user for this printer; `None` for its own (always on Linux and macOS).
+    pub settings: Option<&'a PrinterSettings>,
 }
 
 /// Sends every page of a PDF file to a printer (see the module), reporting before each page; when `progress`
 /// cancels, the job is cancelled, the file that the printer may have begun is removed, and the error is
 /// [`PrintingError::Cancelled`].
 pub fn print_pdf_file(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> PrintResult<()> {
-    // CUPS on Linux and macOS, no PowerShell there (batch 6.3).
+    // CUPS on Linux and macOS (batch 6.3).
     #[cfg(not(windows))]
     {
         cups::print_pdf_file(job, progress)
@@ -568,9 +393,11 @@ pub fn print_pdf_file(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> Pr
     }
 }
 
-/// The printing of Windows: the script of PowerShell (see the module).
+/// The printing of Windows (see the module).
 #[cfg(windows)]
 fn print_windows(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> PrintResult<()> {
+    use pp_impressao_windows::Trabalho;
+    use pp_impressao_windows::papel::Pagina;
     let pdf = std::fs::read(job.pdf_path).map_err(|e| {
         PrintingError::Graphics(pp_graphics::graphics_target::GraphicsError::Io(e.kind(), e.to_string()))
     })?;
@@ -579,12 +406,32 @@ fn print_windows(job: &PrintJob<'_>, progress: &mut dyn ProgressSink) -> PrintRe
         return Ok(());
     }
     // The paper sizes in hundredths of an inch.
-    let hundredths = |points: f32| (f64::from(points) * 100.0 / 72.0).round() as i64;
-    let sizes_text =
-        sizes.iter().map(|s| format!("{},{}", hundredths(s.width), hundredths(s.height))).collect::<Vec<_>>().join(";");
+    let hundredths = |points: f32| (f64::from(points) * 100.0 / 72.0).round() as i32;
+    let papers: Vec<Pagina> =
+        sizes.iter().map(|s| Pagina { largura: hundredths(s.width), altura: hundredths(s.height) }).collect();
 
     let folder = work_folder().map_err(|e| PrintingError::Failed(e.to_string()))?;
-    let result = run_job(job, &pdf, &sizes_text, sizes.len(), &folder, progress);
+    let (printer, title) = (job.printer.to_string(), job.title.to_string());
+    let (output, settings) = (job.output_file.map(Path::to_path_buf), job.settings.cloned());
+    let result = PrinterThread::start(move |link| {
+        let mut document = Trabalho::abrir(&printer, settings.as_ref()).map_err(windows_error)?;
+        let _ = link.events.send(Event::Dpi(document.resolucao() as f32));
+        document.comecar(&title, output.as_deref()).map_err(windows_error)?;
+        for (index, &paper) in papers.iter().enumerate() {
+            let page = link.page(index)?;
+            document.comecar_pagina(paper).map_err(windows_error)?;
+            for band in &page.bands {
+                link.check()?;
+                let bmp = std::fs::read(&band.path).map_err(|e| PrintingError::Failed(e.to_string()))?;
+                let share = |row: u32| f64::from(row) / f64::from(page.height);
+                document.desenhar_faixa(&bmp, share(band.top), share(band.top + band.rows)).map_err(windows_error)?;
+            }
+            document.acabar_pagina().map_err(windows_error)?;
+        }
+        link.check()?;
+        document.acabar().map_err(windows_error)
+    })
+    .and_then(|mut thread| drive_job(&mut thread, job, &pdf, sizes.len(), &folder, progress, SILENCE_LIMIT));
     // Leaving a temporary file behind is harmless.
     let _ = std::fs::remove_dir_all(&folder);
     if result == Err(PrintingError::Cancelled)
@@ -616,37 +463,12 @@ fn remove_empty_output(output: &Path) {
     }
 }
 
-/// Runs the script for a job (see [`print_pdf_file`]).
-fn run_job(
-    job: &PrintJob<'_>,
-    pdf: &[u8],
-    sizes_text: &str,
-    page_count: usize,
-    folder: &Path,
-    progress: &mut dyn ProgressSink,
-) -> PrintResult<()> {
-    let mut command = script_command();
-    command
-        .env("PP_IMPRESSORA", job.printer)
-        .env("PP_TAMANHOS", sizes_text)
-        .env("PP_TITULO", job.title)
-        .env("PP_PASTA", folder)
-        .env_remove("PP_MODO");
-    match job.output_file {
-        Some(output) => command.env("PP_SAIDA", output),
-        None => command.env_remove("PP_SAIDA"),
-    };
-    let mut script = ScriptProcess::start(&mut command)?;
-    drive_job(&mut script, job, pdf, page_count, folder, progress, SILENCE_LIMIT)
-}
-
-/// Talks to the printing script of a job (see the module) until it ends. While the script writes nothing (it checks
+/// Talks to the thread of the printer of a job (see the module) until it ends. While the thread tells nothing (it checks
 /// the printer, starts or ends the document, draws a page, or its printer shows a window), the progress is looked at
-/// every [`POLL`]: when the user cancels, or when the script stays silent for `silence_limit`, the process is ended at
-/// once (batch 5.7-2b, finding I3 of the review of gate G5; before it, the worker waited for the next line without a
-/// limit and the cancelling was only seen between pages).
+/// every [`POLL`]: when the user cancels, or when the printer stays silent for `silence_limit`, the thread is left
+/// behind at once (finding I3 of the review of gate G5).
 fn drive_job(
-    script: &mut ScriptProcess,
+    thread: &mut PrinterThread,
     job: &PrintJob<'_>,
     pdf: &[u8],
     page_count: usize,
@@ -655,74 +477,68 @@ fn drive_job(
     silence_limit: Duration,
 ) -> PrintResult<()> {
     let mut dpi = DEFAULT_RASTER_DPI;
-    let mut outcome: Option<PrintResult<()>> = None;
-    // Between the check of the printer (`DPI`) and the first page the document is started, and a printer that writes
+    // Between the check of the printer (`Dpi`) and the first page the document is started, and a printer that writes
     // a file ("Microsoft Print to PDF") asks the user for its name in a window of its own: no limit there when the job
-    // gives no file, the user may take long to choose (the "Cancel" of the progress still ends the script).
+    // gives no file, the user may take long to choose (the "Cancel" of the progress still ends the job).
     let mut asking_for_file = false;
     loop {
-        let line = match script.next(POLL) {
-            Next::Line(line) => line,
-            Next::Waiting => {
-                if outcome.is_none() && progress.cancelled() {
-                    script.stop();
+        let event = match thread.events.recv_timeout(POLL) {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => {
+                if progress.cancelled() {
+                    thread.stop();
                     return Err(PrintingError::Cancelled);
                 }
-                if !asking_for_file && script.silence() > silence_limit {
-                    script.stop();
-                    return outcome.unwrap_or_else(|| Err(silent_script(silence_limit)));
+                if !asking_for_file && thread.last_event.elapsed() > silence_limit {
+                    thread.stop();
+                    return Err(silent_printer(silence_limit));
                 }
                 continue;
             }
-            Next::Ended => break,
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(not_available("the printing stopped without an answer"));
+            }
         };
+        thread.last_event = Instant::now();
         asking_for_file = false;
-        if let Some(value) = line.strip_prefix("DPI ") {
-            dpi = raster_dpi(value.trim().parse().unwrap_or(0.0));
-            asking_for_file = job.output_file.is_none();
-        } else if let Some(value) = line.strip_prefix("PAGINA ") {
-            let page: usize = value.trim().parse().unwrap_or(0);
-            let info = SENDING_PAGE
-                .replace("{0}", &page.to_string())
-                .replace("{1}", &page_count.to_string())
-                .replace("{2}", job.printer);
-            let answer = if progress.update(&info, fraction(page.saturating_sub(1), page_count)) {
-                CANCEL.to_string()
-            } else {
-                remove_bands(folder);
-                match rasterize_page_to_bmp_bands(pdf, page.saturating_sub(1), dpi, folder, MAX_BAND_BYTES) {
+        match event {
+            Event::Dpi(value) => {
+                dpi = raster_dpi(value);
+                asking_for_file = job.output_file.is_none();
+            }
+            Event::Page(index) => {
+                let info = SENDING_PAGE
+                    .replace("{0}", &(index + 1).to_string())
+                    .replace("{1}", &page_count.to_string())
+                    .replace("{2}", job.printer);
+                let mut cancelled = progress.update(&info, fraction(index, page_count));
+                if !cancelled {
+                    remove_bands(folder);
+                    let page = rasterize_page_to_bmp_bands(pdf, index, dpi, folder, MAX_BAND_BYTES)
+                        .map_err(|e| PrintingError::Failed(e.to_string()))?;
                     // The rendering of the page cannot be interrupted; a cancelling during it is seen here.
-                    Ok(_) if progress.cancelled() => CANCEL.to_string(),
-                    Ok(banded) => page_answer(&banded),
-                    Err(e) => {
-                        outcome = Some(Err(PrintingError::Failed(e.to_string())));
-                        CANCEL.to_string()
+                    cancelled = progress.cancelled();
+                    if !cancelled && let Some(pages) = &thread.pages {
+                        // (when it cannot be sent, the thread has ended and its last event says why)
+                        let _ = pages.send(page);
                     }
                 }
-            };
-            if !script.answer(&answer) {
-                break;
+                if cancelled {
+                    thread.stop();
+                    // The spooler drops the job before the program goes on, if it does so soon.
+                    let _ = thread.events.recv_timeout(CANCELLED_JOB_WAIT);
+                    return Err(PrintingError::Cancelled);
+                }
+                // The rendering is not a silence of the printer.
+                thread.last_event = Instant::now();
             }
-        } else if line == "FIM" {
-            outcome.get_or_insert(Ok(()));
-        } else if line == "CANCELADO" {
-            outcome.get_or_insert(Err(PrintingError::Cancelled));
-        } else if let Some(rest) = line.strip_prefix("ERRO ") {
-            outcome.get_or_insert(Err(script_error(rest)));
+            Event::End(result) => return result,
         }
     }
-    script.finish();
-    outcome.unwrap_or_else(|| Err(not_available("the printing script stopped without an answer")))
 }
 
-/// The answer that cancels the job.
-const CANCEL: &str = "CANCELAR";
-
-/// The answer for a page rendered in bands: `OK <height> <rows>,<rows>,...` (see the module).
-pub fn page_answer(page: &BandedPage) -> String {
-    let rows = page.bands.iter().map(|b| b.rows.to_string()).collect::<Vec<_>>().join(",");
-    format!("OK {} {rows}", page.height)
-}
+/// How long a cancelled job may take to be dropped by the spooler before the program goes on without it.
+const CANCELLED_JOB_WAIT: Duration = Duration::from_secs(5);
 
 /// Removes the band files of the previous page from the work folder, so that a page never draws a band of another.
 fn remove_bands(folder: &Path) {
@@ -746,13 +562,20 @@ struct State {
     output_file: Option<PathBuf>,
     /// Asks the user for a printer.
     chooser: Option<PrinterChooser>,
+    /// The settings chosen by the user for each printer, until the program ends (as the `PrinterSettings` of C#).
+    settings: HashMap<String, PrinterSettings>,
 }
 
 /// The printing on a printer of the system (`WindowsDocumentPrinting`, see the module): the printer can be changed;
 /// a document is printed by making a PDF file and sending it ([`DocumentPrinting::print_using_pdf`] is true).
 #[derive(Default)]
 pub struct SystemPrinting {
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
+}
+
+/// The state, locked only for a moment.
+fn lock_state(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl SystemPrinting {
@@ -764,7 +587,8 @@ impl SystemPrinting {
 
     /// The printing on a given printer.
     pub fn with_printer(printer: &str) -> SystemPrinting {
-        SystemPrinting { state: Mutex::new(State { printer: Some(printer.to_string()), ..State::default() }) }
+        let state = State { printer: Some(printer.to_string()), ..State::default() };
+        SystemPrinting { state: Arc::new(Mutex::new(state)) }
     }
 
     /// The printer writes this file instead of asking for one (`PrinterSettings.PrintToFile`): for "Microsoft
@@ -779,8 +603,8 @@ impl SystemPrinting {
         self.lock().chooser = Some(chooser);
     }
 
-    /// Finds the default printer of the system if it is not known yet (starts a process: call it on a thread other
-    /// than the one of the interface).
+    /// Finds the default printer of the system if it is not known yet (see [`installed_printers`]: call it on a
+    /// thread other than the one of the interface).
     pub fn find_default_printer(&self) {
         if self.lock().printer.is_some() {
             return;
@@ -794,13 +618,42 @@ impl SystemPrinting {
 
     /// The state, locked only for a moment.
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        lock_state(&self.state)
+    }
+
+    /// The function that opens the window of the driver and keeps the settings chosen there.
+    #[cfg(windows)]
+    fn settings_editor(&self) -> Option<SettingsEditor> {
+        let state = Arc::clone(&self.state);
+        Some(Arc::new(move |printer: &str| {
+            let current = lock_state(&state).settings.get(printer).cloned();
+            if let Some(chosen) =
+                pp_impressao_windows::editar_definicoes(printer, current.as_ref()).map_err(windows_error)?
+            {
+                lock_state(&state).settings.insert(printer.to_string(), chosen);
+            }
+            Ok(())
+        }))
+    }
+
+    /// Only the drivers of Windows have such a window.
+    #[cfg(not(windows))]
+    fn settings_editor(&self) -> Option<SettingsEditor> {
+        None
     }
 
     /// The current printer, found first when needed.
     fn printer(&self) -> String {
         self.find_default_printer();
         self.lock().printer.clone().unwrap_or_default()
+    }
+}
+
+impl SystemPrinting {
+    /// The output file and the settings of a job on a printer.
+    fn job_options(&self, printer: &str) -> (Option<PathBuf>, Option<PrinterSettings>) {
+        let state = self.lock();
+        (state.output_file.clone(), state.settings.get(printer).cloned())
     }
 }
 
@@ -820,14 +673,24 @@ impl DocumentPrinting for SystemPrinting {
         let Some(chooser) = chooser else {
             return Ok(false);
         };
-        let printers = installed_printers()?;
-        let current = self.printer();
-        match chooser(&printers, &current) {
+        let choice = PrinterChoice {
+            printers: installed_printers()?,
+            current: self.printer(),
+            edit_settings: self.settings_editor(),
+        };
+        let before = self.lock().settings.clone();
+        let chosen = chooser(&choice);
+        let mut state = self.lock();
+        match chosen {
             Some(printer) => {
-                self.lock().printer = Some(printer);
+                state.printer = Some(printer);
                 Ok(true)
             }
-            None => Ok(false),
+            None => {
+                // Cancelled: the settings changed meanwhile are forgotten too.
+                state.settings = before;
+                Ok(false)
+            }
         }
     }
 
@@ -838,7 +701,7 @@ impl DocumentPrinting for SystemPrinting {
     /// A target that makes a PDF file and sends it to the current printer at the end of the printing.
     fn get_printing_target(&self, color_model: ColorModel) -> PrintResult<Box<dyn PrintingTarget>> {
         let printer = self.printer();
-        let output_file = self.lock().output_file.clone();
+        let (output_file, settings) = self.job_options(&printer);
         let folder = work_folder().map_err(|e| PrintingError::Failed(e.to_string()))?;
         let pdf_path = folder.join("PurplePen.pdf");
         let target = PdfPrintTarget::new(
@@ -846,14 +709,27 @@ impl DocumentPrinting for SystemPrinting {
             color_model == ColorModel::CMYK,
             Arc::new(crate::writer::PdfWriter),
         );
-        Ok(Box::new(SystemPrintTarget { target, printer, output_file, folder, pdf_path, title: String::new() }))
+        Ok(Box::new(SystemPrintTarget {
+            target,
+            printer,
+            output_file,
+            settings,
+            folder,
+            pdf_path,
+            title: String::new(),
+        }))
     }
 
     fn print_pdf(&self, path_name: &str, title: &str, progress: &mut dyn ProgressSink) -> PrintResult<()> {
         let printer = self.printer();
-        let output_file = self.lock().output_file.clone();
-        let job =
-            PrintJob { printer: &printer, pdf_path: Path::new(path_name), title, output_file: output_file.as_deref() };
+        let (output_file, settings) = self.job_options(&printer);
+        let job = PrintJob {
+            printer: &printer,
+            pdf_path: Path::new(path_name),
+            title,
+            output_file: output_file.as_deref(),
+            settings: settings.as_ref(),
+        };
         print_pdf_file(&job, progress)
     }
 }
@@ -868,6 +744,8 @@ pub struct SystemPrintTarget {
     printer: String,
     /// The file written by the printer instead of asking for one.
     output_file: Option<PathBuf>,
+    /// The settings of the printer chosen by the user.
+    settings: Option<PrinterSettings>,
     /// The temporary folder of the PDF file, removed at the end.
     folder: PathBuf,
     /// The PDF file.
@@ -893,6 +771,7 @@ impl PrintingTarget for SystemPrintTarget {
                 pdf_path: &self.pdf_path,
                 title: &self.title,
                 output_file: self.output_file.as_deref(),
+                settings: self.settings.as_ref(),
             };
             print_pdf_file(&job, &mut NoProgress)
         });
@@ -933,13 +812,6 @@ mod tests {
     }
 
     #[test]
-    fn the_answer_of_a_page_gives_its_height_and_the_rows_of_each_band() {
-        let band = |top, rows| crate::raster::BandFile { path: PathBuf::new(), top, rows };
-        let page = BandedPage { width: 5100, height: 1700, bands: vec![band(0, 822), band(822, 822), band(1644, 56)] };
-        assert_eq!(page_answer(&page), "OK 1700 822,822,56");
-    }
-
-    #[test]
     fn raster_dpi_as_the_windows_printer_of_csharp() {
         assert_eq!(600.0, raster_dpi(600.0));
         assert_eq!(720.0, raster_dpi(720.0));
@@ -949,66 +821,18 @@ mod tests {
     }
 
     #[test]
-    fn errors_of_the_script_keep_their_kind() {
+    fn errors_of_windows_keep_their_kind() {
+        use pp_impressao_windows::Erro;
         assert_eq!(
             PrintingError::InvalidPrinter("Settings to access printer 'foobar' are not valid.".to_string()),
-            script_error("InvalidPrinterException|Settings to access printer 'foobar' are not valid.")
+            windows_error(Erro::ImpressoraInvalida("foobar".to_string()))
         );
-        assert_eq!(PrintingError::Failed("disk full".to_string()), script_error("IOException|disk full"));
+        assert_eq!(PrintingError::Cancelled, windows_error(Erro::Cancelado));
+        let full = windows_error(Erro::Sistema("StartDoc", "disk full".to_string()));
+        assert_eq!(PrintingError::Failed("disk full (StartDoc)".to_string()), full);
     }
 
-    #[test]
-    fn the_script_has_no_double_quote() {
-        // It is passed as one argument of the command line.
-        assert!(!SCRIPT.contains('"'));
-    }
-
-    /// Finding M7: PowerShell is the one of the system, by its full path. Only on Windows: elsewhere `C:\Windows` is
-    /// not an absolute path and the separators of the path are not backslashes.
-    #[test]
-    #[cfg_attr(not(windows), ignore = "the path of PowerShell is a path of Windows")]
-    fn powershell_is_looked_up_by_its_full_path() {
-        let path = powershell_path();
-        assert!(path.is_absolute(), "{}", path.display());
-        assert!(path.ends_with(r"System32\WindowsPowerShell\v1.0\powershell.exe"), "{}", path.display());
-        if cfg!(windows) {
-            assert!(path.is_file(), "{} does not exist", path.display());
-        }
-    }
-
-    /// Finding I2: the PowerShell of the printing has a console of its own (only itself in the list of the processes
-    /// of its console) and that console has no window. Without `CREATE_NO_WINDOW` it shares the console of the tests
-    /// (several processes); in the release build, which has no console, Windows would give it a new, visible one.
-    #[cfg(windows)]
-    #[test]
-    fn the_powershell_of_the_printing_has_a_console_of_its_own_without_window() {
-        const PROBE: &str = "Add-Type -Namespace PP -Name K -MemberDefinition '[DllImport(\"kernel32.dll\")] public \
-            static extern System.IntPtr GetConsoleWindow(); [DllImport(\"kernel32.dll\")] public static extern uint \
-            GetConsoleProcessList(uint[] l, uint n);'; $l = New-Object 'uint32[]' 64; [Console]::Out.WriteLine('JANELA ' \
-            + [PP.K]::GetConsoleWindow().ToInt64() + ' PROCESSOS ' + [PP.K]::GetConsoleProcessList($l, 64))";
-        let output = powershell_command(PROBE).stdin(Stdio::null()).output().unwrap();
-        let text = String::from_utf8_lossy(&output.stdout);
-        assert_eq!("JANELA 0 PROCESSOS 1", text.trim(), "the console of PowerShell (exit {:?})", output.status);
-    }
-
-    /// Batch 6.0: a listing that ends without `FIM` is an error with the error output of the script, not an empty list
-    /// (before, "Change Printer..." then showed an empty dialog).
-    #[cfg(windows)]
-    #[test]
-    fn a_listing_without_fim_is_an_error_not_an_empty_list() {
-        let result = list_printers(&mut powershell_command("exit 0"));
-        assert!(matches!(&result, Err(PrintingError::Failed(m)) if m.contains("no answer")), "{result:?}");
-        let result = list_printers(&mut powershell_command(
-            "$ErrorActionPreference = 'Stop'; throw 'PP-LISTA-FALHOU'; [Console]::Out.WriteLine('FIM')",
-        ));
-        assert!(matches!(&result, Err(PrintingError::Failed(m)) if m.contains("PP-LISTA-FALHOU")), "{result:?}");
-        let result = list_printers(&mut powershell_command(
-            "[Console]::Out.WriteLine('IMPRESSORA A'); [Console]::Out.WriteLine('OMISSAO A'); [Console]::Out.WriteLine('FIM')",
-        ));
-        assert_eq!(Ok(InstalledPrinters { names: vec!["A".to_string()], default: Some("A".to_string()) }), result);
-    }
-
-    /// A progress that cancels from a given moment, without any update (the script writes no line).
+    /// A progress that cancels from a given moment, without any update (the printer tells nothing).
     struct CancelFrom(Instant);
 
     impl ProgressSink for CancelFrom {
@@ -1022,65 +846,79 @@ mod tests {
         fn end(&mut self) {}
     }
 
-    /// A script that writes nothing for 20 s (a printer that does not answer, a window of the driver).
-    fn silent_script_process() -> ScriptProcess {
-        ScriptProcess::start(&mut powershell_command("Start-Sleep -Seconds 20; [Console]::Out.WriteLine('FIM')"))
-            .unwrap()
+    /// A printer that tells nothing for a while (it does not answer, or its driver shows a window), then ends well.
+    fn silent_job(before: Vec<Event>, silence: Duration) -> PrinterThread {
+        PrinterThread::start(move |link| {
+            before.into_iter().for_each(|e| link.events.send(e).unwrap());
+            std::thread::sleep(silence);
+            Ok(())
+        })
+        .unwrap()
     }
 
     fn job_of_no_printer() -> PrintJob<'static> {
-        PrintJob { printer: "none", pdf_path: Path::new("none.pdf"), title: "test", output_file: None }
+        PrintJob { printer: "none", pdf_path: Path::new("none.pdf"), title: "test", output_file: None, settings: None }
     }
 
-    /// Finding I3: "Cancel" ends the script at once, also while it writes nothing (inside a page, at the start or the
-    /// end of the document); before, the worker waited for its next line.
-    #[cfg(windows)]
+    /// Finding I3: "Cancel" ends the job at once, also while the printer tells nothing (inside a page, at the start or
+    /// the end of the document).
     #[test]
-    fn cancelling_ends_the_script_at_once_while_it_writes_nothing() {
-        let mut script = silent_script_process();
-        let cancel = Instant::now() + Duration::from_secs(2);
-        let page = std::env::temp_dir().join("pp-5-7-2b-none");
+    fn cancelling_ends_the_job_at_once_while_the_printer_is_silent() {
+        let mut thread = silent_job(Vec::new(), Duration::from_secs(20));
+        let cancel = Instant::now() + Duration::from_millis(500);
+        let folder = std::env::temp_dir().join("pp-impressao-none");
         let result =
-            drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut CancelFrom(cancel), SILENCE_LIMIT);
+            drive_job(&mut thread, &job_of_no_printer(), &[], 1, &folder, &mut CancelFrom(cancel), SILENCE_LIMIT);
         let late = Instant::now().saturating_duration_since(cancel);
         assert_eq!(Err(PrintingError::Cancelled), result);
         assert!(late < Duration::from_secs(1), "the cancelling took {late:?}");
-        assert!(script.child.try_wait().unwrap().is_some(), "the process of the script was ended");
+        assert!(thread.stopped.load(Ordering::SeqCst), "the thread of the printer is told");
     }
 
-    /// Finding I3: a script that stays silent for the limit is ended, and the job fails.
-    #[cfg(windows)]
+    /// Finding I3: a printer that stays silent for the limit is given up, and the job fails; not while it may ask the
+    /// user for the name of a file.
     #[test]
-    fn a_silent_script_is_ended_after_the_limit() {
-        let mut script = silent_script_process();
-        let limit = Duration::from_secs(3);
-        let start = Instant::now();
-        let page = std::env::temp_dir().join("pp-5-7-2b-none");
-        let result = drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut NoProgress, limit);
-        assert_eq!(Err(silent_script(limit)), result);
-        assert!(start.elapsed() < Duration::from_secs(6), "the limit took {:?}", start.elapsed());
-        assert!(script.child.try_wait().unwrap().is_some(), "the process of the script was ended");
+    fn a_silent_printer_is_given_up_after_the_limit() {
+        let limit = Duration::from_millis(500);
+        let folder = std::env::temp_dir().join("pp-impressao-none");
+        let run = |job: &PrintJob<'_>, before| {
+            let mut thread = silent_job(before, Duration::from_secs(2));
+            drive_job(&mut thread, job, &[], 1, &folder, &mut NoProgress, limit)
+        };
+        assert_eq!(Err(silent_printer(limit)), run(&job_of_no_printer(), Vec::new()));
+        assert_eq!(Ok(()), run(&job_of_no_printer(), vec![Event::Dpi(600.0)]), "without an output file");
+        let job = PrintJob { output_file: Some(Path::new("none.pdf")), ..job_of_no_printer() };
+        assert_eq!(Err(silent_printer(limit)), run(&job, vec![Event::Dpi(600.0)]), "with an output file");
     }
 
-    /// Finding I3: after the check of the printer, a job without an output file may wait for the user to name the file
-    /// in the window of the printer: the limit does not apply there; with an output file it does.
-    #[cfg(windows)]
+    /// A job cancelled before a page is not ended as if it were complete: the thread gets the error, and a thread that
+    /// is lost is an error too.
     #[test]
-    fn no_limit_while_the_printer_may_ask_for_the_file_name() {
-        // The limit has to be longer than the start of PowerShell (more than 2 s on a busy server of the CI) and
-        // shorter than the silence after `DPI`.
-        const SCRIPT_OF_TEST: &str =
-            "[Console]::Out.WriteLine('DPI 600'); Start-Sleep -Seconds 10; [Console]::Out.WriteLine('FIM')";
-        let limit = Duration::from_secs(4);
-        let page = std::env::temp_dir().join("pp-5-7-2b-none");
-        let mut script = ScriptProcess::start(&mut powershell_command(SCRIPT_OF_TEST)).unwrap();
-        let result = drive_job(&mut script, &job_of_no_printer(), &[], 1, &page, &mut NoProgress, limit);
-        assert_eq!(Ok(()), result, "without an output file");
-        let output = std::env::temp_dir().join("pp-5-7-2b-none.pdf");
-        let job = PrintJob { output_file: Some(&output), ..job_of_no_printer() };
-        let mut script = ScriptProcess::start(&mut powershell_command(SCRIPT_OF_TEST)).unwrap();
-        let result = drive_job(&mut script, &job, &[], 1, &page, &mut NoProgress, limit);
-        assert_eq!(Err(silent_script(limit)), result, "with an output file");
+    fn a_cancelled_or_lost_job_is_not_a_success() {
+        let (send, told) = channel();
+        let mut thread = PrinterThread::start(move |link| {
+            let answer = link.page(0).map(|_| ());
+            send.send((answer.clone(), link.check())).unwrap();
+            answer
+        })
+        .unwrap();
+        struct CancelNow;
+        impl ProgressSink for CancelNow {
+            fn show(&mut self, _known_duration: bool) {}
+            fn update(&mut self, _info: &str, _fraction_done: f64) -> bool {
+                true
+            }
+            fn end(&mut self) {}
+        }
+        let folder = std::env::temp_dir().join("pp-impressao-none");
+        let result = drive_job(&mut thread, &job_of_no_printer(), &[], 1, &folder, &mut CancelNow, SILENCE_LIMIT);
+        assert_eq!(Err(PrintingError::Cancelled), result);
+        let cancelled = Err(PrintingError::Cancelled);
+        assert_eq!((cancelled.clone(), cancelled), told.recv_timeout(Duration::from_secs(5)).unwrap());
+
+        let mut lost = PrinterThread::start(|_| panic!("a driver that fails")).unwrap();
+        let result = drive_job(&mut lost, &job_of_no_printer(), &[], 1, &folder, &mut NoProgress, SILENCE_LIMIT);
+        assert!(matches!(result, Err(PrintingError::Failed(_))), "{result:?}");
     }
 }
 
@@ -1146,7 +984,8 @@ mod cups_tests {
         let log = dir.join("argumentos.txt");
         let lp = script(&dir, "lp", &format!("for a in \"$@\"; do echo \"$a\"; done > '{}'", log.display()));
         let pdf = PathBuf::from("-relativo.pdf");
-        let job = PrintJob { printer: "impressora", pdf_path: &pdf, title: "ensaio", output_file: None };
+        let job =
+            PrintJob { printer: "impressora", pdf_path: &pdf, title: "ensaio", output_file: None, settings: None };
         cups::run_lp(lp.as_os_str(), &job, "ensaio", &["-P".to_string(), "1-1".to_string()]).unwrap();
         let args: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(str::to_string).collect();
         assert_eq!(&args[..6], ["-d", "impressora", "-t", "ensaio", "-P", "1-1"]);

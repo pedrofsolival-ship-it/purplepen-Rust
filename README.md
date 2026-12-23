@@ -31,6 +31,7 @@ A Rust port of Purple Pen, the orienteering course-setting program written in C#
 | `crates/pp-core` | Núcleo de dados e formato `.ppen` |
 | `crates/pp-skia` | Desenho com Skia, impressão e exportações |
 | `crates/pp-pdf` | Escrita, leitura e rasterização de PDF |
+| `crates/pp-impressao-windows` | Chamadas às funções de impressão do Windows |
 | `crates/pp-app-core` | Estado das janelas, sem interface |
 | `crates/pp-ui` | Tema e componentes de interface (egui) |
 | `crates/pp-app` | O programa (`purple-pen.exe`) |
@@ -281,7 +282,15 @@ Para repetir a publicação de uma etiqueta que já existe, use em Actions «Rel
 
 ## Impressão
 
-Em Windows, cada página é desenhada pelo PDFium à resolução da impressora (no máximo 720 ppp, como no C#) e enviada pela impressão do .NET Framework, através de um pequeno guião PowerShell (`crates/pp-pdf/src/system_printing.rs`). A página é desenhada em faixas horizontais de até 16 MiB: cada faixa é gravada num ficheiro BMP próprio, e o guião carrega, desenha e liberta uma faixa de cada vez. Antes, a página inteira ficava em memória (achado M12 da revisão G5). Medição em Linux, com uma página A4 a 720 ppp (5950 × 8420 píxeis): pico de 401 MB com a página inteira e de 42 MB em faixas. Em algumas arestas suavizadas, os píxeis das faixas diferem em 1 nível (em 255) dos da página inteira. Em Linux e macOS, o PDF segue para o CUPS (`lp`). Cada sequência de páginas do mesmo tamanho vai num trabalho próprio (`-P`), que pede papel desse tamanho (`-o media=Custom.<largura>x<altura>`). Sem essa opção, o CUPS imprimia no papel por omissão da impressora e encolhia a página que não coubesse: uma página Carta numa impressora A4 saía a 97 %, o que muda a escala do mapa. As páginas ao baixo são rodadas pelo CUPS, sem encolher. O ensaio está em `crates/pp-pdf/tests/impressao_cups.rs` e corre no CI de Linux numa impressora PDF virtual.
+Em Windows, cada página é desenhada pelo PDFium à resolução da impressora (no máximo 720 ppp, como no C#) e enviada diretamente com as funções de impressão do Windows (`crates/pp-pdf/src/system_printing.rs` e `crates/pp-impressao-windows`, a única crate com código `unsafe`, porque essas funções não se podem chamar de outra forma). Em «Alterar Impressora», o botão «Propriedades da impressora...» abre a janela do controlador, com o tabuleiro, a qualidade e a frente e verso; a escolha vale para essa impressora até o programa fechar. Em Linux e macOS usam-se as definições da impressora no CUPS. A página é desenhada em faixas horizontais de até 16 MiB: cada faixa é gravada num ficheiro BMP próprio, e o programa carrega, desenha e liberta uma faixa de cada vez. Antes, a página inteira ficava em memória (achado M12 da revisão G5). Medição em Linux, com uma página A4 a 720 ppp (5950 × 8420 píxeis): pico de 401 MB com a página inteira e de 42 MB em faixas. Em algumas arestas suavizadas, os píxeis das faixas diferem em 1 nível (em 255) dos da página inteira. Em Linux e macOS, o PDF segue para o CUPS (`lp`). Cada sequência de páginas do mesmo tamanho vai num trabalho próprio (`-P`), que pede papel desse tamanho (`-o media=Custom.<largura>x<altura>`). Sem essa opção, o CUPS imprimia no papel por omissão da impressora e encolhia a página que não coubesse: uma página Carta numa impressora A4 saía a 97 %, o que muda a escala do mapa. As páginas ao baixo são rodadas pelo CUPS, sem encolher. O ensaio está em `crates/pp-pdf/tests/impressao_cups.rs` e corre no CI de Linux numa impressora PDF virtual.
+
+## Teclas de acesso dos menus
+
+Em Windows e Linux, Alt com a letra sublinhada de um menu abre-o, e a letra sublinhada de uma entrada escolhe-a. Alt sozinho leva o teclado para a barra dos menus.
+
+## Dados que o Purple Pen em C# não reconhece
+
+As escolhas de rota, os recortes do mapa, as definições do terreno e a rotação dos itens não existem no Purple Pen em C#: se um evento com estes dados for gravado nesse programa, perdem-se sem aviso. Por isso, sempre que se grava um evento que os tenha, fica na mesma pasta uma cópia, `<nome> (Rust).ppen`, e o programa avisa da primeira vez. Se o evento voltar sem esses dados, a última cópia passa para `<nome> (Rust 2).ppen` (ou o número livre seguinte) e o programa indica onde está (`crates/pp-core/src/event_db/rust_only.rs`).
 
 ## Recuperação depois de uma falha
 

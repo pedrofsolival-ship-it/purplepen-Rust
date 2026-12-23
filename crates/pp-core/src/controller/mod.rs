@@ -81,6 +81,7 @@ use crate::course_layout::CourseLayout;
 use crate::course_obj::MousePointerShape;
 use crate::course_view::CourseViewKind;
 use crate::description_formatter::DescriptionLine;
+use crate::event_db::rust_only::{self, RustOnlyData};
 use crate::event_db::{
     ControlPointKind, Course, CourseDesignator, Event, EventDB, EventStores, ItemScaling, MapType, PartOptions,
     PrintArea, PurpleColorBlend, Special, VariationInfo,
@@ -1545,6 +1546,7 @@ impl Controller {
         if let Err(e) = self.update_automatic_print_areas() {
             self.post_delayed_error_message(&e.0);
         }
+        self.check_rust_only_data(&full_path);
         true
     }
 
@@ -1656,7 +1658,45 @@ impl Controller {
         // Remembering the last file is a convenience; a failure to write the settings is ignored.
         Controller::set_last_loaded_file(&full_path, false);
         self.force_change_update(false);
+        self.protect_rust_only_data(&full_path);
         true
+    }
+
+    /// Keeps a copy of a saved event that has data that the C# program would lose (see
+    /// [`crate::event_db::rust_only`]), and tells the user the first time (new in Rust).
+    fn protect_rust_only_data(&mut self, saved_file: &str) {
+        let data = RustOnlyData::of(self.doc.event_db());
+        let Some(copy) = rust_only::copy_path(Path::new(saved_file)).filter(|_| !data.is_empty()) else { return };
+        let first = !copy.exists();
+        match std::fs::copy(saved_file, &copy) {
+            Ok(_) if first => {
+                let text = misc_text::RUST_ONLY_DATA_WARNING();
+                self.post_delayed_info_message(
+                    &text.replace("{0}", &data.describe()).replace("{1}", &copy.to_string_lossy()),
+                );
+            }
+            Ok(_) => {}
+            Err(e) => {
+                let text = misc_text::RUST_ONLY_DATA_COPY_FAILED();
+                self.post_delayed_info_message(&text.replace("{0}", &data.describe()).replace("{1}", &e.to_string()));
+            }
+        }
+    }
+
+    /// Tells the user when the data that only this program knows are gone from an event that had them (it was saved
+    /// with the C# program), and where the copy that still has them is (new in Rust).
+    fn check_rust_only_data(&mut self, loaded_file: &str) {
+        if RustOnlyData::of(self.doc.event_db()).is_empty()
+            && let Some(copy) = rust_only::set_copy_aside(Path::new(loaded_file))
+        {
+            self.post_delayed_info_message(&misc_text::RUST_ONLY_DATA_LOST().replace("{0}", &copy.to_string_lossy()));
+        }
+    }
+
+    /// Shows an information message later, as [`Controller::post_delayed_error_message`] does for an error.
+    fn post_delayed_info_message(&mut self, message: &str) {
+        let message = message.to_string();
+        self.ui.post_delayed_action(Box::new(move |ui: &mut dyn UserInterface| ui.info_message(&message)));
     }
 
     /// Marks the file clean without saving; careful, this can easily lose data (`MarkClean`).

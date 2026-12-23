@@ -46,7 +46,13 @@ fn imprimir(pdf: &Path, saida: &Path, progresso: &mut dyn ProgressSink) -> Print
         impressoras.names
     );
     assert!(saida.starts_with(env!("CARGO_TARGET_TMPDIR")), "the output file must be in the temporary folder");
-    let job = PrintJob { printer: PRINT_TO_PDF, pdf_path: pdf, title: "Purple Pen test", output_file: Some(saida) };
+    let job = PrintJob {
+        printer: PRINT_TO_PDF,
+        pdf_path: pdf,
+        title: "Purple Pen test",
+        output_file: Some(saida),
+        settings: None,
+    };
     print_pdf_file(&job, progresso)
 }
 
@@ -122,7 +128,8 @@ fn uma_impressora_que_nao_existe_e_uma_impressora_invalida() {
     let p = pasta("foobar");
     let pdf = pdf_de_duas_paginas(&p);
     // Not through `imprimir`: this job cannot reach any printer.
-    let job = PrintJob { printer: "foobar", pdf_path: &pdf, title: "Purple Pen test", output_file: None };
+    let job =
+        PrintJob { printer: "foobar", pdf_path: &pdf, title: "Purple Pen test", output_file: None, settings: None };
     assert_eq!(
         Err(PrintingError::InvalidPrinter("Settings to access printer 'foobar' are not valid.".to_string())),
         print_pdf_file(&job, &mut pp_core::progress::NoProgress)
@@ -156,7 +163,7 @@ fn pdf_com_conteudo(pasta: &Path, content: &str) -> PathBuf {
     ficheiro
 }
 
-/// Finding M12: the page is sent in bands (a Letter page at 600 dpi has 9 bands of at most 16 MiB) and the script
+/// Finding M12: the page is sent in bands (a Letter page at 600 dpi has 9 bands of at most 16 MiB) and the job
 /// draws each in its place: in the printed file the left half is black on every row (no white line between two
 /// bands) and the right half white.
 #[test]

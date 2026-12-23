@@ -14,16 +14,20 @@ use super::{Controller, PrintAreaKind};
 use crate::course_layout::CourseLayout;
 use crate::course_obj::CourseObj;
 use crate::event_db::Special;
-use crate::geometry::{PointF, RectangleF};
+use crate::geometry::{PointF, RectangleF, bounds_of_transformed_rectangle};
 use crate::highlights::MapViewerHighlight;
-use crate::matrix::Matrix;
+use crate::matrix::{Matrix, MatrixOrder};
 use crate::object_store::Id;
-use pp_graphics::graphics_target::{GraphicsKey, GraphicsResult, GraphicsTarget};
+use pp_graphics::cmyk_color::{CmykColor, to_color};
+use pp_graphics::graphics_target::{
+    BitmapGraphicsTargetProvider, BitmapScaling, ColorConverter, GraphicsBitmap, GraphicsKey, GraphicsResult,
+    GraphicsTarget,
+};
 use pp_graphics::line_cap::LineCapMode;
 use pp_graphics::line_join::LineJoinMode;
 use pp_map::map::Map;
 use pp_map::render_options::RenderOptions;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// How close, in pixels of the screen, an edge or a centre must come to a guide to be drawn to it.
 pub const SNAP_PIXELS: f32 = 6.0;
@@ -249,6 +253,8 @@ pub struct PreviewHighlight {
     map: Arc<Map>,
     /// Their bounds.
     bounds: RectangleF,
+    /// The items are drawn elsewhere, from their image.
+    moved: Option<MovedItems>,
 }
 
 impl MapViewerHighlight for PreviewHighlight {
@@ -261,17 +267,124 @@ impl MapViewerHighlight for PreviewHighlight {
     }
 
     fn draw_highlight(&self, g: &mut dyn GraphicsTarget, xform: &Matrix, _layout_scale: f64) -> GraphicsResult<()> {
-        // The size of a pixel in map units, for the detail of the drawing.
-        let mut v = [PointF::new(1.0, 0.0)];
-        xform.transform_vectors(&mut v);
-        let pixels_per_unit = (v[0].x * v[0].x + v[0].y * v[0].y).sqrt();
-        let min_resolution = if pixels_per_unit > 0.0 { 1.0 / pixels_per_unit } else { 1.0 };
-        let render_options =
-            RenderOptions { min_resolution, blend_overprinted_colors: true, ..RenderOptions::default() };
-        g.push_transform(xform)?;
-        let result = self.map.draw(g, crate::geometry::inflate_rect(self.bounds, 1.0), &render_options, None);
-        g.pop_transform()?;
-        result
+        match &self.moved {
+            Some(moved) => match moved.image(&self.map, xform)? {
+                Some((image, x, y)) => {
+                    let place = RectangleF::new(x, y, image.pixel_width() as f32, image.pixel_height() as f32);
+                    g.draw_bitmap(&*image, place, BitmapScaling::NearestNeighbor)
+                }
+                // Too large for an image of its own: only the part on the screen is drawn.
+                None => draw_items(&self.map, moved.bounds, g, &moved.transform(xform)),
+            },
+            None => draw_items(&self.map, self.bounds, g, xform),
+        }
+    }
+}
+
+/// Draws the items of a preview.
+fn draw_items(map: &Map, bounds: RectangleF, g: &mut dyn GraphicsTarget, xform: &Matrix) -> GraphicsResult<()> {
+    // The size of a pixel in map units, for the detail of the drawing.
+    let mut v = [PointF::new(1.0, 0.0)];
+    xform.transform_vectors(&mut v);
+    let pixels_per_unit = (v[0].x * v[0].x + v[0].y * v[0].y).sqrt();
+    let min_resolution = if pixels_per_unit > 0.0 { 1.0 / pixels_per_unit } else { 1.0 };
+    let render_options = RenderOptions { min_resolution, blend_overprinted_colors: true, ..RenderOptions::default() };
+    g.push_transform(xform)?;
+    let result = map.draw(g, crate::geometry::inflate_rect(bounds, 1.0), &render_options, None);
+    g.pop_transform()?;
+    result
+}
+
+/// The most pixels of the image of moved items ([`MovedItems`]).
+const MAX_PREVIEW_PIXELS: f32 = 16_000_000.0;
+
+/// The image of moved items at a scale: the scale (the elements of the transform without its shift), the image, and
+/// the place of its corner from the one of the bounds of the items, in pixels.
+type ItemsImage = ([f32; 4], Arc<dyn GraphicsBitmap>, (f32, f32));
+
+/// An image and the pixel of its corner.
+type PlacedImage = (Arc<dyn GraphicsBitmap>, f32, f32);
+
+/// The part of the preview that stays the same while items are moved: the items where the drag began, and their image,
+/// drawn once for each scale of the view. A large image of the event would otherwise be scaled again at each move.
+#[derive(Clone)]
+pub(crate) struct MovePreview {
+    /// The items where the drag began.
+    map: Arc<Map>,
+    /// Their bounds there.
+    bounds: RectangleF,
+    /// Their image, once drawn.
+    image: Arc<Mutex<Option<ItemsImage>>>,
+    /// Makes the image.
+    provider: Arc<dyn BitmapGraphicsTargetProvider>,
+}
+
+impl std::fmt::Debug for MovePreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MovePreview").field("bounds", &self.bounds).finish_non_exhaustive()
+    }
+}
+
+/// A [`MovePreview`] and how far its items have been moved.
+#[derive(Debug)]
+struct MovedItems {
+    preview: MovePreview,
+    bounds: RectangleF,
+    delta: (f32, f32),
+}
+
+impl MovedItems {
+    /// The transform that draws the items at their new place.
+    fn transform(&self, xform: &Matrix) -> Matrix {
+        let mut moved = *xform;
+        moved.translate(self.delta.0, self.delta.1);
+        moved
+    }
+
+    /// The image of the items and the pixel of its corner; `None` if the image would be too large.
+    fn image(&self, map: &Map, xform: &Matrix) -> GraphicsResult<Option<PlacedImage>> {
+        let xform = self.transform(xform);
+        let on_screen = bounds_of_transformed_rectangle(self.bounds, &xform);
+        let e = xform.elements();
+        let scale = [e[0], e[1], e[2], e[3]];
+        let mut cached = self.preview.image.lock().unwrap_or_else(PoisonError::into_inner);
+        let cached = match &mut *cached {
+            Some(c) if c.0 == scale => c,
+            other => {
+                // Two pixels around the bounds, as the viewer leaves, for the edges.
+                let (width, height) = (on_screen.width.ceil() + 5.0, on_screen.height.ceil() + 5.0);
+                if width * height > MAX_PREVIEW_PIXELS {
+                    return Ok(None);
+                }
+                let (left, top) = (on_screen.left().floor() - 2.0, on_screen.top().floor() - 2.0);
+                let nothing = CmykColor::from_cmyka(0.0, 0.0, 0.0, 0.0, 0.0);
+                let converter = Arc::new(ScreenColors);
+                let mut g = self.preview.provider.create_bitmap_graphics_target(
+                    width as i32,
+                    height as i32,
+                    nothing,
+                    converter,
+                )?;
+                let mut here = xform;
+                here.translate_order(-left, -top, MatrixOrder::Append);
+                g.push_anti_aliasing(true)?;
+                draw_items(map, self.bounds, &mut *g, &here)?;
+                g.pop_anti_aliasing()?;
+                let corner = (left - on_screen.left(), top - on_screen.top());
+                other.insert((scale, Arc::from(g.finish_bitmap()?), corner))
+            }
+        };
+        let (dx, dy) = cached.2;
+        Ok(Some((Arc::clone(&cached.1), (on_screen.left() + dx).round(), (on_screen.top() + dy).round())))
+    }
+}
+
+/// The colors of the highlights on the screen, which are not converted with the profile of the map.
+struct ScreenColors;
+
+impl ColorConverter for ScreenColors {
+    fn to_color(&self, cmyk_color: CmykColor) -> pp_graphics::color::Color {
+        to_color(&cmyk_color)
     }
 }
 
@@ -315,7 +428,16 @@ impl Controller {
         let bounds = objects.iter().map(CourseObj::get_highlight_bounds).reduce(RectangleF::union)?;
         let layout = self.get_course_layout().ok()?;
         let map = self.map_display().render_course_objects(&layout, objects.to_vec()).ok()?;
-        Some(Arc::new(PreviewHighlight { map: Arc::new(map), bounds }))
+        Some(Arc::new(PreviewHighlight { map: Arc::new(map), bounds, moved: None }))
+    }
+
+    /// The preview of the items of a drag that moves them, before the move; `None` if they cannot be rendered.
+    pub(crate) fn move_preview(&mut self, objects: &[CourseObj]) -> Option<MovePreview> {
+        let bounds = objects.iter().map(CourseObj::get_highlight_bounds).reduce(RectangleF::union)?;
+        let layout = self.get_course_layout().ok()?;
+        let map = Arc::new(self.map_display().render_course_objects(&layout, objects.to_vec()).ok()?);
+        let provider = self.services().map.bitmap_graphics_target_provider.clone();
+        Some(MovePreview { map, bounds, image: Arc::default(), provider })
     }
 
     /// The lines that dragged items can be drawn to: the edges and centres of the items of the course that are
@@ -368,6 +490,8 @@ pub struct Snapper {
     pub guides: Vec<Guide>,
     /// The shift added to the last move.
     pub shift: (f32, f32),
+    /// The preview of the items, made at the first move.
+    preview: Option<MovePreview>,
 }
 
 impl Snapper {
@@ -421,6 +545,27 @@ impl Snapper {
         snapped
     }
 
+    /// The highlights of a drag that moves items: as [`drag_highlights`], with the items rendered once.
+    pub(crate) fn move_highlights(
+        &mut self,
+        controller: &mut Controller,
+        start_objects: &[CourseObj],
+        delta: (f32, f32),
+        outlines: Vec<Arc<dyn MapViewerHighlight>>,
+    ) -> Vec<Arc<dyn MapViewerHighlight>> {
+        if self.preview.is_none() {
+            self.preview = controller.move_preview(start_objects);
+        }
+        let preview = self.preview.clone().map(|preview| {
+            let start = preview.bounds;
+            let bounds = RectangleF::new(start.x + delta.0, start.y + delta.1, start.width, start.height);
+            let map = Arc::clone(&preview.map);
+            let moved = Some(MovedItems { preview, bounds: start, delta });
+            Arc::new(PreviewHighlight { map, bounds, moved }) as Arc<dyn MapViewerHighlight>
+        });
+        with_outlines(preview, outlines, &self.guides)
+    }
+
     /// Applies the last shift to a location.
     pub fn shifted(&self, location: PointF) -> PointF {
         PointF::new(location.x + self.shift.0, location.y + self.shift.1)
@@ -435,13 +580,22 @@ pub(crate) fn drag_highlights(
     outlines: Vec<Arc<dyn MapViewerHighlight>>,
     guides: &[Guide],
 ) -> Option<Vec<Arc<dyn MapViewerHighlight>>> {
+    Some(with_outlines(controller.preview_highlight(objects), outlines, guides))
+}
+
+/// A preview, the outlines over it and the guides over both.
+fn with_outlines(
+    preview: Option<Arc<dyn MapViewerHighlight>>,
+    outlines: Vec<Arc<dyn MapViewerHighlight>>,
+    guides: &[Guide],
+) -> Vec<Arc<dyn MapViewerHighlight>> {
     let mut all: Vec<Arc<dyn MapViewerHighlight>> = Vec::new();
-    all.extend(controller.preview_highlight(objects));
+    all.extend(preview);
     all.extend(outlines);
     if !guides.is_empty() {
         all.push(Arc::new(GuidesHighlight(guides.to_vec())));
     }
-    Some(all)
+    all
 }
 
 /// The badge of the size of a box: width and height in millimetres, one decimal.

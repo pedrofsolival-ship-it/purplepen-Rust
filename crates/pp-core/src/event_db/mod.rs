@@ -28,6 +28,7 @@ pub mod map_crop;
 pub mod print_area;
 pub mod punch;
 pub mod relay;
+pub mod rust_only;
 pub mod special;
 pub mod util;
 pub mod validate;

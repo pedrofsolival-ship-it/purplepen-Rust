@@ -367,6 +367,15 @@ impl JanelaPrincipal {
                 }
                 let r = self.mapa.show_with(ui, guarda.as_deref_mut(), Some(adiar));
                 self.rects.insert("mapa".to_string(), r.rect);
+                if let Some(erro) = self.mapa.take_render_error() {
+                    self.nucleo.enviar(Box::new(move |vm| {
+                        crate::nucleo::comunicar_erro(
+                            vm,
+                            crate::nucleo::DESENHO,
+                            &pp_core::controller::ControllerError(erro),
+                        );
+                    }));
+                }
                 // The position and size of the selected item, over the lower left corner of the map.
                 if let Some(g) = inst.geometria.as_ref()
                     && let Some(a) = paineis::caixa_geometria(ui, r.rect, g, inst.livre)
@@ -394,7 +403,8 @@ impl JanelaPrincipal {
 
             // The arrow keys scroll the map (`MainWindow_KeyDown`), except in a text field and in a menu
             // (`IsArrowKeyControl`).
-            let com_setas = inst.livre && !menu_aberto && !recorte_aberto && !ctx.text_edit_focused();
+            let na_barra = crate::teclas_menu::na_barra(&ctx);
+            let com_setas = inst.livre && !menu_aberto && !na_barra && !recorte_aberto && !ctx.text_edit_focused();
             menus::setas_no_foco(&ctx, com_setas);
             if com_setas {
                 let setas = ctx.input(|i| {

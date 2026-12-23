@@ -37,7 +37,8 @@ fn imprimir_para_ficheiro_copia_o_pdf() {
     let p = pasta("ficheiro");
     let origem = pdf(&p);
     let saida = p.join("saida.pdf");
-    let job = PrintJob { printer: "qualquer", pdf_path: &origem, title: "ensaio", output_file: Some(&saida) };
+    let job =
+        PrintJob { printer: "qualquer", pdf_path: &origem, title: "ensaio", output_file: Some(&saida), settings: None };
     print_pdf_file(&job, &mut NoProgress).unwrap();
     assert_eq!(std::fs::read(&saida).unwrap(), std::fs::read(&origem).unwrap());
 }
@@ -52,7 +53,8 @@ fn a_impressora_de_ensaio_esta_na_lista_e_recebe_o_trabalho() {
     assert!(lista.names.contains(&nome), "{nome} em {:?}", lista.names);
     let p = pasta("cups");
     let origem = pdf(&p);
-    let job = PrintJob { printer: &nome, pdf_path: &origem, title: "Purple Pen ensaio", output_file: None };
+    let job =
+        PrintJob { printer: &nome, pdf_path: &origem, title: "Purple Pen ensaio", output_file: None, settings: None };
     print_pdf_file(&job, &mut NoProgress).expect("lp aceitou o trabalho");
 }
 
@@ -64,7 +66,8 @@ fn uma_impressora_que_nao_existe_e_um_erro() {
     }
     let p = pasta("inexistente");
     let origem = pdf(&p);
-    let job = PrintJob { printer: "nao-existe-pp", pdf_path: &origem, title: "ensaio", output_file: None };
+    let job =
+        PrintJob { printer: "nao-existe-pp", pdf_path: &origem, title: "ensaio", output_file: None, settings: None };
     match print_pdf_file(&job, &mut NoProgress) {
         Err(PrintingError::Failed(texto)) => assert!(!texto.is_empty()),
         outro => panic!("esperado um erro do lp: {outro:?}"),
@@ -124,7 +127,8 @@ fn cada_pagina_sai_no_seu_papel_e_na_sua_escala() {
     let antes: Vec<_> = std::fs::read_dir(&saidas).map(|d| d.flatten().map(|e| e.path()).collect()).unwrap_or_default();
     let p = pasta("papel");
     let origem = pdf_com_quadrados(&p, &[(612, 792), (842, 595)]);
-    let job = PrintJob { printer: &nome, pdf_path: &origem, title: "Purple Pen papel", output_file: None };
+    let job =
+        PrintJob { printer: &nome, pdf_path: &origem, title: "Purple Pen papel", output_file: None, settings: None };
     print_pdf_file(&job, &mut NoProgress).expect("lp aceitou os trabalhos");
     // Two jobs (Letter, then A4), "Purple Pen papel (1/2)" and "(2/2)": two files, written by the printer a moment
     // later (cups-pdf names them by the title).

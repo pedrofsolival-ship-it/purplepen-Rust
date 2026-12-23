@@ -484,12 +484,9 @@ impl CommandMode for DragObjectMode {
         if self.course_object_start.special_id.is_not_none() {
             // An item: drawn as it will be, with the guides it meets.
             let outline = Arc::new(ItemHighlight(self.course_object_drag.clone())) as Arc<dyn MapViewerHighlight>;
-            return drag_highlights(
-                controller,
-                std::slice::from_ref(&self.course_object_drag),
-                vec![outline],
-                &self.snapper.guides,
-            );
+            let delta = (self.current_location.x - self.start_drag.x, self.current_location.y - self.start_drag.y);
+            let start = std::slice::from_ref(&self.course_object_start);
+            return Some(self.snapper.move_highlights(controller, start, delta, vec![outline]));
         }
         highlights(std::iter::once(self.course_object_drag.clone()).chain(self.additional_highlights.iter().cloned()))
     }

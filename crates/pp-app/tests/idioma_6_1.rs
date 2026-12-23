@@ -162,3 +162,33 @@ fn a_cultura_segue_o_idioma() {
     assert!(pp_core::util::is_current_culture_metric(&cultura_de("pt", None)).unwrap());
     assert!(!pp_core::util::is_current_culture_metric(&cultura_de("en", None)).unwrap());
 }
+
+/// The country of the system decides between A4 and Letter, millimetres and inches, whatever the language; the decimal
+/// separator stays the one of the language.
+#[test]
+fn o_pais_do_sistema_decide_as_medidas() {
+    use pp_app::servicos::{cultura_com_regiao, regiao_de};
+    let metrica = |c: &str| pp_core::util::is_current_culture_metric(c).unwrap();
+    let ingles = cultura_com_regiao("en", Some("pt-PT"), Some("PT"));
+    assert_eq!(ingles, "en-PT");
+    assert!(metrica(&ingles));
+    assert_eq!(pp_core::reports::decimal_separator(&ingles), ".");
+    assert_eq!(cultura_com_regiao("en-US", Some("en-US"), Some("PT")), "en-PT", "Windows in English, in Portugal");
+    assert!(!metrica(&cultura_com_regiao("en", None, Some("US"))));
+    assert!(!metrica(&cultura_com_regiao("pt", None, Some("US"))));
+    assert_eq!(cultura_com_regiao("pt", None, None), "pt-PT", "no country: the one of the language");
+
+    for (nome, regiao) in [
+        ("PT", Some("PT")),
+        (" pt-PT\r", Some("PT")),
+        ("en_PT.UTF-8", Some("PT")),
+        ("en_PT@calendar=gregorian", Some("PT")),
+        ("zh-Hans-CN", Some("CN")),
+        ("pt", None),
+        ("C.UTF-8", None),
+        ("C", None),
+        ("", None),
+    ] {
+        assert_eq!(regiao_de(nome).as_deref(), regiao, "{nome:?}");
+    }
+}

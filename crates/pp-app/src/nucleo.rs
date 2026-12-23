@@ -76,12 +76,15 @@ fn tratar(falhas: &mut Falhas, vm: &mut MainWindowViewModel, falha: &Falha) {
 /// The context of the errors of the idle update in [`comunicar_erro`].
 const ATUALIZACAO: &str = "idle update";
 
+/// The context of the errors of the drawing of the map in [`comunicar_erro`].
+pub const DESENHO: &str = "map drawing";
+
 /// Reports an error returned on the worker by a command or by the idle update: a line on the error output and a message
-/// box (which the worker does not wait for; the same error of the idle update is shown once) and, the first time, the
+/// box (which the worker does not wait for; the same error of the idle update or of the drawing is shown once) and, the first time, the
 /// log of the failures.
 pub fn comunicar_erro(vm: &mut MainWindowViewModel, contexto: &str, erro: &ControllerError) {
     eprintln!("Purple Pen: {contexto} failed: {erro}");
-    if vm.report_error(erro, contexto != ATUALIZACAO) {
+    if vm.report_error(erro, ![ATUALIZACAO, DESENHO].contains(&contexto)) {
         let mensagem = erro.to_string();
         falhas::registar(&Falha { texto: format!("{contexto}: {mensagem}"), mensagem, local: contexto.to_string() });
     }
@@ -136,6 +139,11 @@ impl Nucleo {
         if !enviado {
             self.pendentes.fetch_sub(1, Ordering::SeqCst);
         }
+    }
+
+    /// Sends a panic caught outside the worker (in a frame of the window), handled as one of a task.
+    pub fn enviar_falha(&self, falha: Falha) {
+        self.enviar(Box::new(move |_| std::panic::resume_unwind(Box::new(falha))));
     }
 
     /// Sends the idle update alone, unless a task is already pending (it is run after every task).
