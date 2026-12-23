@@ -277,13 +277,14 @@ fn o_tamanho_dos_picotes_aceita_a_virgula() {
     assert_eq!(vm.box_size, 17.5);
 }
 
-/// 12.7 mm are 50 hundredths of an inch; the margins are in millimeters in Portuguese.
+/// 12.7 mm, or half an inch, are 50 hundredths of an inch: the margins are in the unit of the country of the system.
 #[test]
 fn as_margens_do_papel_aceitam_a_virgula() {
     let _serie = idioma("pt");
     let mut r = Corredor::novo();
     let h = r.abrir(PageSetupDialogViewModel::default());
-    r.escrever("campo:pageSetup-cima", "12,7", None);
+    let metrico = pp_core::util::is_current_culture_metric(&pp_app::servicos::cultura()).unwrap();
+    r.escrever("campo:pageSetup-cima", if metrico { "12,7" } else { "0,5" }, None);
     r.clicar("Aceitar");
     assert_eq!(r.terminar(h).1.paper_margin_top, 50);
 }
