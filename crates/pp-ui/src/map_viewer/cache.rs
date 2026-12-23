@@ -252,6 +252,9 @@ pub struct RenderStats {
     pub detailed_ms: Vec<f64>,
 }
 
+/// What a render was asked for: drawing version, rectangle and pixel size.
+type Request = (u64, RectD, (i32, i32));
+
 /// The cache (`CachedDrawing`).
 pub struct CachedDrawing {
     /// The current drawing snapshot (`underlyingDrawing`).
@@ -282,8 +285,8 @@ pub struct CachedDrawing {
     drawing_changed: bool,
     /// The statistics.
     stats: RenderStats,
-    /// The last request that failed, by family: drawing version, rectangle and pixel size.
-    failed: [Option<(u64, RectD, (i32, i32))>; 3],
+    /// The last request that failed, by family.
+    failed: [Option<Request>; 3],
     /// The error of the last failed render, until it is taken.
     error: Option<String>,
 }

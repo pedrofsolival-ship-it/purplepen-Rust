@@ -916,6 +916,12 @@ pub static TEXTOS: &[(&str, &str, &str)] = &[
     ("UIText", "ChangeMapFile_labelOneTo_Text", "1 :"),
     ("UIText", "ChangeMapFile_labelScale_Text", "Escala:"),
     ("UIText", "ChangeMapFile_mapFileDisplay_Text", "Ficheiro do Mapa atual"),
+    ("UIText", "ChangePrinter_propertiesButton_Text", "Propriedades da impressora..."),
+    (
+        "UIText",
+        "ChangePrinter_propertiesHint_Text",
+        "Tabuleiro, qualidade, frente e verso e outras definições da impressora. São usadas até o programa fechar.",
+    ),
     ("UIText", "ChangeSpecialCourses_Text", "Alterar percursos exibidos"),
     (
         "UIText",

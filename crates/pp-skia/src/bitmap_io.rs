@@ -595,9 +595,12 @@ fn read_tiff(data: &[u8]) -> GraphicsResult<(i32, i32, Vec<u8>, bool)> {
 /// The largest decoded TIFF, in bytes: a scanned map of 30000 x 20000 pixels in RGB fits.
 const MAX_TIFF_BYTES: u64 = 2 << 30;
 
+/// The pixels read from a TIFF: the width, the height, the RGBA bytes, and whether they are premultiplied by the alpha.
+type Pixels = (i32, i32, Vec<u8>, bool);
+
 /// Reads a TIFF that [`read_tiff`] does not: with a palette ([`read_palette_tiff`]), else with the `image` crate.
 /// `None` when the tags cannot be read (the error of [`read_tiff`] says why).
-fn read_other_tiff(data: &[u8]) -> Option<GraphicsResult<(i32, i32, Vec<u8>, bool)>> {
+fn read_other_tiff(data: &[u8]) -> Option<GraphicsResult<Pixels>> {
     let reader = TiffReader::new(data)?;
     let entries = reader.ifd0()?;
     let find = |tag: u16| entries.iter().find(|e| e.tag == tag);
@@ -625,7 +628,7 @@ fn read_other_tiff(data: &[u8]) -> Option<GraphicsResult<(i32, i32, Vec<u8>, boo
 /// Reads a TIFF with a palette (1, 2, 4 or 8 bits per pixel, any compression): the usual form of a scanned map with
 /// few colours. The decoder of the `tiff` crate refuses palettes, so it is given the file as a gray one (the tag
 /// `PhotometricInterpretation` changed to 1), which gives the indices, and the colours are looked up here.
-fn read_palette_tiff(data: &[u8]) -> Result<(i32, i32, Vec<u8>, bool), String> {
+fn read_palette_tiff(data: &[u8]) -> Result<Pixels, String> {
     use tiff::decoder::{Decoder, DecodingResult, Limits};
     use tiff::tags::Tag;
     let text = |e: tiff::TiffError| e.to_string();

@@ -277,7 +277,7 @@ pub fn band_rows(width: u32, max_band_bytes: usize) -> u32 {
 /// (`faixa-<n>.bmp`) with the resolution in its header (batch 5.6: the pages sent to a printer of the system).
 ///
 /// Finding M12 of the review of gate G5: the page was rendered whole, so a page of A4 at 720 dpi (5950 x 8420 pixels)
-/// took some 400 MB of memory at its peak (measured on Linux: PDFium's bitmap and its copy), and the printing script
+/// took some 400 MB of memory at its peak (measured on Linux: PDFium's bitmap and its copy), and the printing
 /// loaded the whole image again; in bands the peak was 42 MB. Now only one band is in memory
 /// at a time: at most `max_band_bytes` of pixels ([`MAX_BAND_BYTES`] for the printing). Each band is drawn by
 /// `FPDF_RenderPageBitmap` as the whole page is (same size, flags and white background), moved up by the rows above

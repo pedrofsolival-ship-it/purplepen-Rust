@@ -302,6 +302,9 @@ const MAX_PREVIEW_PIXELS: f32 = 16_000_000.0;
 /// the place of its corner from the one of the bounds of the items, in pixels.
 type ItemsImage = ([f32; 4], Arc<dyn GraphicsBitmap>, (f32, f32));
 
+/// An image and the pixel of its corner.
+type PlacedImage = (Arc<dyn GraphicsBitmap>, f32, f32);
+
 /// The part of the preview that stays the same while items are moved: the items where the drag began, and their image,
 /// drawn once for each scale of the view. A large image of the event would otherwise be scaled again at each move.
 #[derive(Clone)]
@@ -339,7 +342,7 @@ impl MovedItems {
     }
 
     /// The image of the items and the pixel of its corner; `None` if the image would be too large.
-    fn image(&self, map: &Map, xform: &Matrix) -> GraphicsResult<Option<(Arc<dyn GraphicsBitmap>, f32, f32)>> {
+    fn image(&self, map: &Map, xform: &Matrix) -> GraphicsResult<Option<PlacedImage>> {
         let xform = self.transform(xform);
         let on_screen = bounds_of_transformed_rectangle(self.bounds, &xform);
         let e = xform.elements();

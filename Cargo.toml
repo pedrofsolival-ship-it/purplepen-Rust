@@ -7,7 +7,7 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/pp-dotnet", "crates/pp-graphics", "crates/pp-map", "crates/pp-core", "crates/pp-proj-pilot", "crates/pp-skia", "crates/pp-pdf", "crates/pp-app-core", "crates/pp-ui", "crates/pp-app"]
+members = ["crates/pp-dotnet", "crates/pp-graphics", "crates/pp-map", "crates/pp-core", "crates/pp-proj-pilot", "crates/pp-skia", "crates/pp-impressao-windows", "crates/pp-pdf", "crates/pp-app-core", "crates/pp-ui", "crates/pp-app"]
 
 [workspace.package]
 version = "0.4.8"
@@ -68,6 +68,7 @@ pp-dotnet = { path = "crates/pp-dotnet" }
 pp-graphics = { path = "crates/pp-graphics" }
 pp-map = { path = "crates/pp-map" }
 pp-core = { path = "crates/pp-core" }
+pp-impressao-windows = { path = "crates/pp-impressao-windows" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

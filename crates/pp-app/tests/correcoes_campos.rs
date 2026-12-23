@@ -417,6 +417,27 @@ fn os_dialogos_de_objetos_falam_portugues() {
     r.conferir(LinePropertiesDialogViewModel::default(), &["Preto", "Alterar cor..."]);
     r.conferir(TextPropertiesDialogViewModel::default(), &["Tamanho:", "Inserir Texto Especial  v"]);
     r.conferir(ChangePrinterDialogViewModel::default(), &["Alterar Impressora"]);
+    // The properties of the printer, where the system has them: the dialog waits for the window of the driver.
+    let (abriu, aberta) = std::sync::mpsc::channel();
+    let (fechar, fechada) = std::sync::mpsc::channel::<()>();
+    let fechada = std::sync::Mutex::new(fechada);
+    let mut vm = ChangePrinterDialogViewModel::new(vec!["Office".to_string()], None, "Office");
+    vm.properties = Some(pp_app_core::dialogs::PrinterPropertiesEditor::new(move |impressora| {
+        abriu.send(impressora.to_string()).unwrap();
+        fechada.lock().unwrap().recv().map_err(|e| e.to_string())
+    }));
+    let editor = vm.properties.clone().unwrap();
+    let h = r.abrir(vm);
+    r.clicar("Propriedades da impressora...");
+    assert_eq!(aberta.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), "Office");
+    assert!(editor.is_open());
+    assert!(!r.existe("Cancelar"), "the dialog waits");
+    fechar.send(()).unwrap();
+    while editor.is_open() {
+        std::thread::yield_now();
+    }
+    r.clicar("Aceitar");
+    assert!(r.terminar(h).0);
     // The steps of "move all controls", a window that only its buttons close.
     let h = r.abrir(SelectLocationsForMoveDialogViewModel::default());
     for passo in ["Selecione o primeiro ponto de controlo", "Escolha a nova posição do primeiro", "Confirme as novas"]

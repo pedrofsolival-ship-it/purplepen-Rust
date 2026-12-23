@@ -25,6 +25,8 @@ image.workspace = true
 # Batch 5.6: the printing on a printer of the system implements the `DocumentPrinting` and `PrintingTarget` of the
 # core (workspace crate, no new package; pp-core does not depend on pp-pdf).
 pp-core.workspace = true
+# The printing functions of Windows (workspace crate, the only one with unsafe code).
+pp-impressao-windows.workspace = true
 
 [dev-dependencies]
 # Batch 4.3: the maps of the rendering tests.

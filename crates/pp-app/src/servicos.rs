@@ -10,7 +10,7 @@
 
 use crate::dialogos::ServicoDialogos;
 use crate::nucleo::{Repintar, bloquear};
-use pp_app_core::dialogs::ChangePrinterDialogViewModel;
+use pp_app_core::dialogs::{ChangePrinterDialogViewModel, PrinterPropertiesEditor};
 use pp_app_core::pdf_loading_ui::PdfLoadingUi;
 use pp_core::map_display::MapServices;
 use pp_core::pdf_map_file::{PdfLoadingStatus, PdfLoadingStatusFactory, PdfMapFileConverter};
@@ -21,7 +21,7 @@ use pp_core::services::{
 };
 use pp_core::textos;
 use pp_core::user_settings::UserSettings;
-use pp_pdf::system_printing::{InstalledPrinters, PrinterChooser, SystemPrinting};
+use pp_pdf::system_printing::{PrinterChoice, PrinterChooser, SystemPrinting};
 use pp_skia::text::initialize_fonts;
 use pp_skia::{
     SkiaBitmapGraphicsLoader, SkiaBitmapGraphicsTargetProvider, SkiaFileLoaderProvider, SkiaFontLoader, SkiaTextMetrics,
@@ -230,7 +230,7 @@ pub fn definir_impressao(impressao: Option<Arc<SystemPrinting>>) {
 }
 
 /// The printing on the default printer of the system (`WindowsDocumentPrinting`); the default printer is looked up
-/// at once on a thread of its own (it starts a process), so the dialogs can show it.
+/// at once on a thread of its own (it may take a while), so the dialogs can show it.
 pub fn impressao_do_sistema() -> Arc<SystemPrinting> {
     let impressao = Arc::new(SystemPrinting::with_default_printer());
     let procura = Arc::clone(&impressao);
@@ -242,9 +242,13 @@ pub fn impressao_do_sistema() -> Arc<SystemPrinting> {
 /// that runs "Change Printer...".
 fn escolha_impressora(dialogos: &Arc<ServicoDialogos>) -> PrinterChooser {
     let dialogos = Arc::downgrade(dialogos);
-    Arc::new(move |impressoras: &InstalledPrinters, atual: &str| {
+    Arc::new(move |escolha: &PrinterChoice| {
         let dialogos = dialogos.upgrade()?;
-        let mut vm = ChangePrinterDialogViewModel::new(impressoras.names.clone(), impressoras.default.clone(), atual);
+        let impressoras = escolha.printers.clone();
+        let mut vm = ChangePrinterDialogViewModel::new(impressoras.names, impressoras.default, &escolha.current);
+        vm.properties = escolha.edit_settings.clone().map(|editar| {
+            PrinterPropertiesEditor::new(move |impressora| editar(impressora).map_err(|e| e.to_string()))
+        });
         (dialogos.show_dialog(&mut vm) && vm.can_ok()).then_some(vm.selected)
     })
 }

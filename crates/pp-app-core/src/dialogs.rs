@@ -74,7 +74,7 @@ pub use add_variation::AddVariationDialogViewModel;
 pub use all_controls::AllControlsPropertiesDialogViewModel;
 pub use change_all_codes::{ChangeAllCodesDialogViewModel, CodeRow};
 pub use change_course_order::{ChangeCourseOrderDialogViewModel, CourseOrderRow};
-pub use change_printer::ChangePrinterDialogViewModel;
+pub use change_printer::{ChangePrinterDialogViewModel, PrinterPropertiesEditor};
 pub use color_chooser::ColorChooserDialogViewModel;
 pub use course_appearance::{CourseAppearanceDialogViewModel, decimal_from_f32};
 pub use course_load::{CourseLoadDialogViewModel, LoadRow};
