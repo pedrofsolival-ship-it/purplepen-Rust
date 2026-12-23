@@ -513,14 +513,16 @@ fn alt_e_a_letra_abrem_o_menu_e_a_letra_escolhe_a_entrada() {
 #[test]
 fn a_letra_de_um_submenu_abre_o() {
     let mut c = corredor("pp-app-testes-interacao-submenu");
-    let ligado = |c: &Corredor| c.janela().inst.menu.quality_low_checked;
-    assert!(!ligado(&c));
-    c.tecla(Key::V, Modifiers::ALT);
-    c.tecla(Key::Q, Modifiers::NONE);
-    assert!(egui::Popup::is_any_open(&c.ctx), "the submenu keeps the menu open");
-    c.tecla(Key::L, Modifiers::NONE);
-    assert!(ligado(&c), "L is Low in the submenu");
-    assert!(!egui::Popup::is_any_open(&c.ctx));
+    // Two of them, since the choice is kept in the settings from the last run.
+    for (letra, nome) in [(Key::H, "High"), (Key::L, "Low")] {
+        c.tecla(Key::V, Modifiers::ALT);
+        c.tecla(Key::Q, Modifiers::NONE);
+        assert!(egui::Popup::is_any_open(&c.ctx), "the submenu keeps the menu open");
+        c.tecla(letra, Modifiers::NONE);
+        let menu = &c.janela().inst.menu;
+        assert_eq!((menu.quality_high_checked, menu.quality_low_checked), (nome == "High", nome == "Low"));
+        assert!(!egui::Popup::is_any_open(&c.ctx));
+    }
 }
 
 /// Alt pressed and released gives the keyboard to the menu bar; Esc or Alt again takes it back. Alt used for something
